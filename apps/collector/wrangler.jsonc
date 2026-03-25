@@ -9,13 +9,18 @@
   },
   "triggers": {
     "crons": [
-      "*/15 * * * *",
       "0 18 * * *",
-      "0 19 * * *",
-      "0 20 * * *",
+      "*/15 * * * *",
       "5 15 * * *"
     ]
   },
+  "workflows": [
+    {
+      "name": "meta-account-workflow",
+      "binding": "META_ACCOUNT_WORKFLOW",
+      "class_name": "MetaAccountWorkflow"
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

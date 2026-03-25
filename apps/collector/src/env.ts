@@ -9,6 +9,8 @@ export const envSchema = z.object({
   DB: z.custom<D1Database>(),
   /** Cloudflare KV namespace binding. */
   KV: z.custom<KVNamespace>(),
+  /** Meta Account Workflow binding. */
+  META_ACCOUNT_WORKFLOW: z.custom<any>().optional(),
   /** Meta System User Access Token. */
   META_ACCESS_TOKEN: z.string().min(1),
   /** Meta Graph API version (e.g., "v25.0"). */

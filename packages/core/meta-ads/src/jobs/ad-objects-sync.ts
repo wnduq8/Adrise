@@ -2,7 +2,7 @@ import { eq, sql } from 'drizzle-orm'
 import {
   metaAdAccounts, campaigns, adsets, ads, adCreatives,
 } from '@egnis/infra-d1'
-import { withRetry, type CollectorJob } from '@egnis/core-collector'
+import { withRetry, type CollectorJob, type CollectorDeps } from '@egnis/core-collector'
 import { MetaClient, isRetryableMetaError } from '../client'
 
 const CAMPAIGN_FIELDS = 'id,account_id,name,status,effective_status,configured_status,objective,buying_type,bid_strategy,daily_budget,lifetime_budget,budget_remaining,spend_cap,special_ad_categories,start_time,stop_time,created_time,updated_time'
@@ -12,37 +12,22 @@ const CREATIVE_FIELDS = 'id,name,body,title,image_url,image_hash,thumbnail_url,l
 const ACTIVE_PAUSED_FILTER = JSON.stringify([{ field: 'effective_status', operator: 'IN', value: ['ACTIVE', 'PAUSED'] }])
 
 // OPT-1: Creative 배치 조회 크기
-const CREATIVE_BATCH_SIZE = 20
+const CREATIVE_BATCH_SIZE = 50
 // OPT-7: KV 키 — 마지막 creative sync 시점
 const KV_CREATIVE_SYNC_PREFIX = 'sync:meta:creative:'
 
 /**
- * Step 2: 캠페인 + 광고세트 + 광고 + 소재 수집
- * OPT-1: Creative 배치 조회 (50건씩)
- * OPT-3: D1 배치 insert
- * OPT-7: KV 기반 creative 변경분 수집
- * @see docs/Meta_data_pipeline.md §4 Step 2
+ * 단일 계정의 광고 객체 수집 — Workflow Step에서 호출.
  */
-export const adObjectsSyncJob: CollectorJob = {
-  name: 'meta-ad-objects-sync',
-  crons: ['0 18 * * *'],
+export async function syncAdObjectsForAccount(deps: CollectorDeps, accountId: string): Promise<number> {
+  const client = new MetaClient({
+    token: deps.env.META_ACCESS_TOKEN,
+    apiVersion: deps.env.META_API_VERSION,
+  })
 
-  async execute(deps) {
-    const client = new MetaClient({
-      token: deps.env.META_ACCESS_TOKEN,
-      apiVersion: deps.env.META_API_VERSION,
-    })
+  let processed = 0
+  const now = sql`datetime('now')`
 
-    const activeAccounts = await deps.d1
-      .select({ accountId: metaAdAccounts.accountId })
-      .from(metaAdAccounts)
-      .where(eq(metaAdAccounts.isActive, true))
-
-    let processed = 0
-    const now = sql`datetime('now')`
-
-    for (const { accountId } of activeAccounts) {
-      try {
         // 2-1. Campaigns — updatedTime 비교로 변경분만 upsert
         const rawCampaigns = await withRetry(
           () => client.fetchAllPages<Record<string, any>>(
@@ -174,11 +159,18 @@ export const adObjectsSyncJob: CollectorJob = {
           }
         }
 
-        // 2-4. Creatives — OPT-1: ?ids= 배치 조회 (50건씩)
-        const creativeIdArray = Array.from(creativeIds)
-        console.log(`[meta-ad-objects-sync] Fetching ${creativeIdArray.length} creatives in batches of ${CREATIVE_BATCH_SIZE}`)
+        // 2-4. Creatives — 신규분만 배치 조회 (FIX-1)
+        const existingCreativeRows = await deps.d1
+          .select({ creativeId: adCreatives.creativeId })
+          .from(adCreatives)
+          .where(eq(adCreatives.accountId, accountId))
+        const existingCreativeSet = new Set(existingCreativeRows.map(c => c.creativeId))
+
+        const creativeIdArray = Array.from(creativeIds).filter(id => !existingCreativeSet.has(id))
+        console.log(`[meta-ad-objects-sync] ${creativeIds.size} total creatives, ${creativeIdArray.length} new to fetch`)
 
         for (let i = 0; i < creativeIdArray.length; i += CREATIVE_BATCH_SIZE) {
+          if (i > 0) await new Promise(r => setTimeout(r, 1000))  // 배치 간 1초 딜레이
           const batch = creativeIdArray.slice(i, i + CREATIVE_BATCH_SIZE)
           try {
             // Graph API ?ids=id1,id2,... 형태로 배치 조회
@@ -237,12 +229,28 @@ export const adObjectsSyncJob: CollectorJob = {
           }
         }
 
+  return processed
+}
+
+/** Cron Job — 전체 활성 계정 대상 (하위 호환). */
+export const adObjectsSyncJob: CollectorJob = {
+  name: 'meta-ad-objects-sync',
+  crons: ['0 18 * * *'],
+  async execute(deps) {
+    const activeAccounts = await deps.d1
+      .select({ accountId: metaAdAccounts.accountId })
+      .from(metaAdAccounts)
+      .where(eq(metaAdAccounts.isActive, true))
+
+    let processed = 0
+    for (const { accountId } of activeAccounts) {
+      try {
+        processed += await syncAdObjectsForAccount(deps, accountId)
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error)
         console.error(`[meta-ad-objects-sync] Account ${accountId} failed: ${msg}`)
       }
     }
-
     return { success: true, recordsProcessed: processed }
   },
 }

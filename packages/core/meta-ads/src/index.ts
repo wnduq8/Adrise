@@ -1,4 +1,6 @@
 export { MetaClient, isRetryableMetaError } from './client'
+
+// Cron Jobs (하위 호환)
 export { accountDiscoverJob } from './jobs/account-discover'
 export { accountSyncJob } from './jobs/account-sync'
 export { adObjectsSyncJob } from './jobs/ad-objects-sync'
@@ -6,3 +8,10 @@ export { videoSyncJob } from './jobs/video-sync'
 export { insightsFetchJob } from './jobs/insights-fetch'
 export { breakdownsFetchJob } from './jobs/breakdowns-fetch'
 export { todaySpendFetchJob, todaySpendResetJob } from './jobs/today-spend-fetch'
+
+// 단일 계정용 함수 (Workflow Step에서 호출)
+export { syncAccount } from './jobs/account-sync'
+export { syncAdObjectsForAccount } from './jobs/ad-objects-sync'
+export { syncVideosForAccount } from './jobs/video-sync'
+export { fetchInsightsForAccount } from './jobs/insights-fetch'
+export { fetchBreakdownsForAccount } from './jobs/breakdowns-fetch'

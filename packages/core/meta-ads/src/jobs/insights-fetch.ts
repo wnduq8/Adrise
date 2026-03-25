@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 import { eq, sql } from 'drizzle-orm'
 import { metaAdAccounts, dailyInsights } from '@egnis/infra-d1'
-import { withRetry, type CollectorJob } from '@egnis/core-collector'
+import { withRetry, type CollectorJob, type CollectorDeps } from '@egnis/core-collector'
 import { MetaClient, isRetryableMetaError } from '../client'
 
 const INSIGHT_FIELDS = 'account_id,campaign_id,adset_id,ad_id,impressions,reach,frequency,clicks,inline_link_clicks,outbound_clicks,spend,cpc,cpm,cpp,ctr,inline_link_click_ctr,cost_per_inline_link_click,cost_per_unique_click,actions,action_values,conversions,conversion_values,cost_per_action_type,cost_per_unique_action_type,purchase_roas,website_purchase_roas,video_play_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p95_watched_actions,video_p100_watched_actions,video_avg_time_watched_actions,cost_per_thruplay,inline_post_engagement,cost_per_outbound_click,results,cost_per_result,objective,optimization_goal'
@@ -10,36 +10,22 @@ const LEVELS = ['campaign', 'adset', 'ad'] as const
 const ACTIVE_PAUSED_FILTER = JSON.stringify([{ field: 'campaign.effective_status', operator: 'IN', value: ['ACTIVE', 'PAUSED'] }])
 
 /**
- * Step 3: 인사이트 수집 (D-1, D-2)
- * Cron: 문서 §6 — 매일 04:00 KST (0 19 * * * UTC)
- * D-1 + D-2 재수집: Meta 전환 데이터 소급 업데이트 대응.
- * @see docs/Meta_data_pipeline.md §4 Step 3
+ * 단일 계정 인사이트 수집 — Workflow Step에서 호출.
  */
-export const insightsFetchJob: CollectorJob = {
-  name: 'meta-insights-fetch',
-  crons: ['0 19 * * *'],
+export async function fetchInsightsForAccount(deps: CollectorDeps, accountId: string): Promise<number> {
+  const client = new MetaClient({
+    token: deps.env.META_ACCESS_TOKEN,
+    apiVersion: deps.env.META_API_VERSION,
+  })
 
-  async execute(deps) {
-    const client = new MetaClient({
-      token: deps.env.META_ACCESS_TOKEN,
-      apiVersion: deps.env.META_API_VERSION,
-    })
+  const d1 = dayjs().subtract(1, 'day').format('YYYY-MM-DD')
+  const d2 = dayjs().subtract(2, 'day').format('YYYY-MM-DD')
+  const timeRange = JSON.stringify({ since: d2, until: d1 })
+  const now = sql`datetime('now')`
 
-    const activeAccounts = await deps.d1
-      .select({ accountId: metaAdAccounts.accountId })
-      .from(metaAdAccounts)
-      .where(eq(metaAdAccounts.isActive, true))
+  let processed = 0
 
-    const d1 = dayjs().subtract(1, 'day').format('YYYY-MM-DD')
-    const d2 = dayjs().subtract(2, 'day').format('YYYY-MM-DD')
-    const timeRange = JSON.stringify({ since: d2, until: d1 })
-    const now = sql`datetime('now')`
-
-    let processed = 0
-
-    for (const { accountId } of activeAccounts) {
-      try {
-      for (const level of LEVELS) {
+  for (const level of LEVELS) {
         const rows = await withRetry(
           () => client.fetchAllPages<Record<string, any>>(
             `/act_${accountId}/insights`,
@@ -111,12 +97,30 @@ export const insightsFetchJob: CollectorJob = {
           processed++
         }
       }
+
+
+  return processed
+}
+
+/** Cron Job — 전체 활성 계정 대상 (하위 호환). */
+export const insightsFetchJob: CollectorJob = {
+  name: 'meta-insights-fetch',
+  crons: ['0 19 * * *'],
+  async execute(deps) {
+    const activeAccounts = await deps.d1
+      .select({ accountId: metaAdAccounts.accountId })
+      .from(metaAdAccounts)
+      .where(eq(metaAdAccounts.isActive, true))
+
+    let processed = 0
+    for (const { accountId } of activeAccounts) {
+      try {
+        processed += await fetchInsightsForAccount(deps, accountId)
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error)
         console.error(`[meta-insights-fetch] Account ${accountId} failed: ${msg}`)
       }
     }
-
     return { success: true, recordsProcessed: processed }
   },
 }

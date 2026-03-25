@@ -21,9 +21,11 @@ interface MetaErrorResponse {
 
 const NON_RETRYABLE_CODES = new Set([100, 105, 190, 200, 2500, 2635, 3001, 3018])
 
-/** OPT-4: Rate limit throttle threshold (%) */
-const THROTTLE_THRESHOLD = 75
-const THROTTLE_DELAY_MS = 5_000
+/** OPT-4 + FIX-3: Rate limit throttle — 단계적 대기 */
+const THROTTLE_HIGH = 90
+const THROTTLE_HIGH_DELAY_MS = 60_000
+const THROTTLE_MED = 75
+const THROTTLE_MED_DELAY_MS = 30_000
 
 /**
  * Lightweight Meta Graph API client for Workers runtime.
@@ -115,9 +117,12 @@ export class MetaClient {
         parsed.total_cputime ?? 0,
         parsed.total_time ?? 0,
       )
-      if (maxUsage > THROTTLE_THRESHOLD) {
-        console.warn(`[meta-client] Rate limit usage at ${maxUsage}%, throttling ${THROTTLE_DELAY_MS}ms`)
-        await new Promise((resolve) => setTimeout(resolve, THROTTLE_DELAY_MS))
+      if (maxUsage > THROTTLE_HIGH) {
+        console.warn(`[meta-client] Rate limit usage at ${maxUsage}%, throttling ${THROTTLE_HIGH_DELAY_MS / 1000}s`)
+        await new Promise((resolve) => setTimeout(resolve, THROTTLE_HIGH_DELAY_MS))
+      } else if (maxUsage > THROTTLE_MED) {
+        console.warn(`[meta-client] Rate limit usage at ${maxUsage}%, throttling ${THROTTLE_MED_DELAY_MS / 1000}s`)
+        await new Promise((resolve) => setTimeout(resolve, THROTTLE_MED_DELAY_MS))
       }
     } catch {
       // ignore malformed header
