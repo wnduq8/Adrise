@@ -140,44 +140,22 @@ npx wrangler d1 migrations apply egnis-agent-marketing-db --remote
 # 로컬 D1 쿼리
 npx wrangler d1 execute egnis-agent-marketing-db --local --command "SELECT * FROM meta_ad_accounts"
 
-# Drizzle Studio (GUI) — 아래 섹션 참고
+# Drizzle Studio (GUI)
 cd packages/infra/d1
-LOCAL_D1_PATH=<your-sqlite-path> npx drizzle-kit studio
+npx drizzle-kit studio
 ```
 
 ### Drizzle Studio 설정
 
-Drizzle Studio로 로컬 D1 데이터를 GUI로 탐색할 수 있다. 로컬 SQLite 파일 경로는 팀원마다 다르므로 환경변수로 전달한다.
-
-**1단계: SQLite 파일 경로 찾기**
-
-collector를 한 번 이상 실행(`pnpm dev:collector`)하면 `.wrangler/` 디렉토리에 SQLite 파일이 생성된다:
+Drizzle Studio로 로컬 D1 데이터를 GUI로 탐색할 수 있다. `drizzle.config.ts`가 로컬 SQLite 파일을 자동으로 탐색하므로 별도 설정 불필요.
 
 ```bash
-find apps/collector/.wrangler -name "*.sqlite"
-```
-
-출력 예시:
-```
-apps/collector/.wrangler/state/v3/d1/miniflare-D1DatabaseObject/179f3347bb42...sqlite
-```
-
-**2단계: 환경변수로 경로 전달**
-
-```bash
-cd packages/infra/d1
-LOCAL_D1_PATH=/절대경로/apps/collector/.wrangler/state/v3/d1/miniflare-D1DatabaseObject/xxxx.sqlite npx drizzle-kit studio
-```
-
-매번 입력이 번거로우면 쉘 프로필(`~/.zshrc`)에 export하거나, 스크립트를 만들어 사용한다:
-
-```bash
-# 예시: 프로젝트 루트에서
-export LOCAL_D1_PATH=$(find apps/collector/.wrangler -name "*.sqlite" | head -1)
 cd packages/infra/d1 && npx drizzle-kit studio
 ```
 
 브라우저에서 `https://local.drizzle.studio`로 접속하면 모든 테이블을 확인할 수 있다.
+
+> collector를 한 번 이상 실행(`pnpm dev:collector`)해야 `.wrangler/` 디렉토리에 SQLite 파일이 생성된다.
 
 ### Collector 테스트
 
@@ -211,6 +189,7 @@ Collector Worker가 크론 스케줄로 Meta Marketing API 데이터를 수집�
 | `meta-account-discover` | `0 18 * * *` | 03:00 | 전체 광고 계정 자동 등록 (is_active=false) |
 | `meta-account-sync` | `0 18 * * *` | 03:00 | 활성 계정 상세 정보 갱신 |
 | `meta-ad-objects-sync` | `0 18 * * *` | 03:00 | 캠페인 + 광고세트 + 광고 + 소재 |
+| `meta-video-sync` | `0 18 * * *` | 03:00 | 활성 광고 참조 영상 메타데이터 |
 | `meta-insights-fetch` | `0 19 * * *` | 04:00 | 인사이트 D-1, D-2 |
 | `meta-breakdowns-fetch` | `0 20 * * *` | 05:00 | Breakdown (연령/성별, 플랫폼, 국가) |
 | `meta-today-spend` | `*/15 * * * *` | 매 15분 | 당일 실시간 지출 |
@@ -222,11 +201,13 @@ Collector Worker가 크론 스케줄로 Meta Marketing API 데이터를 수집�
 1. account-discover → Meta API에서 전체 계정 D1에 등록 (is_active=false)
 2. web 관리자가 수집할 계정의 is_active를 true로 토글
 3. account-sync → is_active=true 계정만 상세 정보 갱신
-4. ad-objects-sync, insights-fetch, breakdowns-fetch, today-spend
-   → 모두 is_active=true 계정만 대상
+4. ad-objects-sync → 캠페인/광고세트/광고/소재 수집 (updatedTime 증분)
+5. video-sync → 활성 광고가 참조하는 영상만 선별 수집
+6. insights-fetch, breakdowns-fetch, today-spend
+   → 모두 is_active=true 계정 + ACTIVE/PAUSED 캠페인만 대상
 ```
 
-## D1 스키마 (11 테이블)
+## D1 스키마 (12 테이블)
 
 | 테이블 | 설명 |
 |--------|------|
@@ -236,7 +217,8 @@ Collector Worker가 크론 스케줄로 Meta Marketing API 데이터를 수집�
 | `campaigns` | Meta 캠페인 |
 | `adsets` | Meta 광고세트 |
 | `ads` | Meta 광고 |
-| `ad_creatives` | Meta 광고 소재 |
+| `ad_creatives` | Meta 광고 소재 (videoId로 영상 연결) |
+| `ad_videos` | Meta 광고 영상 (title, length, source URL) |
 | `daily_insights` | 일별 인사이트 (campaign/adset/ad 레벨) |
 | `daily_insights_breakdowns` | Breakdown 인사이트 (연령, 성별, 플랫폼, 국가) |
 | `today_spend` | 당일 실시간 지출 |

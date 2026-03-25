@@ -46,13 +46,29 @@ wrangler secret put META_ACCESS_TOKEN
 - 토큰 유형: System User Token (만료 없음)
 - 필요 권한(Scopes): `ads_read`, `read_insights`
 
-### wrangler.toml
+### 환경변수 (.dev.vars)
 
-```toml
-[vars]
-META_API_VERSION = "v25.0"
-META_API_BASE_URL = "https://graph.facebook.com/v25.0"
+로컬 개발 시 `apps/collector/.dev.vars` 파일로 관리 (`.gitignore` 포함):
+
 ```
+META_ACCESS_TOKEN=your_token
+META_API_VERSION=v25.0
+META_API_BASE_URL=https://graph.facebook.com/v25.0
+```
+
+Worker 부트스트랩에서 Zod로 검증 (`apps/collector/src/env.ts`):
+
+```typescript
+export const envSchema = z.object({
+  DB: z.custom<D1Database>(),
+  KV: z.custom<KVNamespace>(),
+  META_ACCESS_TOKEN: z.string().min(1),
+  META_API_VERSION: z.string().default('v25.0'),
+  META_API_BASE_URL: z.string().default('https://graph.facebook.com/v25.0'),
+})
+```
+
+프로덕션은 `wrangler secret put META_ACCESS_TOKEN`으로 설정.
 
 > ⚠️ 광고 계정 목록은 환경변수가 아닌 D1 `meta_ad_accounts` 테이블에서 관리한다. 관리자 화면에서 등록/비활성화.
 
@@ -502,9 +518,21 @@ CREATE TABLE IF NOT EXISTS ad_creatives (
   object_story_id           TEXT,
   effective_object_story_id TEXT,
   actor_id                  TEXT,
+  video_id                  TEXT,
   asset_feed_spec           TEXT,
   object_story_spec         TEXT,
   synced_at                 TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (account_id) REFERENCES meta_ad_accounts(account_id)
+);
+
+CREATE TABLE IF NOT EXISTS ad_videos (
+  video_id    TEXT PRIMARY KEY,
+  account_id  TEXT NOT NULL,
+  title       TEXT,
+  length      REAL,
+  source_url  TEXT,
+  picture_url TEXT,
+  synced_at   TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (account_id) REFERENCES meta_ad_accounts(account_id)
 );
 ```
@@ -601,15 +629,20 @@ CREATE INDEX IF NOT EXISTS idx_sl_type ON sync_logs(sync_type, finished_at);
 
 ## 6. 수집 스케줄
 
-| 주기 | Cron (UTC)     | KST     | 수집                    | 테이블                                       |
-| ---- | -------------- | ------- | ----------------------- | -------------------------------------------- |
-| 15분 | `*/15 * * * *` | 매 15분 | 토큰 확인 + today_spend | `today_spend`                                |
-| 매일 | `0 18 * * *`   | 03:00   | 광고 객체 + 소재        | `campaigns`, `adsets`, `ads`, `ad_creatives` |
-| 매일 | `0 19 * * *`   | 04:00   | 인사이트 (D-1, D-2)     | `daily_insights`                             |
-| 매일 | `0 20 * * *`   | 05:00   | Breakdown (D-1)         | `daily_insights_breakdowns`                  |
-| 매일 | `5 15 * * *`   | 00:05   | today_spend 초기화      | `today_spend`                                |
+| Job | Cron (UTC) | KST | 수집 | 테이블 |
+| --- | ---------- | --- | ---- | ------ |
+| `meta-account-discover` | `0 18 * * *` | 03:00 | 전체 계정 자동 등록 (is_active=false) | `meta_ad_accounts` |
+| `meta-account-sync` | `0 18 * * *` | 03:00 | 활성 계정 상세 갱신 + 비활성 자동 비활성화 | `meta_ad_accounts` |
+| `meta-ad-objects-sync` | `0 18 * * *` | 03:00 | 광고 객체 + 소재 (updatedTime 증분) | `campaigns`, `adsets`, `ads`, `ad_creatives` |
+| `meta-video-sync` | `0 18 * * *` | 03:00 | 활성 광고 참조 영상 메타데이터 | `ad_videos` |
+| `meta-insights-fetch` | `0 19 * * *` | 04:00 | 인사이트 D-1, D-2 (ACTIVE/PAUSED 필터) | `daily_insights` |
+| `meta-breakdowns-fetch` | `0 20 * * *` | 05:00 | Breakdown D-1 (ACTIVE/PAUSED 필터) | `daily_insights_breakdowns` |
+| `meta-today-spend` | `*/15 * * * *` | 매 15분 | 당일 실시간 지출 (spend=0 스킵) | `today_spend` |
+| `meta-today-spend-reset` | `5 15 * * *` | 00:05 | today_spend 초기화 | `today_spend` |
 
 D-1 + D-2 재수집: Meta 전환 데이터 소급 업데이트 대응.
+
+> `0 18 * * *`에 4개 job이 순차 실행: discover → sync → ad-objects → video
 
 ---
 
