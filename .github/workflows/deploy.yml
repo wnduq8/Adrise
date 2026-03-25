@@ -27,6 +27,8 @@ jobs:
               - 'packages/core/meta-ads/**'
               - 'packages/infra/d1/**'
               - 'packages/infra/kv/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
             web:
               - 'apps/web/**'
               - 'packages/core/greeting/**'
@@ -34,6 +36,8 @@ jobs:
               - 'packages/ui/greeting/**'
               - 'packages/infra/d1/**'
               - 'packages/infra/kv/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
             migration:
               - 'packages/infra/d1/migrations/**'
 

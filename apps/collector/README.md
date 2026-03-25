@@ -41,4 +41,3 @@ pnpm dev:collector
 ```
 
 This runs `wrangler dev --test-scheduled`, which exposes an HTTP endpoint to manually trigger cron events.
-# 2026-03-25
