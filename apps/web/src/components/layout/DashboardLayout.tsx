@@ -44,7 +44,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: '대시보드', path: '/', icon: <DashboardIcon sx={{ fontSize: 20 }} /> },
+  { label: '대시보드', path: '/dashboard', icon: <DashboardIcon sx={{ fontSize: 20 }} /> },
   { label: '캠페인', path: '/campaigns', icon: <CampaignIcon sx={{ fontSize: 20 }} /> },
   { label: '영상', path: '/videos', icon: <VideoLibraryIcon sx={{ fontSize: 20 }} /> },
   { label: '소재', path: '/creatives', icon: <PaletteIcon sx={{ fontSize: 20 }} /> },

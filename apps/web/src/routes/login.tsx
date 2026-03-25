@@ -16,7 +16,7 @@ function LoginPage() {
   const navigate = useNavigate()
 
   function handleGoogleLogin() {
-    navigate({ to: '/' })
+    navigate({ to: '/dashboard' })
   }
 
   return (

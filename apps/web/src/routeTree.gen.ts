@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as CreativesRouteImport } from './routes/creatives'
 import { Route as BudgetRouteImport } from './routes/budget'
 import { Route as BreakdownsRouteImport } from './routes/breakdowns'
@@ -35,6 +36,11 @@ const ReportsRoute = ReportsRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreativesRoute = CreativesRouteImport.update({
@@ -89,6 +95,7 @@ export interface FileRoutesByFullPath {
   '/breakdowns': typeof BreakdownsRoute
   '/budget': typeof BudgetRoute
   '/creatives': typeof CreativesRoute
+  '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/reports': typeof ReportsRoute
   '/settings': typeof SettingsRoute
@@ -103,6 +110,7 @@ export interface FileRoutesByTo {
   '/breakdowns': typeof BreakdownsRoute
   '/budget': typeof BudgetRoute
   '/creatives': typeof CreativesRoute
+  '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/reports': typeof ReportsRoute
   '/settings': typeof SettingsRoute
@@ -118,6 +126,7 @@ export interface FileRoutesById {
   '/breakdowns': typeof BreakdownsRoute
   '/budget': typeof BudgetRoute
   '/creatives': typeof CreativesRoute
+  '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/reports': typeof ReportsRoute
   '/settings': typeof SettingsRoute
@@ -134,6 +143,7 @@ export interface FileRouteTypes {
     | '/breakdowns'
     | '/budget'
     | '/creatives'
+    | '/dashboard'
     | '/login'
     | '/reports'
     | '/settings'
@@ -148,6 +158,7 @@ export interface FileRouteTypes {
     | '/breakdowns'
     | '/budget'
     | '/creatives'
+    | '/dashboard'
     | '/login'
     | '/reports'
     | '/settings'
@@ -162,6 +173,7 @@ export interface FileRouteTypes {
     | '/breakdowns'
     | '/budget'
     | '/creatives'
+    | '/dashboard'
     | '/login'
     | '/reports'
     | '/settings'
@@ -177,6 +189,7 @@ export interface RootRouteChildren {
   BreakdownsRoute: typeof BreakdownsRoute
   BudgetRoute: typeof BudgetRoute
   CreativesRoute: typeof CreativesRoute
+  DashboardRoute: typeof DashboardRoute
   LoginRoute: typeof LoginRoute
   ReportsRoute: typeof ReportsRoute
   SettingsRoute: typeof SettingsRoute
@@ -207,6 +220,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/creatives': {
@@ -281,6 +301,7 @@ const rootRouteChildren: RootRouteChildren = {
   BreakdownsRoute: BreakdownsRoute,
   BudgetRoute: BudgetRoute,
   CreativesRoute: CreativesRoute,
+  DashboardRoute: DashboardRoute,
   LoginRoute: LoginRoute,
   ReportsRoute: ReportsRoute,
   SettingsRoute: SettingsRoute,
