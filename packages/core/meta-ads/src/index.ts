@@ -1,4 +1,5 @@
 export { MetaClient, isRetryableMetaError } from './client'
+export { getActiveAccountIds, createMetaClientFromDeps, executeJobForAllAccounts, batchFetchByIds } from './utils'
 
 // Cron Jobs (하위 호환)
 export { accountDiscoverJob } from './jobs/account-discover'

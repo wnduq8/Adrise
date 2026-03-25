@@ -1,8 +1,9 @@
 import dayjs from 'dayjs'
-import { eq, sql } from 'drizzle-orm'
-import { metaAdAccounts, dailyInsightsBreakdowns } from '@egnis/infra-d1'
+import { sql } from 'drizzle-orm'
+import { dailyInsightsBreakdowns } from '@egnis/infra-d1'
 import { withRetry, type CollectorJob, type CollectorDeps } from '@egnis/core-collector'
-import { MetaClient, isRetryableMetaError } from '../client'
+import { isRetryableMetaError } from '../client'
+import { createMetaClientFromDeps, executeJobForAllAccounts } from '../utils'
 
 const BREAKDOWN_FIELDS = 'account_id,campaign_id,adset_id,ad_id,impressions,reach,clicks,spend,cpc,cpm,ctr,actions,action_values'
 
@@ -15,14 +16,9 @@ const BREAKDOWN_CONFIGS = [
 
 const ACTIVE_CAMPAIGN_FILTER = JSON.stringify([{ field: 'campaign.effective_status', operator: 'IN', value: ['ACTIVE', 'PAUSED'] }])
 
-/**
- * 단일 계정 Breakdown 수집 — Workflow Step에서 호출.
- */
+/** 단일 계정 Breakdown 수집 — Workflow Step에서 호출. */
 export async function fetchBreakdownsForAccount(deps: CollectorDeps, accountId: string): Promise<number> {
-  const client = new MetaClient({
-    token: deps.env.META_ACCESS_TOKEN,
-    apiVersion: deps.env.META_API_VERSION,
-  })
+  const client = createMetaClientFromDeps(deps.env)
 
   const yesterday = dayjs().subtract(1, 'day').format('YYYY-MM-DD')
   const timeRange = JSON.stringify({ since: yesterday, until: yesterday })
@@ -34,20 +30,13 @@ export async function fetchBreakdownsForAccount(deps: CollectorDeps, accountId: 
     const rows = await withRetry(
       () => client.fetchAllPages<Record<string, any>>(
         `/act_${accountId}/insights`,
-        {
-          fields: BREAKDOWN_FIELDS,
-          level: 'ad',
-          time_range: timeRange,
-          time_increment: '1',
-          breakdowns: config.breakdowns,
-          filtering: ACTIVE_CAMPAIGN_FILTER,
-          limit: '500',
-        },
+        { fields: BREAKDOWN_FIELDS, level: 'ad', time_range: timeRange, time_increment: '1', breakdowns: config.breakdowns, filtering: ACTIVE_CAMPAIGN_FILTER, limit: '500' },
       ),
       { isRetryable: isRetryableMetaError },
     )
 
     for (const row of rows) {
+      const jsonOrNull = (v: unknown) => v ? JSON.stringify(v) : null
       const values = {
         accountId: row.account_id,
         campaignId: row.campaign_id ?? null,
@@ -56,8 +45,7 @@ export async function fetchBreakdownsForAccount(deps: CollectorDeps, accountId: 
         dateStart: row.date_start,
         level: 'ad' as const,
         breakdownType: config.type,
-        age: row.age ?? '',
-        gender: row.gender ?? '',
+        age: row.age ?? '', gender: row.gender ?? '',
         publisherPlatform: row.publisher_platform ?? '',
         platformPosition: row.platform_position ?? '',
         devicePlatform: row.device_platform ?? '',
@@ -69,8 +57,8 @@ export async function fetchBreakdownsForAccount(deps: CollectorDeps, accountId: 
         cpc: Number(row.cpc ?? 0),
         cpm: Number(row.cpm ?? 0),
         ctr: Number(row.ctr ?? 0),
-        actions: row.actions ? JSON.stringify(row.actions) : null,
-        actionValues: row.action_values ? JSON.stringify(row.action_values) : null,
+        actions: jsonOrNull(row.actions),
+        actionValues: jsonOrNull(row.action_values),
         syncedAt: now,
       }
 
@@ -93,25 +81,9 @@ export async function fetchBreakdownsForAccount(deps: CollectorDeps, accountId: 
   return processed
 }
 
-/** Cron Job — 전체 활성 계정 대상 (하위 호환). */
+/** Cron Job. */
 export const breakdownsFetchJob: CollectorJob = {
   name: 'meta-breakdowns-fetch',
   crons: ['0 20 * * *'],
-  async execute(deps) {
-    const activeAccounts = await deps.d1
-      .select({ accountId: metaAdAccounts.accountId })
-      .from(metaAdAccounts)
-      .where(eq(metaAdAccounts.isActive, true))
-
-    let processed = 0
-    for (const { accountId } of activeAccounts) {
-      try {
-        processed += await fetchBreakdownsForAccount(deps, accountId)
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : String(error)
-        console.error(`[meta-breakdowns-fetch] Account ${accountId} failed: ${msg}`)
-      }
-    }
-    return { success: true, recordsProcessed: processed }
-  },
+  execute: (deps) => executeJobForAllAccounts('meta-breakdowns-fetch', fetchBreakdownsForAccount, deps),
 }
