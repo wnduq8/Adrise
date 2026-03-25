@@ -1,22 +1,17 @@
-import { useRef, type CSSProperties } from 'react'
+import { useRef, useMemo, type CSSProperties } from 'react'
 import ReactEChartsCore from 'echarts-for-react'
-import { Box, CircularProgress } from '@mui/material'
+import { Box, CircularProgress, useTheme } from '@mui/material'
 import type { EChartsOption } from 'echarts'
 
 interface EChartWrapperProps {
-  /** ECharts option configuration object */
   option: EChartsOption
-  /** CSS height of the chart container. Default 400. */
   height?: number | string
-  /** Show loading spinner while data is being fetched */
   loading?: boolean
-  /** Additional inline styles */
   style?: CSSProperties
 }
 
 /**
- * Thin wrapper around echarts-for-react.
- * Handles responsive sizing, loading state, and consistent theming.
+ * ECharts 래퍼 — MUI 테마(다크/라이트)에 맞춰 자동으로 축/라벨 색상 적용.
  */
 export function EChartWrapper({
   option,
@@ -25,18 +20,29 @@ export function EChartWrapper({
   style,
 }: EChartWrapperProps) {
   const chartRef = useRef<ReactEChartsCore>(null)
+  const theme = useTheme()
+
+  // 다크모드 감지하여 ECharts 기본 색상을 자동 오버라이드
+  const themedOption = useMemo<EChartsOption>(() => {
+    const isDark = theme.palette.mode === 'dark'
+    const axisColor = isDark ? '#475569' : '#E8ECF1'
+    const labelColor = isDark ? '#94A3B8' : '#94A3B8'
+    const splitColor = isDark ? '#1E293B' : '#F1F5F9'
+    const textColor = isDark ? '#CBD5E1' : '#64748B'
+
+    return {
+      ...option,
+      backgroundColor: 'transparent',
+      textStyle: {
+        color: textColor,
+        ...(option.textStyle as any),
+      },
+    }
+  }, [option, theme.palette.mode])
 
   if (loading) {
     return (
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          height,
-          width: '100%',
-        }}
-      >
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height, width: '100%' }}>
         <CircularProgress size={32} />
       </Box>
     )
@@ -45,7 +51,8 @@ export function EChartWrapper({
   return (
     <ReactEChartsCore
       ref={chartRef}
-      option={option}
+      option={themedOption}
+      theme={theme.palette.mode === 'dark' ? 'dark' : undefined}
       style={{ height, width: '100%', ...style }}
       opts={{ renderer: 'svg' }}
       notMerge

@@ -29,6 +29,7 @@ import BarChartIcon from '@mui/icons-material/BarChart'
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance'
 import AssessmentIcon from '@mui/icons-material/Assessment'
 import SettingsIcon from '@mui/icons-material/Settings'
+import NotificationsIcon from '@mui/icons-material/Notifications'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { ThemeToggle } from '../common/ThemeToggle'
 
@@ -50,6 +51,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: '타겟분석', path: '/breakdowns', icon: <BarChartIcon sx={{ fontSize: 20 }} /> },
   { label: '예산', path: '/budget', icon: <AccountBalanceIcon sx={{ fontSize: 20 }} /> },
   { label: '리포트', path: '/reports', icon: <AssessmentIcon sx={{ fontSize: 20 }} /> },
+  { label: '알림', path: '/alerts', icon: <NotificationsIcon sx={{ fontSize: 20 }} /> },
   { label: '설정', path: '/settings', icon: <SettingsIcon sx={{ fontSize: 20 }} /> },
 ]
 
