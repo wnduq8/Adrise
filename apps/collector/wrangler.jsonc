@@ -1,39 +1,34 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "egnis-collector",
+  "name": "egnis-marketing-collector",
   "compatibility_date": "2026-03-24",
   "compatibility_flags": ["nodejs_compat"],
   "main": "src/index.ts",
   "observability": {
-    "enabled": true
+    "enabled": true,
   },
   "triggers": {
-    "crons": [
-      "0 18 * * *",
-      "*/15 * * * *",
-      "5 15 * * *"
-    ]
+    "crons": ["0 18 * * *", "*/15 * * * *", "5 15 * * *"],
   },
   "workflows": [
     {
       "name": "meta-account-workflow",
       "binding": "META_ACCOUNT_WORKFLOW",
-      "class_name": "MetaAccountWorkflow"
-    }
+      "class_name": "MetaAccountWorkflow",
+    },
   ],
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "egnis-agent-marketing-db",
       "database_id": "REDACTED_D1_DATABASE_ID",
-      "migrations_dir": "../../packages/infra/d1/migrations"
-    }
+      "migrations_dir": "../../packages/infra/d1/migrations",
+    },
   ],
   "kv_namespaces": [
     {
       "binding": "KV",
-      "id": "REDACTED_KV_NAMESPACE_ID"
-    }
-  ]
+      "id": "REDACTED_KV_NAMESPACE_ID",
+    },
+  ],
 }
-
