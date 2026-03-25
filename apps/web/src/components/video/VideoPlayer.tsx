@@ -11,6 +11,7 @@ interface VideoPlayerProps {
 /**
  * Large HTML5 video player.
  * Maintains 16:9 aspect ratio with native browser controls.
+ * Compact border-radius to match Adriel card style.
  */
 export function VideoPlayer({ src, poster }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -22,7 +23,7 @@ export function VideoPlayer({ src, poster }: VideoPlayerProps) {
         width: '100%',
         aspectRatio: '16/9',
         bgcolor: '#000',
-        borderRadius: 2,
+        borderRadius: 1,
         overflow: 'hidden',
       }}
     >

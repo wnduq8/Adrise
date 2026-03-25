@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ButtonGroup, Button } from '@mui/material'
+import { ToggleButton, ToggleButtonGroup } from '@mui/material'
 
 type Preset = 'today' | 'yesterday' | '7d' | '30d' | 'custom'
 
@@ -19,29 +19,30 @@ const PRESETS: { key: Preset; label: string }[] = [
 ]
 
 /**
- * Date range preset selector.
- * Renders a MUI ButtonGroup with common reporting windows.
+ * Compact date range preset selector.
+ * Adriel-style toggle group. Small, dense, fits in toolbar or page header.
  */
 export function DateRangePicker({ value, onChange }: DateRangePickerProps) {
-  const [selected, setSelected] = useState<Preset>(value ?? '7d')
+  const [selected, setSelected] = useState<Preset>(value ?? '30d')
 
-  function handleClick(preset: Preset) {
-    setSelected(preset)
-    onChange?.(preset)
+  function handleChange(_: React.MouseEvent<HTMLElement>, v: Preset | null) {
+    if (!v) return
+    setSelected(v)
+    onChange?.(v)
   }
 
   return (
-    <ButtonGroup size="small" sx={{ '& .MuiButton-root': { px: 2 } }}>
+    <ToggleButtonGroup
+      value={selected}
+      exclusive
+      onChange={handleChange}
+      size="small"
+    >
       {PRESETS.map(({ key, label }) => (
-        <Button
-          key={key}
-          variant={selected === key ? 'contained' : 'outlined'}
-          onClick={() => handleClick(key)}
-          disableElevation
-        >
+        <ToggleButton key={key} value={key}>
           {label}
-        </Button>
+        </ToggleButton>
       ))}
-    </ButtonGroup>
+    </ToggleButtonGroup>
   )
 }

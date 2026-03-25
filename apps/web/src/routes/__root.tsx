@@ -11,7 +11,8 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '@mui/material/styles'
 import CssBaseline from '@mui/material/CssBaseline'
 import { getQueryClient } from '../trpc/client'
-import { theme } from '../theme'
+import { buildTheme } from '../theme'
+import { ThemeModeProvider, useThemeMode } from '../theme/ThemeContext'
 import { DashboardLayout } from '../components/layout/DashboardLayout'
 import '../index.css'
 
@@ -46,7 +47,19 @@ const NO_LAYOUT_PATHS = ['/login']
 
 function RootComponent() {
   return (
-    <RootDocument>
+    <ThemeModeProvider>
+      <ThemedApp />
+    </ThemeModeProvider>
+  )
+}
+
+function ThemedApp() {
+  const { resolvedMode } = useThemeMode()
+  const theme = buildTheme(resolvedMode)
+  const queryClient = getQueryClient()
+
+  return (
+    <RootDocument theme={theme} queryClient={queryClient}>
       <LayoutSwitch />
     </RootDocument>
   )
@@ -71,9 +84,15 @@ function LayoutSwitch() {
   )
 }
 
-function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
-  const queryClient = getQueryClient()
-
+function RootDocument({
+  children,
+  theme,
+  queryClient,
+}: Readonly<{
+  children: ReactNode
+  theme: ReturnType<typeof buildTheme>
+  queryClient: ReturnType<typeof getQueryClient>
+}>) {
   return (
     <html lang="ko">
       <head>

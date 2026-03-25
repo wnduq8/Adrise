@@ -12,13 +12,15 @@ import {
   MenuItem,
   Select,
   Toolbar,
+  Tooltip,
   Typography,
   useMediaQuery,
   useTheme,
   type SelectChangeEvent,
 } from '@mui/material'
 import MenuIcon from '@mui/icons-material/Menu'
-import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone'
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
+import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import DashboardIcon from '@mui/icons-material/Dashboard'
 import CampaignIcon from '@mui/icons-material/Campaign'
 import VideoLibraryIcon from '@mui/icons-material/VideoLibrary'
@@ -28,8 +30,11 @@ import AccountBalanceIcon from '@mui/icons-material/AccountBalance'
 import AssessmentIcon from '@mui/icons-material/Assessment'
 import SettingsIcon from '@mui/icons-material/Settings'
 import { Link, useRouterState } from '@tanstack/react-router'
+import { ThemeToggle } from '../common/ThemeToggle'
 
-const DRAWER_WIDTH = 240
+const DRAWER_EXPANDED = 200
+const DRAWER_COLLAPSED = 56
+const APPBAR_HEIGHT = 48
 
 interface NavItem {
   label: string
@@ -38,14 +43,14 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: '대시보드', path: '/', icon: <DashboardIcon /> },
-  { label: '캠페인', path: '/campaigns', icon: <CampaignIcon /> },
-  { label: '영상', path: '/videos', icon: <VideoLibraryIcon /> },
-  { label: '소재', path: '/creatives', icon: <PaletteIcon /> },
-  { label: '타겟분석', path: '/breakdowns', icon: <BarChartIcon /> },
-  { label: '예산', path: '/budget', icon: <AccountBalanceIcon /> },
-  { label: '리포트', path: '/reports', icon: <AssessmentIcon /> },
-  { label: '설정', path: '/settings', icon: <SettingsIcon /> },
+  { label: '대시보드', path: '/', icon: <DashboardIcon sx={{ fontSize: 20 }} /> },
+  { label: '캠페인', path: '/campaigns', icon: <CampaignIcon sx={{ fontSize: 20 }} /> },
+  { label: '영상', path: '/videos', icon: <VideoLibraryIcon sx={{ fontSize: 20 }} /> },
+  { label: '소재', path: '/creatives', icon: <PaletteIcon sx={{ fontSize: 20 }} /> },
+  { label: '타겟분석', path: '/breakdowns', icon: <BarChartIcon sx={{ fontSize: 20 }} /> },
+  { label: '예산', path: '/budget', icon: <AccountBalanceIcon sx={{ fontSize: 20 }} /> },
+  { label: '리포트', path: '/reports', icon: <AssessmentIcon sx={{ fontSize: 20 }} /> },
+  { label: '설정', path: '/settings', icon: <SettingsIcon sx={{ fontSize: 20 }} /> },
 ]
 
 interface DashboardLayoutProps {
@@ -53,17 +58,21 @@ interface DashboardLayoutProps {
 }
 
 /**
- * Top-level dashboard shell.
- * AppBar (top) + persistent Drawer (left, 240 px on desktop, temporary on mobile).
+ * Adriel BI-inspired dashboard shell.
+ * Collapsible sidebar (expanded 200px / collapsed 56px icon-only).
+ * Compact 48px AppBar with breadcrumb, period selector, theme toggle, and account switcher.
  */
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   const theme = useTheme()
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'))
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
   const [adAccount, setAdAccount] = useState('act_1')
 
   const routerState = useRouterState()
   const currentPath = routerState.location.pathname
+
+  const drawerWidth = collapsed ? DRAWER_COLLAPSED : DRAWER_EXPANDED
 
   function handleDrawerToggle() {
     setMobileOpen((prev) => !prev)
@@ -78,18 +87,48 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     return currentPath.startsWith(path)
   }
 
-  const drawerContent = (
-    <Box sx={{ pt: 2 }}>
-      <Box sx={{ px: 3, mb: 3 }}>
+  function getPageTitle(): string {
+    const match = NAV_ITEMS.find((item) => isActive(item.path))
+    return match?.label ?? ''
+  }
+
+  const sidebarContent = (expanded: boolean) => (
+    <Box
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100%',
+        bgcolor: 'background.paper',
+      }}
+    >
+      {/* Logo */}
+      <Box
+        sx={{
+          height: APPBAR_HEIGHT,
+          display: 'flex',
+          alignItems: 'center',
+          px: expanded ? 2 : 0,
+          justifyContent: expanded ? 'flex-start' : 'center',
+          borderBottom: '1px solid',
+          borderColor: 'divider',
+          flexShrink: 0,
+        }}
+      >
         <Typography
           variant="h6"
-          sx={{ fontWeight: 800, color: 'primary.main', letterSpacing: -0.5 }}
+          sx={{
+            fontWeight: 800,
+            color: 'primary.main',
+            letterSpacing: -0.5,
+            fontSize: expanded ? '1rem' : '0.75rem',
+          }}
         >
-          Egnis
+          {expanded ? 'Egnis' : 'E'}
         </Typography>
       </Box>
 
-      <List component="nav" sx={{ px: 1 }}>
+      {/* Nav items */}
+      <List component="nav" sx={{ px: 0.5, pt: 1, flex: 1, overflow: 'auto' }}>
         {NAV_ITEMS.map((item) => (
           <Link
             key={item.path}
@@ -97,16 +136,63 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             style={{ textDecoration: 'none', color: 'inherit' }}
             onClick={() => !isDesktop && setMobileOpen(false)}
           >
-            <ListItemButton selected={isActive(item.path)} sx={{ mb: 0.5 }}>
-              <ListItemIcon sx={{ minWidth: 40 }}>{item.icon}</ListItemIcon>
-              <ListItemText
-                primary={item.label}
-                primaryTypographyProps={{ fontSize: '0.875rem', fontWeight: 500 }}
-              />
-            </ListItemButton>
+            <Tooltip title={expanded ? '' : item.label} placement="right" arrow>
+              <ListItemButton
+                selected={isActive(item.path)}
+                sx={{
+                  mb: 0.25,
+                  minHeight: 36,
+                  justifyContent: expanded ? 'initial' : 'center',
+                  px: expanded ? 1.5 : 1,
+                }}
+              >
+                <ListItemIcon
+                  sx={{
+                    minWidth: expanded ? 32 : 'auto',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {item.icon}
+                </ListItemIcon>
+                {expanded && (
+                  <ListItemText
+                    primary={item.label}
+                    primaryTypographyProps={{
+                      fontSize: '0.8125rem',
+                      fontWeight: 500,
+                    }}
+                  />
+                )}
+              </ListItemButton>
+            </Tooltip>
           </Link>
         ))}
       </List>
+
+      {/* Collapse toggle — desktop only */}
+      {isDesktop && (
+        <Box
+          sx={{
+            borderTop: '1px solid',
+            borderColor: 'divider',
+            p: 0.5,
+            display: 'flex',
+            justifyContent: 'center',
+          }}
+        >
+          <IconButton
+            onClick={() => setCollapsed((prev) => !prev)}
+            size="small"
+            sx={{ color: 'text.secondary' }}
+          >
+            {collapsed ? (
+              <ChevronRightIcon sx={{ fontSize: 18 }} />
+            ) : (
+              <ChevronLeftIcon sx={{ fontSize: 18 }} />
+            )}
+          </IconButton>
+        </Box>
+      )}
     </Box>
   )
 
@@ -115,46 +201,86 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       {/* AppBar */}
       <AppBar
         position="fixed"
-        elevation={0}
         sx={{
-          width: { md: `calc(100% - ${DRAWER_WIDTH}px)` },
-          ml: { md: `${DRAWER_WIDTH}px` },
-          bgcolor: 'background.paper',
-          borderBottom: '1px solid',
-          borderColor: 'divider',
+          width: { md: `calc(100% - ${drawerWidth}px)` },
+          ml: { md: `${drawerWidth}px` },
+          transition: theme.transitions.create(['width', 'margin'], {
+            easing: theme.transitions.easing.sharp,
+            duration: theme.transitions.duration.leavingScreen,
+          }),
         }}
       >
-        <Toolbar sx={{ gap: 2 }}>
+        <Toolbar
+          sx={{
+            minHeight: `${APPBAR_HEIGHT}px !important`,
+            height: APPBAR_HEIGHT,
+            gap: 1,
+            px: { xs: 1.5, md: 2 },
+          }}
+        >
+          {/* Mobile hamburger */}
           {!isDesktop && (
-            <IconButton edge="start" onClick={handleDrawerToggle}>
-              <MenuIcon />
+            <IconButton
+              edge="start"
+              onClick={handleDrawerToggle}
+              size="small"
+              sx={{ mr: 0.5 }}
+            >
+              <MenuIcon sx={{ fontSize: 20 }} />
             </IconButton>
           )}
+
+          {/* Breadcrumb / page title */}
+          <Typography
+            variant="h6"
+            sx={{
+              fontWeight: 600,
+              fontSize: '0.8125rem',
+              color: 'text.primary',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {getPageTitle()}
+          </Typography>
+
+          <Box sx={{ flexGrow: 1 }} />
 
           {/* Ad account switcher */}
           <Select
             value={adAccount}
             onChange={handleAccountChange}
             size="small"
-            sx={{ minWidth: 180, '& .MuiSelect-select': { py: 0.75 } }}
+            sx={{
+              minWidth: 150,
+              '& .MuiSelect-select': {
+                py: 0.5,
+                fontSize: '0.75rem',
+              },
+              '& .MuiOutlinedInput-notchedOutline': {
+                borderColor: 'divider',
+              },
+              height: 30,
+            }}
           >
-            <MenuItem value="act_1">Egnis 광고계정</MenuItem>
-            <MenuItem value="act_2">테스트 계정</MenuItem>
+            <MenuItem value="act_1" sx={{ fontSize: '0.75rem' }}>
+              Egnis 광고계정
+            </MenuItem>
+            <MenuItem value="act_2" sx={{ fontSize: '0.75rem' }}>
+              테스트 계정
+            </MenuItem>
           </Select>
 
-          <Box sx={{ flexGrow: 1 }} />
+          {/* Theme toggle */}
+          <ThemeToggle />
 
-          <IconButton>
-            <NotificationsNoneIcon />
-          </IconButton>
-
+          {/* Profile avatar */}
           <Avatar
             sx={{
-              width: 32,
-              height: 32,
+              width: 28,
+              height: 28,
               bgcolor: 'primary.main',
-              fontSize: '0.875rem',
-              fontWeight: 600,
+              fontSize: '0.75rem',
+              fontWeight: 700,
             }}
           >
             E
@@ -165,7 +291,14 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       {/* Sidebar Drawer */}
       <Box
         component="nav"
-        sx={{ width: { md: DRAWER_WIDTH }, flexShrink: { md: 0 } }}
+        sx={{
+          width: { md: drawerWidth },
+          flexShrink: { md: 0 },
+          transition: theme.transitions.create('width', {
+            easing: theme.transitions.easing.sharp,
+            duration: theme.transitions.duration.leavingScreen,
+          }),
+        }}
       >
         {/* Mobile drawer */}
         <Drawer
@@ -177,11 +310,11 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             display: { xs: 'block', md: 'none' },
             '& .MuiDrawer-paper': {
               boxSizing: 'border-box',
-              width: DRAWER_WIDTH,
+              width: DRAWER_EXPANDED,
             },
           }}
         >
-          {drawerContent}
+          {sidebarContent(true)}
         </Drawer>
 
         {/* Desktop drawer */}
@@ -192,11 +325,16 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             display: { xs: 'none', md: 'block' },
             '& .MuiDrawer-paper': {
               boxSizing: 'border-box',
-              width: DRAWER_WIDTH,
+              width: drawerWidth,
+              transition: theme.transitions.create('width', {
+                easing: theme.transitions.easing.sharp,
+                duration: theme.transitions.duration.leavingScreen,
+              }),
+              overflowX: 'hidden',
             },
           }}
         >
-          {drawerContent}
+          {sidebarContent(!collapsed)}
         </Drawer>
       </Box>
 
@@ -205,11 +343,15 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         component="main"
         sx={{
           flexGrow: 1,
-          width: { md: `calc(100% - ${DRAWER_WIDTH}px)` },
-          mt: '64px',
-          p: { xs: 2, sm: 3 },
+          width: { md: `calc(100% - ${drawerWidth}px)` },
+          mt: `${APPBAR_HEIGHT}px`,
+          p: { xs: 1.5, sm: 2 },
           bgcolor: 'background.default',
-          minHeight: 'calc(100vh - 64px)',
+          minHeight: `calc(100vh - ${APPBAR_HEIGHT}px)`,
+          transition: theme.transitions.create(['width', 'margin'], {
+            easing: theme.transitions.easing.sharp,
+            duration: theme.transitions.duration.leavingScreen,
+          }),
         }}
       >
         {children}

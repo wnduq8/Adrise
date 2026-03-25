@@ -3,7 +3,6 @@ import {
   Box,
   Button,
   Card,
-  CardContent,
   Typography,
   Divider,
 } from '@mui/material'
@@ -17,7 +16,6 @@ function LoginPage() {
   const navigate = useNavigate()
 
   function handleGoogleLogin() {
-    // MVP: skip auth, navigate straight to dashboard
     navigate({ to: '/' })
   }
 
@@ -32,38 +30,37 @@ function LoginPage() {
         px: 2,
       }}
     >
-      <Card sx={{ maxWidth: 420, width: '100%' }}>
-        <CardContent sx={{ p: 5, textAlign: 'center' }}>
+      <Card sx={{ maxWidth: 380, width: '100%' }}>
+        <Box sx={{ p: 4, textAlign: 'center' }}>
           <Typography
-            variant="h4"
             sx={{
               fontWeight: 800,
               color: 'primary.main',
               letterSpacing: -0.5,
-              mb: 1,
+              mb: 0.5,
+              fontSize: '1.5rem',
             }}
           >
             Egnis
           </Typography>
           <Typography
-            variant="body2"
-            sx={{ color: 'text.secondary', mb: 4 }}
+            sx={{ fontSize: '0.75rem', color: 'text.secondary', mb: 3 }}
           >
             Meta 광고 성과를 한눈에 관리하세요
           </Typography>
 
-          <Divider sx={{ mb: 4 }} />
+          <Divider sx={{ mb: 3 }} />
 
           <Button
             variant="outlined"
-            size="large"
             fullWidth
-            startIcon={<GoogleIcon />}
+            startIcon={<GoogleIcon sx={{ fontSize: 18 }} />}
             onClick={handleGoogleLogin}
             sx={{
-              py: 1.5,
+              py: 1.25,
               borderColor: 'divider',
               color: 'text.primary',
+              fontSize: '0.8125rem',
               '&:hover': {
                 borderColor: 'primary.main',
                 bgcolor: 'rgba(37, 99, 235, 0.04)',
@@ -74,12 +71,16 @@ function LoginPage() {
           </Button>
 
           <Typography
-            variant="caption"
-            sx={{ display: 'block', mt: 3, color: 'text.secondary' }}
+            sx={{
+              display: 'block',
+              mt: 2,
+              fontSize: '0.625rem',
+              color: 'text.secondary',
+            }}
           >
             로그인 시 서비스 이용약관에 동의합니다.
           </Typography>
-        </CardContent>
+        </Box>
       </Card>
     </Box>
   )

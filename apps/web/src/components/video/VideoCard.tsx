@@ -1,11 +1,5 @@
-import {
-  Card,
-  CardContent,
-  CardMedia,
-  Typography,
-  Box,
-  Stack,
-} from '@mui/material'
+import { Card, CardMedia, Typography, Box } from '@mui/material'
+import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import { Link } from '@tanstack/react-router'
 
 interface VideoCardProps {
@@ -14,18 +8,21 @@ interface VideoCardProps {
   thumbnailUrl: string
   duration: string
   spend: number
+  impressions?: number
   ctr: number
+  completionRate?: number
   roas: number
 }
 
-const krwFormat = new Intl.NumberFormat('ko-KR', {
-  style: 'currency',
-  currency: 'KRW',
-})
+const krwCompact = (v: number) => {
+  if (v >= 100000000) return `${(v / 100000000).toFixed(1)}억`
+  if (v >= 10000) return `${(v / 10000).toFixed(0)}만`
+  return `${v.toLocaleString('ko-KR')}`
+}
 
 /**
- * Video thumbnail card for the 4-grid layout.
- * 16:9 aspect ratio thumbnail with title, duration, and key metrics.
+ * Adriel creative comparison style video card.
+ * 16:9 thumbnail with play icon hover overlay, compact metrics below.
  */
 export function VideoCard({
   id,
@@ -33,7 +30,9 @@ export function VideoCard({
   thumbnailUrl,
   duration,
   spend,
+  impressions,
   ctr,
+  completionRate,
   roas,
 }: VideoCardProps) {
   return (
@@ -42,9 +41,9 @@ export function VideoCard({
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
-        transition: 'box-shadow 0.2s',
-        '&:hover': {
-          boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+        overflow: 'hidden',
+        '&:hover .play-overlay': {
+          opacity: 1,
         },
       }}
     >
@@ -56,67 +55,87 @@ export function VideoCard({
             alt={title}
             sx={{ aspectRatio: '16/9', objectFit: 'cover' }}
           />
+          {/* Duration badge */}
           <Box
             sx={{
               position: 'absolute',
-              bottom: 8,
-              right: 8,
-              bgcolor: 'rgba(0,0,0,0.7)',
+              bottom: 6,
+              right: 6,
+              bgcolor: 'rgba(0,0,0,0.75)',
               color: '#fff',
-              px: 1,
+              px: 0.75,
               py: 0.25,
-              borderRadius: 1,
-              fontSize: '0.75rem',
-              fontWeight: 500,
+              borderRadius: 0.5,
+              fontSize: '0.625rem',
+              fontWeight: 600,
+              lineHeight: 1.2,
             }}
           >
             {duration}
           </Box>
+          {/* Play overlay on hover */}
+          <Box
+            className="play-overlay"
+            sx={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              bgcolor: 'rgba(0,0,0,0.35)',
+              opacity: 0,
+              transition: 'opacity 0.2s',
+            }}
+          >
+            <PlayArrowIcon sx={{ fontSize: 40, color: '#fff' }} />
+          </Box>
         </Box>
       </Link>
 
-      <CardContent sx={{ flexGrow: 1, p: 2, '&:last-child': { pb: 2 } }}>
+      <Box sx={{ p: 1.25, flex: 1 }}>
+        {/* Title */}
         <Typography
-          variant="body1"
           sx={{
+            fontSize: '0.75rem',
             fontWeight: 600,
-            mb: 1,
+            mb: 0.75,
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
             color: 'text.primary',
+            lineHeight: 1.3,
           }}
         >
           {title}
         </Typography>
 
-        <Stack direction="row" spacing={2}>
-          <Box>
-            <Typography variant="caption" color="text.secondary">
-              지출
-            </Typography>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              {krwFormat.format(spend)}
-            </Typography>
-          </Box>
-          <Box>
-            <Typography variant="caption" color="text.secondary">
-              CTR
-            </Typography>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              {ctr.toFixed(2)}%
-            </Typography>
-          </Box>
-          <Box>
-            <Typography variant="caption" color="text.secondary">
-              ROAS
-            </Typography>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              {roas.toFixed(1)}x
-            </Typography>
-          </Box>
-        </Stack>
-      </CardContent>
+        {/* Compact metrics grid */}
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: 0.5,
+          }}
+        >
+          <MetricCell label="비용" value={`₩${krwCompact(spend)}`} />
+          <MetricCell label="노출" value={impressions ? impressions.toLocaleString('ko-KR') : '-'} />
+          <MetricCell label="CTR" value={`${ctr.toFixed(1)}%`} />
+          <MetricCell label={completionRate !== undefined ? '완료율' : 'ROAS'} value={completionRate !== undefined ? `${completionRate.toFixed(0)}%` : `${roas.toFixed(1)}x`} />
+        </Box>
+      </Box>
     </Card>
+  )
+}
+
+function MetricCell({ label, value }: { label: string; value: string }) {
+  return (
+    <Box>
+      <Typography sx={{ fontSize: '0.5625rem', color: 'text.secondary', lineHeight: 1.2 }}>
+        {label}
+      </Typography>
+      <Typography sx={{ fontSize: '0.6875rem', fontWeight: 600, color: 'text.primary', lineHeight: 1.3 }}>
+        {value}
+      </Typography>
+    </Box>
   )
 }

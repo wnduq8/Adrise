@@ -1,35 +1,50 @@
-import { Chip, type ChipProps } from '@mui/material'
+import { Box, Typography } from '@mui/material'
 
 type CampaignStatus = 'ACTIVE' | 'PAUSED' | 'DELETED'
 
 interface StatusChipProps {
   status: CampaignStatus
-  size?: ChipProps['size']
+  /** Show label text next to dot. Default false for table use. */
+  showLabel?: boolean
 }
 
-const STATUS_CONFIG: Record<
-  CampaignStatus,
-  { label: string; color: ChipProps['color'] }
-> = {
-  ACTIVE: { label: '활성', color: 'success' },
-  PAUSED: { label: '일시중지', color: 'warning' },
-  DELETED: { label: '삭제됨', color: 'error' },
+const STATUS_CONFIG: Record<CampaignStatus, { label: string; color: string }> = {
+  ACTIVE: { label: '활성', color: '#22C55E' },
+  PAUSED: { label: '일시중지', color: '#F59E0B' },
+  DELETED: { label: '삭제됨', color: '#EF4444' },
 }
 
 /**
- * Campaign/ad-set status badge.
- * Color-coded Chip for ACTIVE / PAUSED / DELETED states.
+ * Compact campaign status indicator.
+ * Renders as a small coloured dot, optionally with label text.
+ * Adriel-style: minimal footprint for dense table rows.
  */
-export function StatusChip({ status, size = 'small' }: StatusChipProps) {
+export function StatusChip({ status, showLabel = false }: StatusChipProps) {
   const config = STATUS_CONFIG[status]
 
   return (
-    <Chip
-      label={config.label}
-      color={config.color}
-      size={size}
-      variant="outlined"
-      sx={{ fontWeight: 600, fontSize: '0.75rem' }}
-    />
+    <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+      <Box
+        sx={{
+          width: 7,
+          height: 7,
+          borderRadius: '50%',
+          bgcolor: config.color,
+          flexShrink: 0,
+        }}
+      />
+      {showLabel && (
+        <Typography
+          sx={{
+            fontSize: '0.6875rem',
+            fontWeight: 500,
+            color: config.color,
+            lineHeight: 1,
+          }}
+        >
+          {config.label}
+        </Typography>
+      )}
+    </Box>
   )
 }
