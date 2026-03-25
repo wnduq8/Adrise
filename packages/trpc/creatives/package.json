@@ -1,0 +1,23 @@
+{
+  "name": "@egnis/trpc-creatives",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@egnis/infra-d1": "workspace:*",
+    "@trpc/server": "^11.0.0",
+    "dayjs": "^1.11.0",
+    "drizzle-orm": "^0.39.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.0.0",
+    "typescript": "^5.7.0"
+  }
+}

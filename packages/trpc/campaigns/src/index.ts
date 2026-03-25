@@ -1,0 +1,1 @@
+export { campaignsRouter } from './router'
