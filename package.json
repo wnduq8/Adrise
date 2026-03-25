@@ -11,10 +11,10 @@
     "build": "pnpm --filter @egnis/web build",
     "build:web": "pnpm --filter @egnis/web build",
 
-    "deploy": "pnpm --filter @egnis/web deploy",
-    "deploy:web": "pnpm --filter @egnis/web deploy",
-    "deploy:collector": "pnpm --filter @egnis/collector deploy",
-    "deploy:all": "pnpm --filter @egnis/web --filter @egnis/collector deploy",
+    "deploy": "pnpm --filter @egnis/web run deploy",
+    "deploy:web": "pnpm --filter @egnis/web run deploy",
+    "deploy:collector": "pnpm --filter @egnis/collector run deploy",
+    "deploy:all": "pnpm --filter @egnis/web --filter @egnis/collector run deploy",
 
     "typecheck": "pnpm -r typecheck"
   },
