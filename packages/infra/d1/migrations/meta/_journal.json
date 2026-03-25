@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1774405988247,
+      "tag": "0000_conscious_captain_universe",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1774407380014,
+      "tag": "0001_majestic_morph",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1774422985975,
+      "tag": "0002_rich_pretty_boy",
+      "breakpoints": true
+    }
+  ]
+}

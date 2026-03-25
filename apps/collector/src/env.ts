@@ -1,0 +1,20 @@
+import { z } from 'zod'
+
+/**
+ * Zod schema for Cloudflare Worker env/bindings validation.
+ * @see docs/constraints.md
+ */
+export const envSchema = z.object({
+  /** Cloudflare D1 database binding. */
+  DB: z.custom<D1Database>(),
+  /** Cloudflare KV namespace binding. */
+  KV: z.custom<KVNamespace>(),
+  /** Meta System User Access Token. */
+  META_ACCESS_TOKEN: z.string().min(1),
+  /** Meta Graph API version (e.g., "v25.0"). */
+  META_API_VERSION: z.string().default('v25.0'),
+  /** Meta Graph API base URL. */
+  META_API_BASE_URL: z.string().default('https://graph.facebook.com/v25.0'),
+})
+
+export type Env = z.infer<typeof envSchema>

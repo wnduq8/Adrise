@@ -1,0 +1,25 @@
+{
+  "name": "egnis-marketing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @egnis/web dev",
+    "dev:web": "pnpm --filter @egnis/web dev",
+    "dev:collector": "pnpm --filter @egnis/collector dev",
+    "dev:all": "pnpm --filter @egnis/web --filter @egnis/collector dev",
+
+    "build": "pnpm --filter @egnis/web build",
+    "build:web": "pnpm --filter @egnis/web build",
+
+    "deploy": "pnpm --filter @egnis/web deploy",
+    "deploy:web": "pnpm --filter @egnis/web deploy",
+    "deploy:collector": "pnpm --filter @egnis/collector deploy",
+    "deploy:all": "pnpm --filter @egnis/web --filter @egnis/collector deploy",
+
+    "typecheck": "pnpm -r typecheck"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@9.0.0"
+}
