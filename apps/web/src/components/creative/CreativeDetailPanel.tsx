@@ -92,8 +92,12 @@ export function CreativeDetailPanel({ open, onClose, creative }: CreativeDetailP
           label: {
             show: true,
             position: 'inside',
-            fontSize: 10,
+            fontSize: 12,
+            fontWeight: 600,
+            color: '#FFFFFF',
             formatter: '{b}: {c}',
+            textShadowColor: 'rgba(0,0,0,0.5)',
+            textShadowBlur: 2,
           },
           labelLine: { show: false },
           data: [
@@ -128,15 +132,15 @@ export function CreativeDetailPanel({ open, onClose, creative }: CreativeDetailP
       legend: {
         data: ['노출', '링크클릭'],
         bottom: 0,
-        textStyle: { fontSize: 9 },
-        itemWidth: 10,
-        itemHeight: 8,
+        textStyle: { fontSize: 11, color: isDark ? '#CBD5E1' : '#475569' },
+        itemWidth: 12,
+        itemHeight: 10,
       },
-      grid: { left: 36, right: 12, top: 8, bottom: 28 },
+      grid: { left: 44, right: 16, top: 12, bottom: 36 },
       xAxis: {
         type: 'category',
         data: dates,
-        axisLabel: { fontSize: 9, color: isDark ? '#94A3B8' : '#94A3B8' },
+        axisLabel: { fontSize: 11, color: isDark ? '#CBD5E1' : '#64748B' },
         axisLine: { lineStyle: { color: isDark ? '#475569' : '#E8ECF1' } },
         axisTick: { show: false },
       },
@@ -145,7 +149,7 @@ export function CreativeDetailPanel({ open, onClose, creative }: CreativeDetailP
           type: 'value',
           axisLine: { show: false },
           splitLine: { lineStyle: { color: isDark ? '#1E293B' : '#F1F5F9' } },
-          axisLabel: { fontSize: 9, color: isDark ? '#94A3B8' : '#94A3B8' },
+          axisLabel: { fontSize: 11, color: isDark ? '#CBD5E1' : '#64748B' },
         },
       ],
       series: [
@@ -180,7 +184,7 @@ export function CreativeDetailPanel({ open, onClose, creative }: CreativeDetailP
       onClose={onClose}
       PaperProps={{
         sx: {
-          width: { xs: '100%', sm: 420 },
+          width: { xs: '100%', sm: 560 },
           bgcolor: 'background.paper',
         },
       }}
@@ -307,7 +311,7 @@ export function CreativeDetailPanel({ open, onClose, creative }: CreativeDetailP
                 <Divider />
                 <Box>
                   <SectionLabel>영상 시청 퍼널</SectionLabel>
-                  <EChartWrapper option={funnelOption} height={180} />
+                  <EChartWrapper option={funnelOption} height={240} />
                   {creative.avgWatchTime !== undefined && (
                     <Typography
                       sx={{ fontSize: '0.6875rem', color: 'text.secondary', mt: 0.5 }}
@@ -325,7 +329,7 @@ export function CreativeDetailPanel({ open, onClose, creative }: CreativeDetailP
                 <Divider />
                 <Box>
                   <SectionLabel>일별 추이 (최근 7일)</SectionLabel>
-                  <EChartWrapper option={trendOption} height={160} />
+                  <EChartWrapper option={trendOption} height={240} />
                 </Box>
               </>
             )}
