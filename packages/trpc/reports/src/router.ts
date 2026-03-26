@@ -1,4 +1,4 @@
-import { router, publicProcedure } from '@egnis/trpc-context'
+import { router, protectedProcedure } from '@egnis/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, sum } from 'drizzle-orm'
 import dayjs from 'dayjs'
@@ -226,7 +226,7 @@ export const reportsRouter = router({
    * Daily report: today vs yesterday.
    * Uses today_spend for real-time today data, daily_insights for yesterday.
    */
-  getDaily: publicProcedure
+  getDaily: protectedProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const today = dayjs().format('YYYY-MM-DD')
@@ -297,7 +297,7 @@ export const reportsRouter = router({
    * Daily detail with campaign-level breakdown.
    * Shows today's per-campaign performance from today_spend.
    */
-  getDailyDetail: publicProcedure
+  getDailyDetail: protectedProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const today = dayjs().format('YYYY-MM-DD')
@@ -344,7 +344,7 @@ export const reportsRouter = router({
   /**
    * Weekly report: this week (Mon-Sun) vs last week.
    */
-  getWeekly: publicProcedure
+  getWeekly: protectedProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const thisWeekStart = dayjs().startOf('week').add(1, 'day').format('YYYY-MM-DD') // Monday
@@ -394,7 +394,7 @@ export const reportsRouter = router({
   /**
    * Monthly report: this month vs last month.
    */
-  getMonthly: publicProcedure
+  getMonthly: protectedProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const thisMonthStart = dayjs().startOf('month').format('YYYY-MM-DD')
@@ -445,7 +445,7 @@ export const reportsRouter = router({
    * Spend pace for the budget page chart.
    * Returns daily actual spend vs budget pace line.
    */
-  getSpendPace: publicProcedure
+  getSpendPace: protectedProcedure
     .input(
       z.object({
         accountId: z.string(),

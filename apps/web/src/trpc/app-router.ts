@@ -7,6 +7,7 @@ import { breakdownsRouter } from '@egnis/trpc-breakdowns'
 import { reportsRouter } from '@egnis/trpc-reports'
 import { settingsRouter } from '@egnis/trpc-settings'
 import { alertsRouter } from '@egnis/trpc-alerts'
+import { usersRouter } from '@egnis/trpc-users'
 
 /**
  * Root tRPC application router.
@@ -21,6 +22,7 @@ export const appRouter = router({
   reports: reportsRouter,
   settings: settingsRouter,
   alerts: alertsRouter,
+  users: usersRouter,
 })
 
 export type AppRouter = typeof appRouter

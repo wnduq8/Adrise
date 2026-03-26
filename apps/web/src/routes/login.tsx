@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import {
   Box,
   Button,
@@ -7,16 +7,25 @@ import {
   Divider,
 } from '@mui/material'
 import GoogleIcon from '@mui/icons-material/Google'
+import { useAuth } from '../auth/AuthContext'
+import { useEffect } from 'react'
 
 export const Route = createFileRoute('/login')({
   component: LoginPage,
 })
 
 function LoginPage() {
-  const navigate = useNavigate()
+  const { isAuthenticated, isLoading } = useAuth()
+
+  // Already logged in — redirect to dashboard
+  useEffect(() => {
+    if (!isLoading && isAuthenticated) {
+      window.location.href = '/dashboard'
+    }
+  }, [isLoading, isAuthenticated])
 
   function handleGoogleLogin() {
-    navigate({ to: '/dashboard' })
+    window.location.href = '/api/auth/login'
   }
 
   return (
@@ -41,7 +50,7 @@ function LoginPage() {
               fontSize: '1.5rem',
             }}
           >
-            Egnis
+            Egnis Ads
           </Typography>
           <Typography
             sx={{ fontSize: '0.75rem', color: 'text.secondary', mb: 3 }}
@@ -67,7 +76,7 @@ function LoginPage() {
               },
             }}
           >
-            Google로 로그인
+            Google 계정으로 로그인
           </Button>
 
           <Typography
@@ -78,7 +87,7 @@ function LoginPage() {
               color: 'text.secondary',
             }}
           >
-            로그인 시 서비스 이용약관에 동의합니다.
+            @egnis.kr 워크스페이스 계정만 사용 가능합니다.
           </Typography>
         </Box>
       </Card>

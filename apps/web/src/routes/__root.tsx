@@ -6,13 +6,18 @@ import {
   HeadContent,
   Scripts,
   useRouterState,
+  useNavigate,
 } from '@tanstack/react-router'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { ThemeProvider } from '@mui/material/styles'
 import CssBaseline from '@mui/material/CssBaseline'
+import { Box, CircularProgress, Typography } from '@mui/material'
+import { useEffect } from 'react'
 import { getQueryClient } from '../trpc/client'
 import { buildTheme } from '../theme'
 import { ThemeModeProvider, useThemeMode } from '../theme/ThemeContext'
+import { AuthProvider, useAuth } from '../auth/AuthContext'
+import { useActiveAccount } from '../hooks/useActiveAccount'
 import { DashboardLayout } from '../components/layout/DashboardLayout'
 import '../index.css'
 
@@ -21,7 +26,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'Egnis Marketing' },
+      { title: 'Egnis Ads' },
     ],
     links: [
       {
@@ -42,8 +47,8 @@ export const Route = createRootRoute({
   component: RootComponent,
 })
 
-/** Paths that render without the dashboard shell */
-const NO_LAYOUT_PATHS = ['/login']
+/** Paths that render without authentication */
+const PUBLIC_PATHS = ['/login', '/no-permission']
 
 function RootComponent() {
   return (
@@ -60,21 +65,63 @@ function ThemedApp() {
 
   return (
     <RootDocument theme={theme} queryClient={queryClient}>
-      <LayoutSwitch />
+      <AuthProvider>
+        <LayoutSwitch />
+      </AuthProvider>
     </RootDocument>
   )
 }
 
 /**
- * Conditionally wraps the outlet in DashboardLayout.
- * /login renders bare; all other routes get the sidebar + appbar.
+ * Route guard + layout switch.
+ * - /login, /no-permission: no layout, no auth required
+ * - Other routes: require auth + DashboardLayout
  */
 function LayoutSwitch() {
   const routerState = useRouterState()
   const pathname = routerState.location.pathname
+  const { user, isLoading: authLoading, isAuthenticated } = useAuth()
+  const { accounts, isLoading: accountsLoading } = useActiveAccount()
+  const navigate = useNavigate()
 
-  if (NO_LAYOUT_PATHS.includes(pathname)) {
+  const isPublic = PUBLIC_PATHS.includes(pathname)
+  const isAdmin = user?.role === 'admin'
+
+  useEffect(() => {
+    if (authLoading) return
+
+    // Not logged in → /login
+    if (!isAuthenticated && !isPublic) {
+      navigate({ to: '/login' })
+      return
+    }
+
+    // Logged in but no accounts assigned (non-admin) → /no-permission
+    if (isAuthenticated && !accountsLoading && accounts.length === 0 && !isAdmin && !isPublic) {
+      navigate({ to: '/no-permission' })
+    }
+  }, [authLoading, accountsLoading, isAuthenticated, accounts, isAdmin, isPublic, navigate])
+
+  // Public pages — render without layout
+  if (isPublic) {
     return <Outlet />
+  }
+
+  // Loading
+  if (authLoading || (isAuthenticated && accountsLoading)) {
+    return (
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}>
+        <Box sx={{ textAlign: 'center' }}>
+          <CircularProgress size={32} sx={{ mb: 2 }} />
+          <Typography variant="body2" color="text.secondary">로딩 중...</Typography>
+        </Box>
+      </Box>
+    )
+  }
+
+  // Not authenticated — will redirect via useEffect
+  if (!isAuthenticated) {
+    return null
   }
 
   return (

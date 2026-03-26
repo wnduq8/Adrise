@@ -1,4 +1,4 @@
-import { router, publicProcedure } from '@egnis/trpc-context'
+import { router, protectedProcedure } from '@egnis/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, sum } from 'drizzle-orm'
 import { dailyInsightsBreakdowns } from '@egnis/infra-d1'
@@ -40,7 +40,7 @@ export const breakdownsRouter = router({
    * Groups by the relevant dimensions for each breakdown type.
    * Returns aggregated metrics per dimension group.
    */
-  getByType: publicProcedure
+  getByType: protectedProcedure
     .input(
       z.object({
         accountId: z.string(),

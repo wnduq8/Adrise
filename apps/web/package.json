@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@egnis/core-alerts": "workspace:*",
+    "@egnis/core-auth": "workspace:*",
     "@egnis/core-greeting": "workspace:*",
     "@egnis/infra-d1": "workspace:*",
     "@egnis/trpc-alerts": "workspace:*",
@@ -24,6 +25,7 @@
     "@egnis/trpc-greeting": "workspace:*",
     "@egnis/trpc-reports": "workspace:*",
     "@egnis/trpc-settings": "workspace:*",
+    "@egnis/trpc-users": "workspace:*",
     "@egnis/ui-greeting": "workspace:*",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.0",

@@ -1,4 +1,4 @@
-import { router, publicProcedure } from '@egnis/trpc-context'
+import { router, protectedProcedure } from '@egnis/trpc-context'
 import { z } from 'zod'
 import { eq, desc, sql } from 'drizzle-orm'
 import { alertHistory } from '@egnis/infra-d1'
@@ -11,7 +11,7 @@ import type { AlertConfig } from '@egnis/core-alerts'
  */
 export const alertsRouter = router({
   /** Read alert config from KV. Returns defaults if not set. */
-  getConfig: publicProcedure
+  getConfig: protectedProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       if (!ctx.kv) return DEFAULT_ALERT_CONFIG
@@ -27,7 +27,7 @@ export const alertsRouter = router({
     }),
 
   /** Update alert config in KV. */
-  updateConfig: publicProcedure
+  updateConfig: protectedProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -45,7 +45,7 @@ export const alertsRouter = router({
     }),
 
   /** Read recent alert history from D1. */
-  getHistory: publicProcedure
+  getHistory: protectedProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -73,7 +73,7 @@ export const alertsRouter = router({
     }),
 
   /** Mark alert as read. */
-  markRead: publicProcedure
+  markRead: protectedProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ ctx, input }) => {
       await ctx.d1

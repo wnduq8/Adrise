@@ -9,6 +9,7 @@ import {
   ListItemButton,
   ListItemIcon,
   ListItemText,
+  Menu,
   MenuItem,
   Select,
   Toolbar,
@@ -24,8 +25,12 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import VideoLibraryIcon from '@mui/icons-material/VideoLibrary'
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance'
 import NotificationsIcon from '@mui/icons-material/Notifications'
+import PeopleIcon from '@mui/icons-material/People'
+import LogoutIcon from '@mui/icons-material/Logout'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { ThemeToggle } from '../common/ThemeToggle'
+import { useAuth } from '../../auth/AuthContext'
+import { useActiveAccount } from '../../hooks/useActiveAccount'
 
 const DRAWER_EXPANDED = 200
 const DRAWER_COLLAPSED = 56
@@ -57,7 +62,10 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const isDesktop = useMediaQuery(theme.breakpoints.up('md'))
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
-  const [adAccount, setAdAccount] = useState('act_1')
+  const [userMenuAnchor, setUserMenuAnchor] = useState<HTMLElement | null>(null)
+  const { user, logout } = useAuth()
+  const { accounts } = useActiveAccount()
+  const [adAccount, setAdAccount] = useState('')
 
   const routerState = useRouterState()
   const currentPath = routerState.location.pathname
@@ -113,13 +121,13 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             fontSize: expanded ? '1rem' : '0.75rem',
           }}
         >
-          {expanded ? 'Egnis' : 'E'}
+          {expanded ? 'Egnis Ads' : 'EA'}
         </Typography>
       </Box>
 
       {/* Nav items */}
       <List component="nav" sx={{ px: 0.5, pt: 1, flex: 1, overflow: 'auto' }}>
-        {NAV_ITEMS.map((item) => (
+        {[...NAV_ITEMS, ...(user?.role === 'admin' ? [{ label: '사용자 관리', path: '/admin', icon: <PeopleIcon sx={{ fontSize: 20 }} /> }] : [])].map((item) => (
           <Link
             key={item.path}
             to={item.path}
@@ -236,45 +244,67 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           <Box sx={{ flexGrow: 1 }} />
 
           {/* Ad account switcher */}
-          <Select
-            value={adAccount}
-            onChange={handleAccountChange}
-            size="small"
-            sx={{
-              minWidth: 150,
-              '& .MuiSelect-select': {
-                py: 0.5,
-                fontSize: '0.75rem',
-              },
-              '& .MuiOutlinedInput-notchedOutline': {
-                borderColor: 'divider',
-              },
-              height: 30,
-            }}
-          >
-            <MenuItem value="act_1" sx={{ fontSize: '0.75rem' }}>
-              Egnis 광고계정
-            </MenuItem>
-            <MenuItem value="act_2" sx={{ fontSize: '0.75rem' }}>
-              테스트 계정
-            </MenuItem>
-          </Select>
+          {accounts.length > 0 && (
+            <Select
+              value={adAccount || accounts[0]?.accountId || ''}
+              onChange={handleAccountChange}
+              size="small"
+              sx={{
+                minWidth: 150,
+                '& .MuiSelect-select': {
+                  py: 0.5,
+                  fontSize: '0.75rem',
+                },
+                '& .MuiOutlinedInput-notchedOutline': {
+                  borderColor: 'divider',
+                },
+                height: 30,
+              }}
+            >
+              {accounts.map((acc) => (
+                <MenuItem key={acc.accountId} value={acc.accountId} sx={{ fontSize: '0.75rem' }}>
+                  {acc.name}
+                </MenuItem>
+              ))}
+            </Select>
+          )}
 
           {/* Theme toggle */}
           <ThemeToggle />
 
-          {/* Profile avatar */}
-          <Avatar
-            sx={{
-              width: 28,
-              height: 28,
-              bgcolor: 'primary.main',
-              fontSize: '0.75rem',
-              fontWeight: 700,
-            }}
+          {/* User avatar + menu */}
+          <Tooltip title={user?.email ?? ''}>
+            <Avatar
+              onClick={(e) => setUserMenuAnchor(e.currentTarget)}
+              sx={{
+                width: 28,
+                height: 28,
+                bgcolor: 'primary.main',
+                fontSize: '0.75rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              {user?.name?.charAt(0)?.toUpperCase() ?? 'U'}
+            </Avatar>
+          </Tooltip>
+          <Menu
+            anchorEl={userMenuAnchor}
+            open={!!userMenuAnchor}
+            onClose={() => setUserMenuAnchor(null)}
+            transformOrigin={{ horizontal: 'right', vertical: 'top' }}
+            anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
           >
-            E
-          </Avatar>
+            <Box sx={{ px: 2, py: 1 }}>
+              <Typography sx={{ fontSize: '0.8125rem', fontWeight: 600 }}>{user?.name}</Typography>
+              <Typography sx={{ fontSize: '0.6875rem', color: 'text.secondary' }}>{user?.email}</Typography>
+              <Typography sx={{ fontSize: '0.625rem', color: 'primary.main', mt: 0.25 }}>{user?.role}</Typography>
+            </Box>
+            <MenuItem onClick={logout} sx={{ fontSize: '0.75rem' }}>
+              <ListItemIcon><LogoutIcon fontSize="small" /></ListItemIcon>
+              로그아웃
+            </MenuItem>
+          </Menu>
         </Toolbar>
       </AppBar>
 

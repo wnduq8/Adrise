@@ -1,4 +1,4 @@
-import { router, publicProcedure } from '@egnis/trpc-context'
+import { router, protectedProcedure } from '@egnis/trpc-context'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { eq } from 'drizzle-orm'
@@ -14,7 +14,7 @@ export const settingsRouter = router({
   /**
    * List all Meta ad accounts with their sync status.
    */
-  listAccounts: publicProcedure.query(async ({ ctx }) => {
+  listAccounts: protectedProcedure.query(async ({ ctx }) => {
     const rows = await ctx.d1
       .select()
       .from(metaAdAccounts)
@@ -37,7 +37,7 @@ export const settingsRouter = router({
    * Toggle an ad account's is_active status.
    * Controls whether the account is synced and visible in the dashboard.
    */
-  toggleAccount: publicProcedure
+  toggleAccount: protectedProcedure
     .input(
       z.object({
         accountId: z.string(),
