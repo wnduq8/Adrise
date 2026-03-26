@@ -1,5 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
+  // Collector Worker — Meta Marketing API 데이터 수집
   "name": "egnis-marketing-collector",
   "compatibility_date": "2026-03-24",
   "compatibility_flags": ["nodejs_compat"],
