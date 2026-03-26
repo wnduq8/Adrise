@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useRef, useCallback } from 'react'
 import {
   Box,
   Card,
@@ -11,6 +11,7 @@ import {
 } from '@mui/material'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
+import { HoverVideoThumbnail } from './HoverVideoThumbnail'
 
 /** Single creative card data for the carousel */
 export interface CarouselCreative {
@@ -18,6 +19,7 @@ export interface CarouselCreative {
   name: string
   campaignName: string
   thumbnailUrl: string
+  videoSourceUrl?: string
   type: 'video' | 'image'
   impressions: number
   linkClicks: number
@@ -196,43 +198,22 @@ function CreativeRankCard({
         flexDirection: 'column',
       }}
     >
-      {/* Thumbnail 16:9 */}
-      <Box sx={{ position: 'relative', width: '100%', aspectRatio: '16/9' }}>
-        {creative.thumbnailUrl ? (
-          <Box
-            component="img"
-            src={creative.thumbnailUrl}
-            alt={creative.name}
-            sx={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              display: 'block',
-            }}
-          />
-        ) : (
-          <Box
-            sx={{
-              width: '100%',
-              height: '100%',
-              bgcolor: creative.type === 'video' ? '#2563EB' : '#7C3AED',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Typography sx={{ color: '#fff', fontWeight: 700, fontSize: '0.875rem' }}>
-              {creative.type === 'video' ? 'V' : 'I'}{creative.id}
-            </Typography>
-          </Box>
-        )}
-
+      {/* Thumbnail — 고정 높이 + 호버 시 영상 재생 */}
+      <Box sx={{ position: 'relative' }}>
+        <HoverVideoThumbnail
+          thumbnailUrl={creative.thumbnailUrl}
+          videoSourceUrl={creative.videoSourceUrl}
+          type={creative.type}
+          id={creative.id}
+          height={220}
+        />
         {/* Rank badge */}
         <Box
           sx={{
             position: 'absolute',
             top: 4,
             left: 4,
+            zIndex: 2,
             width: 22,
             height: 22,
             borderRadius: '50%',
