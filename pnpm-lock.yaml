@@ -188,16 +188,6 @@ importers:
         specifier: ^5.7.0
         version: 5.9.3
 
-  packages/core/auth:
-    dependencies:
-      zod:
-        specifier: ^3.24.0
-        version: 3.25.76
-    devDependencies:
-      typescript:
-        specifier: ^5.7.0
-        version: 5.9.3
-
   packages/core/collector:
     dependencies:
       '@egnis/infra-d1':
@@ -479,6 +469,9 @@ importers:
         specifier: ^3.24.0
         version: 3.25.76
     devDependencies:
+      '@cloudflare/workers-types':
+        specifier: ^4.0.0
+        version: 4.20260317.1
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
@@ -512,31 +505,6 @@ importers:
         version: 5.9.3
 
   packages/trpc/settings:
-    dependencies:
-      '@egnis/infra-d1':
-        specifier: workspace:*
-        version: link:../../infra/d1
-      '@egnis/trpc-context':
-        specifier: workspace:*
-        version: link:../context
-      '@trpc/server':
-        specifier: ^11.0.0
-        version: 11.15.0(typescript@5.9.3)
-      drizzle-orm:
-        specifier: ^0.39.0
-        version: 0.39.3(@cloudflare/workers-types@4.20260317.1)(better-sqlite3@12.8.0)
-      zod:
-        specifier: ^3.24.0
-        version: 3.25.76
-    devDependencies:
-      '@cloudflare/workers-types':
-        specifier: ^4.0.0
-        version: 4.20260317.1
-      typescript:
-        specifier: ^5.7.0
-        version: 5.9.3
-
-  packages/trpc/users:
     dependencies:
       '@egnis/infra-d1':
         specifier: workspace:*
