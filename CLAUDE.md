@@ -1,3 +1,124 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+---
+
+# DEVELOPMENT COMMANDS
+
+## Package Manager
+
+pnpm (v9+), workspaces defined in `pnpm-workspace.yaml`.
+
+## Dev / Build / Deploy
+
+```bash
+pnpm dev              # Run apps/web (default)
+pnpm dev:web          # Run apps/web (TanStack Start + Hono on Workers)
+pnpm dev:collector    # Run apps/collector (cron + workflow worker)
+pnpm dev:all          # Run both workers concurrently
+
+pnpm build            # Build apps/web
+pnpm typecheck        # Typecheck all packages
+
+pnpm deploy:web       # Deploy web worker to Cloudflare
+pnpm deploy:collector # Deploy collector worker to Cloudflare
+pnpm deploy:all       # Deploy both
+```
+
+## D1 Migrations (Drizzle)
+
+```bash
+cd packages/infra/d1
+pnpm drizzle-kit generate   # Generate migration from schema changes
+pnpm drizzle-kit migrate    # Apply migrations locally
+# Remote: wrangler d1 migrations apply egnis-agent-marketing-db --remote
+```
+
+---
+
+# ARCHITECTURE
+
+## Overview
+
+Egnis is a **Meta Ads analytics SaaS** — two Cloudflare Workers sharing one D1 database and one KV namespace:
+
+- **apps/web** — Full-stack SSR dashboard. Hono serves tRPC API at `/api/trpc/*` and TanStack Start SSR at `/*`. React 19 frontend with MUI + Tailwind + ECharts.
+- **apps/collector** — Headless data sync worker. Cron-triggered workflows fetch data from Meta Graph API (account sync → ad objects → videos → insights → breakdowns). Also runs 15-min today-spend refresh.
+
+## Data Flow
+
+```
+Meta Graph API → apps/collector (cron+workflow) → D1 (writes)
+D1 (reads) → packages/trpc/* (procedures) → apps/web (tRPC + SSR) → Browser
+KV stores: alert configs per account
+```
+
+## Key Wiring
+
+- **apps/web/src/entry.server.ts** — Hono app: mounts tRPC handler + TanStack Start SSR. Injects D1 + KV into tRPC context.
+- **apps/web/src/trpc/app-router.ts** — Merges all tRPC sub-routers (greeting, dashboard, campaigns, creatives, breakdowns, reports, settings, alerts).
+- **apps/web/src/trpc/client.ts** — Browser-side tRPC client using httpBatchLink + TanStack Query. Usage: `useQuery(trpc.{router}.{procedure}.queryOptions())`.
+- **packages/trpc/context/src/router.ts** — Shared tRPC init. Context type: `{ d1: D1Client, kv?: KVNamespace }`.
+- **apps/collector/src/index.ts** — Cron handler dispatches workflows per active account.
+- **apps/collector/src/workflow.ts** — 5-step `MetaAccountWorkflow` with independent retry per step.
+
+## Workspace Layout
+
+```
+apps/
+  web/          → @egnis/web (dashboard worker)
+  collector/    → @egnis/collector (data sync worker)
+packages/
+  core/
+    greeting/   → @egnis/core-greeting
+    alerts/     → @egnis/core-alerts (config schema, defaults)
+    meta-ads/   → @egnis/core-meta-ads (Meta Graph API client, cron jobs, sync logic)
+    collector/  → @egnis/core-collector (retry, error handling, job dispatch)
+  ui/
+    greeting/   → @egnis/ui-greeting
+  trpc/
+    context/    → @egnis/trpc-context (shared tRPC init + context type)
+    greeting/   → @egnis/trpc-greeting
+    dashboard/  → @egnis/trpc-dashboard (8 procedures: KPIs, trends, top campaigns/creatives)
+    campaigns/  → @egnis/trpc-campaigns (list, getById, getInsightsTrend)
+    creatives/  → @egnis/trpc-creatives (listVideos with batch query for D1 param limit)
+    breakdowns/ → @egnis/trpc-breakdowns (age_gender, platform, position, country)
+    reports/    → @egnis/trpc-reports (daily/weekly/monthly comparisons, spend pace)
+    settings/   → @egnis/trpc-settings (listAccounts, toggleAccount)
+    alerts/     → @egnis/trpc-alerts (config CRUD via KV, history via D1)
+  infra/
+    d1/         → @egnis/infra-d1 (Drizzle schema, D1 client, migrations)
+    kv/         → @egnis/infra-kv (typed KV client with Zod validation)
+```
+
+## D1 Schema (Key Tables)
+
+- **meta_ad_accounts** — Synced Meta accounts (currency KRW, timezone Asia/Seoul)
+- **campaigns / adsets / ads / ad_creatives / ad_videos** — Full Meta ad object hierarchy
+- **daily_insights** — Historical metrics at account/campaign/adset/ad level (~40 columns). JSON fields for actions, conversions, video metrics.
+- **daily_insights_breakdowns** — Demographic/placement breakdowns (age_gender, publisher_platform, platform_position, country)
+- **today_spend** — Real-time daily spend per campaign (refreshed every 15 min, reset daily)
+- **alert_history** — Alert audit log
+- **sync_logs** — Collector operation audit
+
+## Architectural Patterns to Know
+
+- **D1 100-param limit** — Creatives router uses `batchQuery()` helper to split large IN clauses.
+- **Today vs Historical** — `today_spend` for real-time KPIs; `daily_insights` for finalized historical data. Dashboard KPI cards use both.
+- **JSON fields** — Meta's complex data (actions, actionValues, purchaseRoas) stored as TEXT in D1. tRPC routers parse with helpers like `extractAction()`, `extractActionValue()`.
+- **Workflow step isolation** — Each collector step retries independently. Cooldown logic (2 min) after large backfills (>100 records).
+- **Alert config in KV** — Per-account toggle configs at `alert-config:{accountId}`. History persisted in D1.
+
+## Cloudflare Bindings
+
+Both workers bind to the same resources:
+- **D1**: `egnis-agent-marketing-db`
+- **KV**: `KV`
+- **Collector-only**: `META_ACCOUNT_WORKFLOW` (Workflow binding), Meta API env vars (`META_ACCESS_TOKEN`, `META_API_VERSION`, `META_API_BASE_URL`)
+
+---
+
 # PERSONA
 
 You are a **startup CTO and Cloudflare platform expert** building a **Meta Ads SaaS platform** called Egnis.
@@ -289,3 +410,45 @@ If there is ambiguity, choose the option that is:
 2. more type-safe
 3. more reusable
 4. easier to document and test
+
+## 15. SIDE EFFECT PREVENTION (필수 체크리스트)
+
+코드를 수정할 때 반드시 아래 체크리스트를 수행한다. 규모가 커질수록 누락이 발생하므로 기계적으로 따른다.
+
+### 컴포넌트/함수 수정 시
+
+1. **사용처 전수 조사**: 수정한 컴포넌트/함수/타입을 `grep`으로 검색하여 **모든 사용처**에 동일한 변경을 적용한다.
+   - 예: `DateRangePicker`에 `availableDates` prop 추가 → 모든 페이지(dashboard, budget, alerts)에서 전달 확인
+2. **prop/파라미터 추가 시**: 기존 호출부가 새 파라미터를 전달하는지 확인. optional이 아니면 모든 호출부 수정 필수.
+3. **인터페이스 변경 시**: 해당 인터페이스를 import하는 모든 파일에서 타입 호환성 확인.
+
+### tRPC 프로시저 수정 시
+
+1. **input 스키마 변경**: 프론트엔드에서 해당 프로시저를 호출하는 **모든 곳**을 검색하여 input 업데이트.
+2. **output 변경**: 프론트엔드에서 응답을 사용하는 모든 곳의 필드 접근 확인.
+3. **새 프로시저 추가**: `app-router.ts`에 등록 + `package.json` 의존성 추가 + `pnpm install`.
+
+### React 훅/상태 수정 시
+
+1. **useMemo/useCallback 의존성 배열**: 새로 참조하는 변수가 의존성 배열에 포함되었는지 반드시 확인.
+2. **useEffect 의존성 배열**: 동일.
+3. **상태 끌어올리기**: 자식 컴포넌트의 내부 상태를 부모로 옮길 때, 기존 내부 상태와의 동기화 확인.
+
+### 패키지/tsconfig 수정 시
+
+1. **새 패키지 생성**: `tsconfig.json`에 `"types": ["@cloudflare/workers-types"]` 포함 (D1/KV 사용 시).
+2. **의존성 추가**: `package.json`에 `workspace:*` 추가 후 `pnpm install` 실행.
+3. **CI 호환성**: 로컬에서 통과해도 CI에서 실패할 수 있음. 특히 타입 추론(`TS2742`)과 Cloudflare 타입 참조.
+
+### 수정 완료 후 필수 검증
+
+1. `pnpm --filter web exec tsc --noEmit` — 타입체크
+2. 수정한 컴포넌트가 사용되는 **모든 페이지**를 브라우저에서 확인 (가능한 경우)
+3. API 시그니처를 변경한 경우, 해당 엔드포인트를 `curl`로 직접 호출하여 응답 확인
+
+### 금지 패턴
+
+- prop 추가 후 한 곳만 수정하고 다른 사용처를 확인하지 않는 것
+- useMemo/useCallback의 의존성 배열을 복사-붙여넣기 후 새 변수 추가를 잊는 것
+- 새 패키지에 tsconfig types를 빼먹는 것
+- tRPC input을 변경하고 프론트엔드 호출부를 업데이트하지 않는 것

@@ -28,6 +28,7 @@ import 'dayjs/locale/ko'
 
 import { trpc } from '../trpc/client'
 import { useActiveAccount } from '../hooks/useActiveAccount'
+import { useAuth } from '../auth/AuthContext'
 import type { AlertConfig } from '@egnis/core-alerts'
 
 dayjs.extend(relativeTime)
@@ -38,8 +39,20 @@ export const Route = createFileRoute('/alerts')({
 })
 
 function AlertsPage() {
+  const { user } = useAuth()
   const [tab, setTab] = useState(0)
   const { accountId } = useActiveAccount()
+
+  if (user?.role === 'viewer') {
+    return (
+      <Box sx={{ p: 4, textAlign: 'center' }}>
+        <Typography sx={{ fontSize: '1rem', fontWeight: 600, mb: 1 }}>접근 권한이 없습니다</Typography>
+        <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}>
+          알림 설정은 매니저 이상 권한이 필요합니다.
+        </Typography>
+      </Box>
+    )
+  }
   const queryClient = useQueryClient()
 
   const configQuery = useQuery({

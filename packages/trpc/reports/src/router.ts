@@ -69,24 +69,28 @@ export interface CampaignKpis extends PeriodKpis {
   campaignName: string
 }
 
-/** Aggregate account-level insights across a date range into KPIs */
+/** Aggregate insights across a date range into KPIs (fallback: account → campaign → ad) */
 async function aggregateAccountKpis(
   d1: D1Client,
   accountId: string,
   dateStart: string,
   dateEnd: string,
 ): Promise<PeriodKpis> {
-  const rows = await d1
-    .select()
-    .from(dailyInsights)
-    .where(
-      and(
-        eq(dailyInsights.accountId, accountId),
-        eq(dailyInsights.level, 'account'),
-        sql`${dailyInsights.dateStart} >= ${dateStart}`,
-        sql`${dailyInsights.dateStart} <= ${dateEnd}`,
-      ),
-    )
+  let rows: (typeof dailyInsights.$inferSelect)[] = []
+  for (const level of ['ad', 'campaign', 'account'] as const) {
+    rows = await d1
+      .select()
+      .from(dailyInsights)
+      .where(
+        and(
+          eq(dailyInsights.accountId, accountId),
+          eq(dailyInsights.level, level),
+          sql`${dailyInsights.dateStart} >= ${dateStart}`,
+          sql`${dailyInsights.dateStart} <= ${dateEnd}`,
+        ),
+      )
+    if (rows.length > 0) break
+  }
 
   let spend = 0
   let impressions = 0
@@ -115,24 +119,28 @@ async function aggregateAccountKpis(
   }
 }
 
-/** Aggregate campaign-level insights for a date range */
+/** Aggregate campaign-level insights for a date range (fallback: campaign → ad) */
 async function aggregateCampaignKpis(
   d1: D1Client,
   accountId: string,
   dateStart: string,
   dateEnd: string,
 ): Promise<CampaignKpis[]> {
-  const rows = await d1
-    .select()
-    .from(dailyInsights)
-    .where(
-      and(
-        eq(dailyInsights.accountId, accountId),
-        eq(dailyInsights.level, 'campaign'),
-        sql`${dailyInsights.dateStart} >= ${dateStart}`,
-        sql`${dailyInsights.dateStart} <= ${dateEnd}`,
-      ),
-    )
+  let rows: (typeof dailyInsights.$inferSelect)[] = []
+  for (const level of ['ad', 'campaign'] as const) {
+    rows = await d1
+      .select()
+      .from(dailyInsights)
+      .where(
+        and(
+          eq(dailyInsights.accountId, accountId),
+          eq(dailyInsights.level, level),
+          sql`${dailyInsights.dateStart} >= ${dateStart}`,
+          sql`${dailyInsights.dateStart} <= ${dateEnd}`,
+        ),
+      )
+    if (rows.length > 0) break
+  }
 
   // Group by campaignId
   const groups = new Map<
@@ -449,28 +457,40 @@ export const reportsRouter = router({
     .input(
       z.object({
         accountId: z.string(),
+        dateStart: z.string().optional(),
+        dateEnd: z.string().optional(),
         days: z.number().min(1).max(30).optional().default(7),
       }),
     )
     .query(async ({ ctx, input }) => {
-      const startDate = dayjs().subtract(input.days, 'day').format('YYYY-MM-DD')
+      const startDate = input.dateStart ?? dayjs().subtract(input.days, 'day').format('YYYY-MM-DD')
+      const endDate = input.dateEnd ?? dayjs().format('YYYY-MM-DD')
 
-      // Daily spend from daily_insights
-      const rows = await ctx.d1
-        .select({
-          date: dailyInsights.dateStart,
-          totalSpend: sum(dailyInsights.spend).mapWith(Number),
-        })
-        .from(dailyInsights)
-        .where(
-          and(
-            eq(dailyInsights.accountId, input.accountId),
-            eq(dailyInsights.level, 'account'),
-            sql`${dailyInsights.dateStart} >= ${startDate}`,
-          ),
-        )
-        .groupBy(dailyInsights.dateStart)
-        .orderBy(dailyInsights.dateStart)
+      // Daily spend from daily_insights (fallback: account → campaign → ad)
+      let rows: { date: string; totalSpend: number }[] = []
+      for (const level of ['ad', 'campaign', 'account'] as const) {
+        const result = await ctx.d1
+          .select({
+            date: dailyInsights.dateStart,
+            totalSpend: sum(dailyInsights.spend).mapWith(Number),
+          })
+          .from(dailyInsights)
+          .where(
+            and(
+              eq(dailyInsights.accountId, input.accountId),
+              eq(dailyInsights.level, level),
+              sql`${dailyInsights.dateStart} >= ${startDate}`,
+              sql`${dailyInsights.dateStart} <= ${endDate}`,
+            ),
+          )
+          .groupBy(dailyInsights.dateStart)
+          .orderBy(dailyInsights.dateStart)
+
+        if (result.length > 0) {
+          rows = result
+          break
+        }
+      }
 
       // Budget pace = sum of active campaign daily budgets
       const campaignRows = await ctx.d1
@@ -493,5 +513,108 @@ export const reportsRouter = router({
         actualSpend: r.totalSpend ?? 0,
         budgetPace,
       }))
+    }),
+
+  /**
+   * Budget overview combining today_spend + campaigns + daily_insights.
+   * Returns per-campaign budget + performance data for the budget page.
+   */
+  getBudgetOverview: protectedProcedure
+    .input(z.object({
+      accountId: z.string(),
+      dateStart: z.string(),
+      dateEnd: z.string(),
+    }))
+    .query(async ({ ctx, input }) => {
+      // 1. Today's real-time spend per campaign
+      const todayRows = await ctx.d1
+        .select()
+        .from(todaySpend)
+        .where(eq(todaySpend.accountId, input.accountId))
+
+      // 2. Campaign metadata (status, objective, bid strategy)
+      const campaignRows = await ctx.d1
+        .select()
+        .from(campaigns)
+        .where(eq(campaigns.accountId, input.accountId))
+
+      const campaignMap = new Map<string, typeof campaignRows[0]>()
+      for (const c of campaignRows) campaignMap.set(c.campaignId, c)
+
+      // 3. Insights for selected period (ROAS/CPA) — campaign level, fallback to ad level
+      let insightRows: (typeof dailyInsights.$inferSelect)[] = []
+      for (const level of ['ad', 'campaign'] as const) {
+        insightRows = await ctx.d1
+          .select()
+          .from(dailyInsights)
+          .where(
+            and(
+              eq(dailyInsights.accountId, input.accountId),
+              eq(dailyInsights.level, level),
+              sql`${dailyInsights.dateStart} >= ${input.dateStart}`,
+              sql`${dailyInsights.dateStart} <= ${input.dateEnd}`,
+            ),
+          )
+        if (insightRows.length > 0) break
+      }
+
+      // Aggregate insights per campaign (ad level rows also have campaignId)
+      const insightMap = new Map<string, {
+        spend: number; conversions: number; revenue: number
+      }>()
+      for (const row of insightRows) {
+        const cid = row.campaignId ?? ''
+        const existing = insightMap.get(cid) ?? { spend: 0, conversions: 0, revenue: 0 }
+        existing.spend += row.spend ?? 0
+        existing.conversions += extractActionValue(row.actions, 'omni_purchase')
+        existing.revenue += extractActionValue(row.actionValues, 'omni_purchase')
+        insightMap.set(cid, existing)
+      }
+
+      // 4. Build per-campaign budget overview
+      const budgetCampaigns = todayRows.map((ts) => {
+        const campaign = campaignMap.get(ts.campaignId)
+        const insight = insightMap.get(ts.campaignId)
+        const spend7d = insight?.spend ?? 0
+        const conversions7d = insight?.conversions ?? 0
+        const revenue7d = insight?.revenue ?? 0
+
+        return {
+          campaignId: ts.campaignId,
+          campaignName: ts.campaignName ?? campaign?.name ?? 'Unknown',
+          effectiveStatus: campaign?.effectiveStatus ?? 'UNKNOWN',
+          objective: campaign?.objective ?? null,
+          bidStrategy: campaign?.bidStrategy ?? null,
+          dailyBudget: ts.dailyBudget ?? campaign?.dailyBudget ?? 0,
+          todaySpend: ts.spend ?? 0,
+          todayImpressions: ts.impressions ?? 0,
+          todayClicks: ts.clicks ?? 0,
+          budgetRemaining: ts.budgetRemaining ?? 0,
+          spendRatio: ts.spendRatio ?? 0,
+          // 7-day performance
+          roas7d: spend7d > 0 ? revenue7d / spend7d : 0,
+          cpa7d: conversions7d > 0 ? spend7d / conversions7d : 0,
+          conversions7d,
+        }
+      })
+
+      // 5. Account totals
+      const totalBudget = budgetCampaigns.reduce((s, c) => s + c.dailyBudget, 0)
+      const totalSpentToday = budgetCampaigns.reduce((s, c) => s + c.todaySpend, 0)
+      const totalRevenue7d = [...insightMap.values()].reduce((s, v) => s + v.revenue, 0)
+      const totalSpend7d = [...insightMap.values()].reduce((s, v) => s + v.spend, 0)
+      const totalConversions7d = [...insightMap.values()].reduce((s, v) => s + v.conversions, 0)
+
+      return {
+        totals: {
+          dailyBudget: totalBudget,
+          todaySpend: totalSpentToday,
+          remaining: totalBudget - totalSpentToday,
+          utilizationPct: totalBudget > 0 ? (totalSpentToday / totalBudget) * 100 : 0,
+          avgRoas7d: totalSpend7d > 0 ? totalRevenue7d / totalSpend7d : 0,
+          avgCpa7d: totalConversions7d > 0 ? totalSpend7d / totalConversions7d : 0,
+        },
+        campaigns: budgetCampaigns.sort((a, b) => b.todaySpend - a.todaySpend),
+      }
     }),
 })

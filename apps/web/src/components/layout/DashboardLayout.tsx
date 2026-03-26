@@ -127,7 +127,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
       {/* Nav items */}
       <List component="nav" sx={{ px: 0.5, pt: 1, flex: 1, overflow: 'auto' }}>
-        {[...NAV_ITEMS, ...(user?.role === 'admin' ? [{ label: '사용자 관리', path: '/admin', icon: <PeopleIcon sx={{ fontSize: 20 }} /> }] : [])].map((item) => (
+        {[...NAV_ITEMS.filter((item) => item.path !== '/alerts' || user?.role !== 'viewer'), ...(user?.role === 'admin' ? [{ label: '사용자 관리', path: '/admin', icon: <PeopleIcon sx={{ fontSize: 20 }} /> }] : [])].map((item) => (
           <Link
             key={item.path}
             to={item.path}

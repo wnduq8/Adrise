@@ -137,46 +137,58 @@ export const dashboardRouter = router({
         )
         .orderBy(dailyInsights.dateStart)
 
-      // Fallback: aggregate campaign-level by date if no account-level data
+      // Fallback: aggregate lower-level data by date if no account-level data
       if (rows.length === 0) {
-        const campaignRows = await ctx.d1
-          .select()
-          .from(dailyInsights)
-          .where(
-            and(
-              eq(dailyInsights.accountId, input.accountId),
-              eq(dailyInsights.level, 'campaign'),
-              sql`${dailyInsights.dateStart} >= ${startDate}`,
-              sql`${dailyInsights.dateStart} <= ${endDate}`,
-            ),
-          )
-          .orderBy(dailyInsights.dateStart)
+        // Try campaign level, then ad level
+        for (const fallbackLevel of ['ad', 'campaign'] as const) {
+          const fallbackRows = await ctx.d1
+            .select()
+            .from(dailyInsights)
+            .where(
+              and(
+                eq(dailyInsights.accountId, input.accountId),
+                eq(dailyInsights.level, fallbackLevel),
+                sql`${dailyInsights.dateStart} >= ${startDate}`,
+                sql`${dailyInsights.dateStart} <= ${endDate}`,
+              ),
+            )
+            .orderBy(dailyInsights.dateStart)
 
-        // Group by date
-        const dateMap = new Map<string, {
-          spend: number; impressions: number; clicks: number; conversions: number; revenue: number
-        }>()
-        for (const row of campaignRows) {
-          const d = row.dateStart
-          const existing = dateMap.get(d) ?? { spend: 0, impressions: 0, clicks: 0, conversions: 0, revenue: 0 }
-          existing.spend += row.spend ?? 0
-          existing.impressions += row.impressions ?? 0
-          existing.clicks += row.clicks ?? 0
-          existing.conversions += extractActionValue(row.actions, 'omni_purchase')
-          existing.revenue += extractActionValue(row.actionValues, 'omni_purchase')
-          dateMap.set(d, existing)
+          if (fallbackRows.length === 0) continue
+
+          // Group by date to avoid double-counting
+          const dateMap = new Map<string, {
+            spend: number; impressions: number; clicks: number; conversions: number; revenue: number
+            adIds: Set<string>
+          }>()
+          for (const row of fallbackRows) {
+            const d = row.dateStart
+            const key = fallbackLevel === 'ad' ? (row.adId ?? '') : (row.campaignId ?? '')
+            const existing = dateMap.get(d) ?? { spend: 0, impressions: 0, clicks: 0, conversions: 0, revenue: 0, adIds: new Set() }
+            // Skip duplicates for ad level (same ad can appear multiple times if data overlaps)
+            if (fallbackLevel === 'ad' && existing.adIds.has(key)) continue
+            existing.adIds.add(key)
+            existing.spend += row.spend ?? 0
+            existing.impressions += row.impressions ?? 0
+            existing.clicks += row.clicks ?? 0
+            existing.conversions += extractActionValue(row.actions, 'omni_purchase')
+            existing.revenue += extractActionValue(row.actionValues, 'omni_purchase')
+            dateMap.set(d, existing)
+          }
+
+          return [...dateMap.entries()]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([date, stats]) => ({
+              date,
+              spend: stats.spend,
+              impressions: stats.impressions,
+              clicks: stats.clicks,
+              conversions: stats.conversions,
+              roas: stats.spend > 0 ? stats.revenue / stats.spend : 0,
+            }))
         }
 
-        return [...dateMap.entries()]
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([date, stats]) => ({
-            date,
-            spend: stats.spend,
-            impressions: stats.impressions,
-            clicks: stats.clicks,
-            conversions: stats.conversions,
-            roas: stats.spend > 0 ? stats.revenue / stats.spend : 0,
-          }))
+        return []
       }
 
       return rows.map((row) => ({
