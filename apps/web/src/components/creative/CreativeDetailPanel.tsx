@@ -10,6 +10,7 @@ import {
 } from "@mui/material";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import CloseIcon from "@mui/icons-material/Close";
+import {ShareButton} from "../common/ShareButton";
 import {VideoPlayer} from "../video/VideoPlayer";
 import {EChartWrapper} from "../charts/EChartWrapper";
 import type {EChartsOption} from "echarts";
@@ -266,9 +267,12 @@ export function CreativeDetailPanel({
                 소재 상세
               </Typography>
             </Box>
-            <IconButton size="small" onClick={onClose}>
-              <CloseIcon fontSize="small" />
-            </IconButton>
+            <Box sx={{display: "flex", alignItems: "center", gap: 0.5}}>
+              <ShareButton adId={creative.id} />
+              <IconButton size="small" onClick={onClose}>
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </Box>
           </Box>
 
           {/* Content */}

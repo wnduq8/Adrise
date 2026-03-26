@@ -84,7 +84,7 @@ function LayoutSwitch() {
   const { accounts, isLoading: accountsLoading } = useActiveAccount()
   const navigate = useNavigate()
 
-  const isPublic = PUBLIC_PATHS.includes(pathname)
+  const isPublic = PUBLIC_PATHS.includes(pathname) || pathname.startsWith('/share/')
   const isAdmin = user?.role === 'admin'
 
   useEffect(() => {

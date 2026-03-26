@@ -4,8 +4,8 @@ import {
   createStartHandler,
   defaultStreamHandler,
 } from '@tanstack/react-start/server'
-import { eq } from 'drizzle-orm'
-import { createD1Client, emaUsers } from '@egnis/infra-d1'
+import { eq, and, sql } from 'drizzle-orm'
+import { createD1Client, emaUsers, ads, adsets, adCreatives, adVideos, campaigns as campaignsTable, dailyInsights } from '@egnis/infra-d1'
 import {
   isAllowedDomain,
   computeSessionExpiry,
@@ -199,6 +199,245 @@ app.get('/api/auth/me', async (c) => {
   const user = await resolveSessionUser(c.env.KV, c.req.raw)
   return c.json({ user })
 })
+
+/* ──── Share Routes ──── */
+
+/** Create a public share link for an ad (requires login) */
+app.post('/api/share/create', async (c) => {
+  const user = await resolveSessionUser(c.env.KV, c.req.raw)
+  if (!user) return c.json({ error: 'Unauthorized' }, 401)
+
+  const body = await c.req.json<{ adId: string; dateStart?: string; dateEnd?: string }>()
+  if (!body.adId) return c.json({ error: 'adId required' }, 400)
+
+  const token = crypto.randomUUID()
+  await c.env.KV.put(
+    `share:${token}`,
+    JSON.stringify({
+      adId: body.adId,
+      dateStart: body.dateStart ?? null,
+      dateEnd: body.dateEnd ?? null,
+      createdBy: user.email,
+      createdAt: new Date().toISOString(),
+    }),
+    { expirationTtl: 7 * 24 * 60 * 60 },
+  )
+
+  const origin = new URL(c.req.url).origin
+  return c.json({ url: `${origin}/share/${token}` })
+})
+
+/** Serve OG metadata for share links (Slack unfurl) */
+app.get('/share/:token', async (c) => {
+  const token = c.req.param('token')
+  const raw = await c.env.KV.get(`share:${token}`)
+
+  if (!raw) {
+    return c.html(
+      '<html><head><title>만료된 링크</title></head><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>만료된 링크</h2><p>이 공유 링크는 만료되었습니다.</p><a href="https://ads.egnis.net">Egnis Ads로 이동</a></body></html>',
+      404,
+    )
+  }
+
+  const { adId } = JSON.parse(raw) as { adId: string }
+  const d1 = createD1Client(c.env.DB)
+
+  const ad = (await d1.select().from(ads).where(eq(ads.adId, adId)).limit(1))[0]
+  if (!ad) {
+    return c.html('<html><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>광고를 찾을 수 없습니다</h2></body></html>', 404)
+  }
+
+  const creative = ad.creativeId
+    ? (await d1.select().from(adCreatives).where(eq(adCreatives.creativeId, ad.creativeId)).limit(1))[0]
+    : null
+  const video = creative?.videoId
+    ? (await d1.select().from(adVideos).where(eq(adVideos.videoId, creative.videoId)).limit(1))[0]
+    : null
+  const campaign = ad.campaignId
+    ? (await d1.select().from(campaignsTable).where(eq(campaignsTable.campaignId, ad.campaignId)).limit(1))[0]
+    : null
+
+  const title = creative?.title || ad.name
+  const thumbnailUrl = creative?.imageUrl || video?.pictureUrl || creative?.thumbnailUrl || ''
+  const videoUrl = video?.sourceUrl || ''
+  const campaignName = campaign?.name || ''
+
+  // Let TanStack Start handle the actual page rendering
+  // Just inject OG tags via the SSR catch-all
+  // For Slack unfurl, we need OG tags in the initial HTML response
+  const ua = c.req.header('User-Agent') || ''
+  const isBot = /Slackbot|facebookexternalhit|Twitterbot|LinkedInBot|WhatsApp/i.test(ua)
+
+  if (isBot) {
+    // Return minimal HTML with OG tags for Slack unfurl
+    return c.html(`<!DOCTYPE html>
+<html>
+<head>
+  <meta property="og:title" content="${escapeHtml(title)}" />
+  <meta property="og:description" content="캠페인: ${escapeHtml(campaignName)}" />
+  <meta property="og:image" content="${escapeHtml(thumbnailUrl)}" />
+  <meta property="og:type" content="video.other" />
+  ${videoUrl ? `<meta property="og:video" content="${escapeHtml(videoUrl)}" />` : ''}
+  <meta property="og:url" content="https://ads.egnis.net/share/${token}" />
+  <meta property="og:site_name" content="Egnis Ads" />
+</head>
+<body></body>
+</html>`)
+  }
+
+  // For real users, pass through to TanStack Start SSR
+  return startHandler(c.req.raw)
+})
+
+/** API endpoint for share page — returns full ad detail (same as getAdDetail) */
+app.get('/api/share/:token/data', async (c) => {
+  const token = c.req.param('token')
+  const raw = await c.env.KV.get(`share:${token}`)
+  if (!raw) return c.json({ error: 'expired' }, 404)
+
+  const shareData = JSON.parse(raw) as { adId: string; dateStart?: string; dateEnd?: string }
+  const d1 = createD1Client(c.env.DB)
+
+  // Allow query param override for date range
+  const dateStart = c.req.query('dateStart') ?? shareData.dateStart ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+  const dateEnd = c.req.query('dateEnd') ?? shareData.dateEnd ?? new Date().toISOString().split('T')[0]
+  const trendStart = new Date(new Date(dateEnd).getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+
+  const ad = (await d1.select().from(ads).where(eq(ads.adId, shareData.adId)).limit(1))[0]
+  if (!ad) return c.json({ error: 'not found' }, 404)
+
+  const creative = ad.creativeId
+    ? (await d1.select().from(adCreatives).where(eq(adCreatives.creativeId, ad.creativeId)).limit(1))[0]
+    : null
+  const video = creative?.videoId
+    ? (await d1.select().from(adVideos).where(eq(adVideos.videoId, creative.videoId)).limit(1))[0]
+    : null
+  const campaign = ad.campaignId
+    ? (await d1.select().from(campaignsTable).where(eq(campaignsTable.campaignId, ad.campaignId)).limit(1))[0]
+    : null
+  const adsetRow = ad.adsetId
+    ? (await d1.select().from(adsets).where(eq(adsets.adsetId, ad.adsetId)).limit(1))[0]
+    : null
+
+  // Aggregate insights for date range
+  const insightRows = await d1.select().from(dailyInsights).where(
+    and(
+      eq(dailyInsights.adId, shareData.adId),
+      eq(dailyInsights.level, 'ad'),
+      sql`${dailyInsights.dateStart} >= ${dateStart}`,
+      sql`${dailyInsights.dateStart} <= ${dateEnd}`,
+    ),
+  )
+
+  const parseAction = (json: string | null, type: string): number => {
+    if (!json) return 0
+    try {
+      const arr = JSON.parse(json) as { action_type: string; value: string }[]
+      const found = arr.find((a) => a.action_type === type)
+      return found ? parseFloat(found.value) : 0
+    } catch { return 0 }
+  }
+  const parseVideoMetric = (json: string | null): number => {
+    if (!json) return 0
+    try {
+      const arr = JSON.parse(json) as { value: string }[]
+      return arr.length > 0 ? parseFloat(arr[0].value) : 0
+    } catch { return 0 }
+  }
+
+  let totalSpend = 0, totalImp = 0, totalClicks = 0, totalReach = 0
+  let totalConv = 0, totalRevenue = 0, totalEngagement = 0
+  let totalPlays = 0, totalP25 = 0, totalP50 = 0, totalP75 = 0, totalP100 = 0
+  let avgWatchSum = 0, avgWatchCount = 0
+
+  for (const row of insightRows) {
+    totalSpend += row.spend ?? 0
+    totalImp += row.impressions ?? 0
+    totalClicks += row.clicks ?? 0
+    totalReach += row.reach ?? 0
+    totalConv += parseAction(row.actions, 'omni_purchase')
+    totalRevenue += parseAction(row.actionValues, 'omni_purchase')
+    totalEngagement += row.inlinePostEngagement ?? 0
+    totalPlays += parseVideoMetric(row.videoPlayActions)
+    totalP25 += parseVideoMetric(row.videoP25WatchedActions)
+    totalP50 += parseVideoMetric(row.videoP50WatchedActions)
+    totalP75 += parseVideoMetric(row.videoP75WatchedActions)
+    totalP100 += parseVideoMetric(row.videoP100WatchedActions)
+    const avgW = parseVideoMetric(row.videoAvgTimeWatchedActions)
+    if (avgW > 0) { avgWatchSum += avgW; avgWatchCount++ }
+  }
+
+  // Daily trend
+  const trendRows = insightRows.filter((r) => r.dateStart >= trendStart)
+  const trendMap = new Map<string, { impressions: number; linkClicks: number }>()
+  for (const row of trendRows) {
+    const d = row.dateStart
+    const existing = trendMap.get(d) ?? { impressions: 0, linkClicks: 0 }
+    existing.impressions += row.impressions ?? 0
+    existing.linkClicks += row.clicks ?? 0
+    trendMap.set(d, existing)
+  }
+  const dailyTrend = [...trendMap.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, stats]) => ({ date, impressions: stats.impressions, linkClicks: stats.linkClicks }))
+
+  const isVideo = !!creative?.videoId
+  const frequency = totalReach > 0 ? totalImp / totalReach : 0
+
+  // Extract link URL from object_story_spec
+  let linkUrl: string | null = creative?.linkUrl ?? null
+  if (!linkUrl && creative?.objectStorySpec) {
+    try {
+      const spec = JSON.parse(creative.objectStorySpec)
+      linkUrl = spec?.video_data?.call_to_action?.value?.link ?? spec?.link_data?.link ?? null
+    } catch {}
+  }
+
+  return c.json({
+    id: ad.adId,
+    name: ad.name,
+    type: isVideo ? 'video' : 'image',
+    thumbnailUrl: creative?.imageUrl ?? video?.pictureUrl ?? creative?.thumbnailUrl ?? '',
+    videoSourceUrl: video?.sourceUrl ?? null,
+    campaignName: campaign?.name ?? '',
+    adsetName: adsetRow?.name ?? '',
+    title: creative?.title ?? null,
+    body: creative?.body ?? null,
+    callToAction: creative?.callToActionType ?? null,
+    linkUrl,
+    effectiveStatus: ad.effectiveStatus ?? null,
+    createdTime: ad.createdTime ?? null,
+    videoLength: video?.length ?? null,
+    objective: campaign?.objective ?? null,
+    optimizationGoal: adsetRow?.optimizationGoal ?? null,
+    impressions: totalImp,
+    ctr: totalImp > 0 ? (totalClicks / totalImp) * 100 : 0,
+    linkClicks: totalClicks,
+    cpc: totalClicks > 0 ? totalSpend / totalClicks : 0,
+    spend: totalSpend,
+    cpm: totalImp > 0 ? (totalSpend / totalImp) * 1000 : 0,
+    reach: totalReach || null,
+    frequency: frequency || null,
+    conversions: totalConv,
+    roas: totalSpend > 0 ? totalRevenue / totalSpend : 0,
+    engagement: totalEngagement || null,
+    videoPlays: totalPlays || null,
+    videoP25: totalP25 || null,
+    videoP50: totalP50 || null,
+    videoP75: totalP75 || null,
+    videoP100: totalP100 || null,
+    avgWatchTime: avgWatchCount > 0 ? avgWatchSum / avgWatchCount : null,
+    costPerThruplay: null,
+    dailyTrend: dailyTrend.length > 0 ? dailyTrend : null,
+    // Share metadata
+    defaultDateStart: shareData.dateStart ?? dateStart,
+    defaultDateEnd: shareData.dateEnd ?? dateEnd,
+  })
+})
+
+function escapeHtml(str: string): string {
+  return str.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
 
 /* ──── tRPC Routes ──── */
 

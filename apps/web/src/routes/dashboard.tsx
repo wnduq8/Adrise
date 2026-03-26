@@ -8,6 +8,7 @@ import dayjs from "dayjs";
 
 import {trpc} from "../trpc/client";
 import {useActiveAccount} from "../hooks/useActiveAccount";
+import {DateRangeContext} from "../hooks/useDateRange";
 import {KpiCard} from "../components/common/KpiCard";
 import {DateRangePicker, presetToDateRange} from "../components/common/DateRangePicker";
 import type {DatePreset, DateRange} from "../components/common/DateRangePicker";
@@ -358,6 +359,7 @@ function DashboardPage() {
   /* ──── Render ──── */
 
   return (
+    <DateRangeContext.Provider value={{dateStart, dateEnd}}>
     <Box sx={{display: "flex", flexDirection: "column", gap: 2}}>
       {/* ── Header ── */}
       <Box
@@ -473,6 +475,7 @@ function DashboardPage() {
         creative={selectedDetail}
       />
     </Box>
+    </DateRangeContext.Provider>
   );
 }
 

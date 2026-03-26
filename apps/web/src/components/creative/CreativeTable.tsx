@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ShareButton } from '../common/ShareButton'
 import {
   Box,
   Table,
@@ -51,7 +52,7 @@ const COLUMNS: {
   id: string
   label: string
   sortable: boolean
-  align: 'left' | 'right'
+  align: 'left' | 'right' | 'center'
   width?: number | string
 }[] = [
   { id: 'name', label: '광고 소재', sortable: false, align: 'left', width: 200 },
@@ -64,6 +65,7 @@ const COLUMNS: {
   { id: 'cpm', label: 'CPM', sortable: true, align: 'right', width: 80 },
   { id: 'cpc', label: 'CPC', sortable: true, align: 'right', width: 80 },
   { id: 'roas', label: 'ROAS', sortable: true, align: 'right', width: 70 },
+  { id: 'share', label: '', sortable: false, align: 'center', width: 40 },
 ]
 
 /**
@@ -202,6 +204,8 @@ export function CreativeTable({ rows, onRowClick }: CreativeTableProps) {
             {row.roas.toFixed(1)}x
           </Typography>
         )
+      case 'share':
+        return <ShareButton adId={row.id} />
       default:
         return null
     }

@@ -19,6 +19,7 @@ import {
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import {HoverVideoThumbnail} from "./HoverVideoThumbnail";
+import {ShareButton} from "../common/ShareButton";
 
 /** Single creative card data for the carousel */
 export interface CarouselCreative {
@@ -301,18 +302,23 @@ function CreativeRankCard({
 
       {/* Info */}
       <Box sx={{p: 1.5, display: "flex", flexDirection: "column", gap: 0.5}}>
-        <Typography
-          sx={{
-            fontSize: "0.75rem",
-            fontWeight: 700,
-            color: "text.primary",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {creative.name}
-        </Typography>
+        <Box sx={{display: "flex", alignItems: "center", justifyContent: "space-between"}}>
+          <Typography
+            sx={{
+              fontSize: "0.75rem",
+              fontWeight: 700,
+              color: "text.primary",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              flex: 1,
+              minWidth: 0,
+            }}
+          >
+            {creative.name}
+          </Typography>
+          <ShareButton adId={creative.id} />
+        </Box>
         <Typography
           sx={{
             fontSize: "0.625rem",

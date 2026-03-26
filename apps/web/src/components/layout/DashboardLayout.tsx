@@ -45,7 +45,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: '메타 광고', path: '/dashboard', icon: <VideoLibraryIcon sx={{ fontSize: 20 }} /> },
   { label: '예산', path: '/budget', icon: <AccountBalanceIcon sx={{ fontSize: 20 }} /> },
-  { label: '알림 설정', path: '/alerts', icon: <NotificationsIcon sx={{ fontSize: 20 }} /> },
+  // { label: '알림 설정', path: '/alerts', icon: <NotificationsIcon sx={{ fontSize: 20 }} /> },
 ]
 
 interface DashboardLayoutProps {
