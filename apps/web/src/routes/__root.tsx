@@ -17,7 +17,7 @@ import { getQueryClient } from '../trpc/client'
 import { buildTheme } from '../theme'
 import { ThemeModeProvider, useThemeMode } from '../theme/ThemeContext'
 import { AuthProvider, useAuth } from '../auth/AuthContext'
-import { useActiveAccount } from '../hooks/useActiveAccount'
+import { useActiveAccount, ActiveAccountProvider } from '../hooks/useActiveAccount'
 import { DashboardLayout } from '../components/layout/DashboardLayout'
 import '../index.css'
 
@@ -81,34 +81,24 @@ function LayoutSwitch() {
   const routerState = useRouterState()
   const pathname = routerState.location.pathname
   const { user, isLoading: authLoading, isAuthenticated } = useAuth()
-  const { accounts, isLoading: accountsLoading } = useActiveAccount()
   const navigate = useNavigate()
 
   const isPublic = PUBLIC_PATHS.includes(pathname) || pathname.startsWith('/share/')
-  const isAdmin = user?.role === 'admin'
 
   useEffect(() => {
     if (authLoading) return
-
-    // Not logged in → /login
     if (!isAuthenticated && !isPublic) {
       navigate({ to: '/login' })
-      return
     }
-
-    // Logged in but no accounts assigned (non-admin) → /no-permission
-    if (isAuthenticated && !accountsLoading && accounts.length === 0 && !isAdmin && !isPublic) {
-      navigate({ to: '/no-permission' })
-    }
-  }, [authLoading, accountsLoading, isAuthenticated, accounts, isAdmin, isPublic, navigate])
+  }, [authLoading, isAuthenticated, isPublic, navigate])
 
   // Public pages — render without layout
   if (isPublic) {
     return <Outlet />
   }
 
-  // Loading
-  if (authLoading || (isAuthenticated && accountsLoading)) {
+  // Loading auth
+  if (authLoading) {
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}>
         <Box sx={{ textAlign: 'center' }}>
@@ -124,11 +114,43 @@ function LayoutSwitch() {
     return null
   }
 
+  // Authenticated — wrap with ActiveAccountProvider, then check accounts inside
   return (
-    <DashboardLayout>
-      <Outlet />
-    </DashboardLayout>
+    <ActiveAccountProvider>
+      <AccountGate>
+        <DashboardLayout>
+          <Outlet />
+        </DashboardLayout>
+      </AccountGate>
+    </ActiveAccountProvider>
   )
+}
+
+/** Checks if user has account access. Must be inside ActiveAccountProvider. */
+function AccountGate({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth()
+  const { accounts, isLoading } = useActiveAccount()
+  const navigate = useNavigate()
+  const isAdmin = user?.role === 'admin'
+
+  useEffect(() => {
+    if (!isLoading && accounts.length === 0 && !isAdmin) {
+      navigate({ to: '/no-permission' })
+    }
+  }, [isLoading, accounts, isAdmin, navigate])
+
+  if (isLoading) {
+    return (
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}>
+        <Box sx={{ textAlign: 'center' }}>
+          <CircularProgress size={32} sx={{ mb: 2 }} />
+          <Typography variant="body2" color="text.secondary">계정 로딩 중...</Typography>
+        </Box>
+      </Box>
+    )
+  }
+
+  return <>{children}</>
 }
 
 function RootDocument({

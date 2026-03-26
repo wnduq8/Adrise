@@ -6,6 +6,7 @@ import { z } from 'zod'
  * @see docs/constraints.md
  */
 export const alertConfigSchema = z.object({
+  slackChannel: z.string().default(''),
   reportAlerts: z.object({
     daily: z.boolean().default(false),
     weekly: z.boolean().default(false),

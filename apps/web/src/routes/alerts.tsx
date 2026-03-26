@@ -15,13 +15,18 @@ import {
   Chip,
   CircularProgress,
   Divider,
+  TextField,
+  InputAdornment,
+  Select,
+  MenuItem,
 } from '@mui/material'
 import { useState, useCallback } from 'react'
-import EmailIcon from '@mui/icons-material/Email'
+import TagIcon from '@mui/icons-material/Tag'
 import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import TrendingDownIcon from '@mui/icons-material/TrendingDown'
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet'
 import ScheduleIcon from '@mui/icons-material/Schedule'
+import NotificationsIcon from '@mui/icons-material/Notifications'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import 'dayjs/locale/ko'
@@ -41,7 +46,7 @@ export const Route = createFileRoute('/alerts')({
 function AlertsPage() {
   const { user } = useAuth()
   const [tab, setTab] = useState(0)
-  const { accountId } = useActiveAccount()
+  const { accountId: activeAccountId, accounts } = useActiveAccount()
 
   if (user?.role === 'viewer') {
     return (
@@ -53,16 +58,17 @@ function AlertsPage() {
       </Box>
     )
   }
+
   const queryClient = useQueryClient()
 
   const configQuery = useQuery({
-    ...trpc.alerts.getConfig.queryOptions({ accountId: accountId! }),
-    enabled: !!accountId,
+    ...trpc.alerts.getConfig.queryOptions({ accountId: activeAccountId! }),
+    enabled: !!activeAccountId,
   })
 
   const historyQuery = useQuery({
-    ...trpc.alerts.getHistory.queryOptions({ accountId: accountId!, limit: 20 }),
-    enabled: !!accountId,
+    ...trpc.alerts.getHistory.queryOptions({ accountId: activeAccountId!, limit: 20 }),
+    enabled: !!activeAccountId,
   })
 
   const updateMutation = useMutation({
@@ -77,14 +83,14 @@ function AlertsPage() {
 
   const updateConfig = useCallback(
     (updater: (prev: AlertConfig) => AlertConfig) => {
-      if (!config || !accountId) return
+      if (!config || !activeAccountId) return
       const newConfig = updater(config)
-      updateMutation.mutate({ accountId, config: newConfig })
+      updateMutation.mutate({ accountId: activeAccountId, config: newConfig })
     },
-    [config, accountId, updateMutation],
+    [config, activeAccountId, updateMutation],
   )
 
-  if (!accountId) {
+  if (!activeAccountId) {
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 400 }}>
         <CircularProgress size={32} />
@@ -99,27 +105,93 @@ function AlertsPage() {
       <Typography variant="h4" sx={{ mb: 2 }}>알림 설정</Typography>
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
+        <Tab label="슬랙 채널" />
         <Tab label="리포트 알림" />
         <Tab label="예산 소진 알림" />
         <Tab label="성과 이상 감지" />
         <Tab label="알림 내역" />
       </Tabs>
 
+      {/* Tab 0: Slack Channel */}
       {tab === 0 && (
+        <Card>
+          <CardContent>
+            <Typography variant="h6" sx={{ mb: 1.5 }}>슬랙 알림 채널</Typography>
+            <Typography variant="body2" sx={{ mb: 2 }}>
+              알림을 받을 슬랙 채널을 설정합니다. 광고 계정별로 다른 채널을 지정할 수 있습니다.
+            </Typography>
+
+            <Box sx={{ mb: 3 }}>
+              <Typography sx={{ fontSize: '0.75rem', fontWeight: 600, mb: 1 }}>
+                현재 계정: {accounts.find((a) => a.accountId === activeAccountId)?.name ?? activeAccountId}
+              </Typography>
+              <TextField
+                fullWidth
+                size="small"
+                placeholder="#meta-ads-alerts"
+                value={(config as any)?.slackChannel ?? ''}
+                onChange={(e) => {
+                  if (!config || !activeAccountId) return
+                  updateMutation.mutate({
+                    accountId: activeAccountId,
+                    config: { ...config, slackChannel: e.target.value } as any,
+                  })
+                }}
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <TagIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+                      </InputAdornment>
+                    ),
+                  },
+                }}
+                sx={{ maxWidth: 400, '& .MuiInputBase-input': { fontSize: '0.8125rem' } }}
+              />
+              <Typography sx={{ fontSize: '0.625rem', color: 'text.secondary', mt: 0.5 }}>
+                슬랙 채널명을 입력하세요 (예: #meta-ads-음료, #meta-ads-통합)
+              </Typography>
+            </Box>
+
+            <Divider sx={{ mb: 2 }} />
+
+            <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary', mb: 1 }}>
+              광고 계정별 채널 현황
+            </Typography>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+              {accounts.map((acc) => (
+                <Box key={acc.accountId} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', py: 0.75, px: 1.5, borderRadius: 1, bgcolor: acc.accountId === activeAccountId ? 'rgba(37,99,235,0.04)' : 'transparent', border: '1px solid', borderColor: acc.accountId === activeAccountId ? 'primary.main' : 'divider' }}>
+                  <Typography sx={{ fontSize: '0.75rem', fontWeight: 500 }}>{acc.name}</Typography>
+                  <Chip
+                    label={acc.accountId === activeAccountId && (config as any)?.slackChannel ? (config as any).slackChannel : '미설정'}
+                    size="small"
+                    variant="outlined"
+                    color={acc.accountId === activeAccountId && (config as any)?.slackChannel ? 'primary' : 'default'}
+                    sx={{ fontSize: '0.625rem' }}
+                  />
+                </Box>
+              ))}
+            </Box>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Tab 1: Report Alerts */}
+      {tab === 1 && (
         <Card>
           <CardContent>
             <Typography variant="h6" sx={{ mb: 1.5 }}>자동 리포트 알림</Typography>
             <Typography variant="body2" sx={{ mb: 2 }}>
-              설정한 주기에 따라 이메일로 리포트가 발송됩니다.
+              설정한 주기에 따라 슬랙 채널로 성과 리포트가 발송됩니다.
             </Typography>
             {isLoading ? <LoadingSpinner /> : (
               <List disablePadding>
                 <ListItem sx={{ px: 0 }}>
                   <ListItemIcon><ScheduleIcon color="primary" /></ListItemIcon>
-                  <ListItemText primary="일일 리포트" secondary="매일 오전 9시, 전일 대비 성과 요약" />
+                  <ListItemText primary="일일 리포트" secondary="매일 오전 9시, 전일 대비 성과 요약을 슬랙으로 전송" />
                   <Switch
                     size="small"
-                    checked={config?.reportAlerts.daily ?? true}
+                    checked={config?.reportAlerts.daily ?? false}
                     onChange={(_, checked) =>
                       updateConfig((c) => ({ ...c, reportAlerts: { ...c.reportAlerts, daily: checked } }))
                     }
@@ -128,10 +200,10 @@ function AlertsPage() {
                 <Divider />
                 <ListItem sx={{ px: 0 }}>
                   <ListItemIcon><ScheduleIcon color="primary" /></ListItemIcon>
-                  <ListItemText primary="주간 리포트" secondary="매주 월요일 오전 9시, 주간 성과 요약" />
+                  <ListItemText primary="주간 리포트" secondary="매주 월요일 오전 9시, 주간 성과 요약을 슬랙으로 전송" />
                   <Switch
                     size="small"
-                    checked={config?.reportAlerts.weekly ?? true}
+                    checked={config?.reportAlerts.weekly ?? false}
                     onChange={(_, checked) =>
                       updateConfig((c) => ({ ...c, reportAlerts: { ...c.reportAlerts, weekly: checked } }))
                     }
@@ -139,8 +211,8 @@ function AlertsPage() {
                 </ListItem>
                 <Divider />
                 <ListItem sx={{ px: 0 }}>
-                  <ListItemIcon><EmailIcon color="primary" /></ListItemIcon>
-                  <ListItemText primary="월간 리포트" secondary="매월 1일 오전 9시, 월간 성과 요약" />
+                  <ListItemIcon><ScheduleIcon color="primary" /></ListItemIcon>
+                  <ListItemText primary="월간 리포트" secondary="매월 1일 오전 9시, 월간 성과 요약을 슬랙으로 전송" />
                   <Switch
                     size="small"
                     checked={config?.reportAlerts.monthly ?? false}
@@ -155,21 +227,22 @@ function AlertsPage() {
         </Card>
       )}
 
-      {tab === 1 && (
+      {/* Tab 2: Budget Alerts */}
+      {tab === 2 && (
         <Card>
           <CardContent>
             <Typography variant="h6" sx={{ mb: 1.5 }}>예산 소진 알림</Typography>
             <Typography variant="body2" sx={{ mb: 2 }}>
-              캠페인 일일 예산 소진율이 임계값을 초과하면 알림을 보냅니다.
+              캠페인 일일 예산 소진율이 임계값을 초과하면 슬랙으로 알림을 보냅니다.
             </Typography>
             {isLoading ? <LoadingSpinner /> : (
               <List disablePadding>
                 <ListItem sx={{ px: 0 }}>
                   <ListItemIcon><AccountBalanceWalletIcon color="warning" /></ListItemIcon>
-                  <ListItemText primary="70% 소진 경고" secondary="일일 예산의 70% 소진 시 알림" />
+                  <ListItemText primary="70% 소진 경고" secondary="일일 예산의 70% 소진 시 슬랙 알림" />
                   <Switch
                     size="small"
-                    checked={config?.budgetAlerts.spend70 ?? true}
+                    checked={config?.budgetAlerts.spend70 ?? false}
                     onChange={(_, checked) =>
                       updateConfig((c) => ({ ...c, budgetAlerts: { ...c.budgetAlerts, spend70: checked } }))
                     }
@@ -178,10 +251,10 @@ function AlertsPage() {
                 <Divider />
                 <ListItem sx={{ px: 0 }}>
                   <ListItemIcon><AccountBalanceWalletIcon color="error" /></ListItemIcon>
-                  <ListItemText primary="90% 소진 긴급" secondary="일일 예산의 90% 소진 시 긴급 알림" />
+                  <ListItemText primary="90% 소진 긴급" secondary="일일 예산의 90% 소진 시 긴급 슬랙 알림" />
                   <Switch
                     size="small"
-                    checked={config?.budgetAlerts.spend90 ?? true}
+                    checked={config?.budgetAlerts.spend90 ?? false}
                     onChange={(_, checked) =>
                       updateConfig((c) => ({ ...c, budgetAlerts: { ...c.budgetAlerts, spend90: checked } }))
                     }
@@ -190,10 +263,10 @@ function AlertsPage() {
                 <Divider />
                 <ListItem sx={{ px: 0 }}>
                   <ListItemIcon><AccountBalanceWalletIcon color="error" /></ListItemIcon>
-                  <ListItemText primary="예산 초과 알림" secondary="일일 예산 100% 초과 시 알림" />
+                  <ListItemText primary="예산 초과 알림" secondary="일일 예산 100% 초과 시 슬랙 알림" />
                   <Switch
                     size="small"
-                    checked={config?.budgetAlerts.spend100 ?? true}
+                    checked={config?.budgetAlerts.spend100 ?? false}
                     onChange={(_, checked) =>
                       updateConfig((c) => ({ ...c, budgetAlerts: { ...c.budgetAlerts, spend100: checked } }))
                     }
@@ -205,21 +278,22 @@ function AlertsPage() {
         </Card>
       )}
 
-      {tab === 2 && (
+      {/* Tab 3: Performance Anomaly */}
+      {tab === 3 && (
         <Card>
           <CardContent>
             <Typography variant="h6" sx={{ mb: 1.5 }}>성과 이상 감지</Typography>
             <Typography variant="body2" sx={{ mb: 2 }}>
-              주요 지표가 급격히 변동하면 자동으로 알림을 보냅니다.
+              주요 지표가 급격히 변동하면 슬랙으로 알림을 보냅니다.
             </Typography>
             {isLoading ? <LoadingSpinner /> : (
               <List disablePadding>
                 <ListItem sx={{ px: 0 }}>
                   <ListItemIcon><TrendingDownIcon color="error" /></ListItemIcon>
-                  <ListItemText primary="ROAS 급락 감지" secondary="전일 대비 ROAS가 30% 이상 하락 시 알림" />
+                  <ListItemText primary="ROAS 급락 감지" secondary="전일 대비 ROAS가 30% 이상 하락 시 슬랙 알림" />
                   <Switch
                     size="small"
-                    checked={config?.performanceAlerts.roasDrop30 ?? true}
+                    checked={config?.performanceAlerts.roasDrop30 ?? false}
                     onChange={(_, checked) =>
                       updateConfig((c) => ({ ...c, performanceAlerts: { ...c.performanceAlerts, roasDrop30: checked } }))
                     }
@@ -228,10 +302,10 @@ function AlertsPage() {
                 <Divider />
                 <ListItem sx={{ px: 0 }}>
                   <ListItemIcon><TrendingDownIcon color="error" /></ListItemIcon>
-                  <ListItemText primary="CTR 급락 감지" secondary="전일 대비 CTR이 50% 이상 하락 시 알림" />
+                  <ListItemText primary="CTR 급락 감지" secondary="전일 대비 CTR이 50% 이상 하락 시 슬랙 알림" />
                   <Switch
                     size="small"
-                    checked={config?.performanceAlerts.ctrDrop50 ?? true}
+                    checked={config?.performanceAlerts.ctrDrop50 ?? false}
                     onChange={(_, checked) =>
                       updateConfig((c) => ({ ...c, performanceAlerts: { ...c.performanceAlerts, ctrDrop50: checked } }))
                     }
@@ -240,10 +314,10 @@ function AlertsPage() {
                 <Divider />
                 <ListItem sx={{ px: 0 }}>
                   <ListItemIcon><WarningAmberIcon color="warning" /></ListItemIcon>
-                  <ListItemText primary="CPC 급등 감지" secondary="전일 대비 CPC가 50% 이상 상승 시 알림" />
+                  <ListItemText primary="CPC 급등 감지" secondary="전일 대비 CPC가 50% 이상 상승 시 슬랙 알림" />
                   <Switch
                     size="small"
-                    checked={config?.performanceAlerts.cpcSpike50 ?? true}
+                    checked={config?.performanceAlerts.cpcSpike50 ?? false}
                     onChange={(_, checked) =>
                       updateConfig((c) => ({ ...c, performanceAlerts: { ...c.performanceAlerts, cpcSpike50: checked } }))
                     }
@@ -252,7 +326,7 @@ function AlertsPage() {
                 <Divider />
                 <ListItem sx={{ px: 0 }}>
                   <ListItemIcon><WarningAmberIcon color="warning" /></ListItemIcon>
-                  <ListItemText primary="노출수 급감 감지" secondary="전일 대비 노출수가 70% 이상 하락 시 알림" />
+                  <ListItemText primary="노출수 급감 감지" secondary="전일 대비 노출수가 70% 이상 하락 시 슬랙 알림" />
                   <Switch
                     size="small"
                     checked={config?.performanceAlerts.impressionsDrop70 ?? false}
@@ -267,7 +341,8 @@ function AlertsPage() {
         </Card>
       )}
 
-      {tab === 3 && (
+      {/* Tab 4: History */}
+      {tab === 4 && (
         <Card>
           <CardContent>
             <Typography variant="h6" sx={{ mb: 1.5 }}>최근 알림 내역</Typography>
@@ -289,7 +364,7 @@ function AlertsPage() {
                         ) : item.severity === 'warning' ? (
                           <AccountBalanceWalletIcon color="warning" />
                         ) : (
-                          <EmailIcon color="primary" />
+                          <NotificationsIcon color="primary" />
                         )}
                       </ListItemIcon>
                       <ListItemText

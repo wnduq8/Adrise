@@ -45,7 +45,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: '메타 광고', path: '/dashboard', icon: <VideoLibraryIcon sx={{ fontSize: 20 }} /> },
   { label: '예산', path: '/budget', icon: <AccountBalanceIcon sx={{ fontSize: 20 }} /> },
-  // { label: '알림 설정', path: '/alerts', icon: <NotificationsIcon sx={{ fontSize: 20 }} /> },
+  { label: '알림 설정', path: '/alerts', icon: <NotificationsIcon sx={{ fontSize: 20 }} /> },
 ]
 
 interface DashboardLayoutProps {
@@ -64,8 +64,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const [collapsed, setCollapsed] = useState(false)
   const [userMenuAnchor, setUserMenuAnchor] = useState<HTMLElement | null>(null)
   const { user, logout } = useAuth()
-  const { accounts } = useActiveAccount()
-  const [adAccount, setAdAccount] = useState('')
+  const { accountId, accounts, setAccountId } = useActiveAccount()
 
   const routerState = useRouterState()
   const currentPath = routerState.location.pathname
@@ -77,7 +76,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   }
 
   function handleAccountChange(e: SelectChangeEvent) {
-    setAdAccount(e.target.value)
+    setAccountId(e.target.value)
   }
 
   function isActive(path: string) {
@@ -246,7 +245,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           {/* Ad account switcher */}
           {accounts.length > 0 && (
             <Select
-              value={adAccount || accounts[0]?.accountId || ''}
+              value={accountId || ''}
               onChange={handleAccountChange}
               size="small"
               sx={{
