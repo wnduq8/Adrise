@@ -1,6 +1,8 @@
 import { WorkflowEntrypoint, type WorkflowStep, type WorkflowEvent } from 'cloudflare:workers'
-import { createD1Client } from '@egnis/infra-d1'
+import { createD1Client, metaAdAccounts } from '@egnis/infra-d1'
 import { createKVClient } from '@egnis/infra-kv'
+import { sendItSlackMessage } from '@egnis/infra-slack'
+import { eq } from 'drizzle-orm'
 import {
   syncAccount,
   syncAdObjectsForAccount,
@@ -31,6 +33,8 @@ interface Env {
 export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflowParams> {
   async run(event: WorkflowEvent<AccountWorkflowParams>, step: WorkflowStep) {
     const { accountId } = event.payload
+    const isBackfill = event.payload.backfill === true
+    const workflowType = isBackfill ? 'Backfill(D-30)' : 'Daily(D-5)'
 
     const deps = {
       d1: createD1Client(this.env.DB),
@@ -42,77 +46,135 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
       },
     }
 
-    // Step 1: 계정 동기화 (토큰 확인 + 상세 정보 갱신)
-    await step.do(
-      'account-sync',
-      { retries: { limit: 3, delay: '5 seconds', backoff: 'exponential' } },
-      async () => {
-        const result = await syncAccount(deps, accountId)
-        console.log(`[workflow:${accountId}] account-sync: ${result} records`)
-        return result
-      },
-    )
+    // 계정 이름 조회
+    const accountRow = await deps.d1
+      .select({ name: metaAdAccounts.name })
+      .from(metaAdAccounts)
+      .where(eq(metaAdAccounts.accountId, accountId))
+      .limit(1)
+    const accountLabel = accountRow[0]?.name
+      ? `${accountRow[0].name}(\`${accountId}\`)`
+      : `\`${accountId}\``
 
-    // Step 2: 광고 객체 수집 (캠페인/광고세트/광고/소재)
-    const adObjectsResult = await step.do(
-      'ad-objects-sync',
-      { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
-      async () => {
-        const result = await syncAdObjectsForAccount(deps, accountId)
-        console.log(`[workflow:${accountId}] ad-objects-sync: ${result} records`)
-        return result
-      },
-    )
+    const stepResults: { step: string; records: number; error?: string }[] = []
+    const start = Date.now()
 
-    // 백필 판정: ad-objects-sync가 대량 처리(100건 이상)했으면 rate limit 쿨다운
-    if (adObjectsResult > 100) {
-      console.log(`[workflow:${accountId}] Backfill detected (${adObjectsResult} records), cooling down 2 min`)
-      await step.sleep('cooldown-after-objects', '2 minutes')
+    try {
+      // Step 1: 계정 동기화 (토큰 확인 + 상세 정보 갱신)
+      const syncResult = await step.do(
+        'account-sync',
+        { retries: { limit: 3, delay: '5 seconds', backoff: 'exponential' } },
+        async () => {
+          const result = await syncAccount(deps, accountId)
+          console.log(`[workflow:${accountId}] account-sync: ${result} records`)
+          return result
+        },
+      )
+      stepResults.push({ step: 'account-sync', records: syncResult })
+
+      // Step 2: 광고 객체 수집 (캠페인/광고세트/광고/소재)
+      const adObjectsResult = await step.do(
+        'ad-objects-sync',
+        { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
+        async () => {
+          const result = await syncAdObjectsForAccount(deps, accountId)
+          console.log(`[workflow:${accountId}] ad-objects-sync: ${result} records`)
+          return result
+        },
+      )
+      stepResults.push({ step: 'ad-objects-sync', records: adObjectsResult })
+
+      // 백필 판정: ad-objects-sync가 대량 처리(100건 이상)했으면 rate limit 쿨다운
+      if (adObjectsResult > 100) {
+        console.log(`[workflow:${accountId}] Backfill detected (${adObjectsResult} records), cooling down 2 min`)
+        await step.sleep('cooldown-after-objects', '2 minutes')
+      }
+
+      // Step 3: 영상 수집 (활성 광고 참조 영상만)
+      const videoResult = await step.do(
+        'video-sync',
+        { retries: { limit: 3, delay: '5 seconds', backoff: 'exponential' } },
+        async () => {
+          const result = await syncVideosForAccount(deps, accountId)
+          console.log(`[workflow:${accountId}] video-sync: ${result} records`)
+          return result
+        },
+      )
+      stepResults.push({ step: 'video-sync', records: videoResult })
+
+      // 영상 백필 쿨다운
+      if (videoResult > 50) {
+        console.log(`[workflow:${accountId}] Video backfill detected (${videoResult} records), cooling down 1 min`)
+        await step.sleep('cooldown-after-videos', '1 minute')
+      }
+
+      // Step 4: 인사이트 수집
+      const insightsFn = isBackfill
+        ? fetchBackfillInsightsForAccount
+        : fetchDailyInsightsForAccount
+      const insightsLabel = isBackfill ? 'backfill-insights(D-30)' : 'daily-insights(D-5)'
+
+      const insightsResult = await step.do(
+        'insights-fetch',
+        { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
+        async () => {
+          const result = await insightsFn(deps, accountId)
+          console.log(`[workflow:${accountId}] ${insightsLabel}: ${result} records`)
+          return result
+        },
+      )
+      stepResults.push({ step: insightsLabel, records: insightsResult })
+
+      // Step 5: Breakdown 수집 (4개 조합)
+      const breakdownsResult = await step.do(
+        'breakdowns-fetch',
+        { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
+        async () => {
+          const result = await fetchBreakdownsForAccount(deps, accountId)
+          console.log(`[workflow:${accountId}] breakdowns-fetch: ${result} records`)
+          return result
+        },
+      )
+      stepResults.push({ step: 'breakdowns-fetch', records: breakdownsResult })
+
+      // Workflow 완료 알림
+      const elapsed = ((Date.now() - start) / 1000).toFixed(1)
+      const totalRecords = stepResults.reduce((sum, s) => sum + s.records, 0)
+      const stepSummary = stepResults.map((s) => `${s.step}: ${s.records}건`).join('\n')
+
+      await sendItSlackMessage({
+        text: `[Collector] *${workflowType} Workflow* 완료`,
+        attachments: [{
+          color: '#36a64f',
+          fields: [
+            { title: '계정', value: accountLabel, short: true },
+            { title: 'Duration', value: `${elapsed}s`, short: true },
+            { title: 'Total Records', value: `${totalRecords}`, short: true },
+            { title: 'Step별 결과', value: stepSummary, short: false },
+          ],
+          footer: `egnis-collector | ${new Date().toISOString().replace('T', ' ').slice(0, 19)}`,
+        }],
+      })
+    } catch (error) {
+      // Workflow 실패 알림
+      const msg = error instanceof Error ? error.message : String(error)
+      const elapsed = ((Date.now() - start) / 1000).toFixed(1)
+      const completedSteps = stepResults.map((s) => `${s.step}: ${s.records}건`).join('\n') || '없음'
+
+      await sendItSlackMessage({
+        text: `[Collector] *${workflowType} Workflow* 실패`,
+        attachments: [{
+          color: '#e01e5a',
+          fields: [
+            { title: '계정', value: accountLabel, short: true },
+            { title: 'Duration', value: `${elapsed}s`, short: true },
+            { title: 'Error', value: msg, short: false },
+            { title: '완료된 Step', value: completedSteps, short: false },
+          ],
+          footer: `egnis-collector | ${new Date().toISOString().replace('T', ' ').slice(0, 19)}`,
+        }],
+      })
+      throw error
     }
-
-    // Step 3: 영상 수집 (활성 광고 참조 영상만)
-    const videoResult = await step.do(
-      'video-sync',
-      { retries: { limit: 3, delay: '5 seconds', backoff: 'exponential' } },
-      async () => {
-        const result = await syncVideosForAccount(deps, accountId)
-        console.log(`[workflow:${accountId}] video-sync: ${result} records`)
-        return result
-      },
-    )
-
-    // 영상 백필 쿨다운
-    if (videoResult > 50) {
-      console.log(`[workflow:${accountId}] Video backfill detected (${videoResult} records), cooling down 1 min`)
-      await step.sleep('cooldown-after-videos', '1 minute')
-    }
-
-    // Step 4: 인사이트 수집
-    // backfill=true (계정 추가 시): D-30~D-1 / 기본 (daily 크론): D-5~D-1
-    const insightsFn = event.payload.backfill
-      ? fetchBackfillInsightsForAccount
-      : fetchDailyInsightsForAccount
-    const insightsLabel = event.payload.backfill ? 'backfill-insights(D-30)' : 'daily-insights(D-5)'
-
-    await step.do(
-      'insights-fetch',
-      { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
-      async () => {
-        const result = await insightsFn(deps, accountId)
-        console.log(`[workflow:${accountId}] ${insightsLabel}: ${result} records`)
-        return result
-      },
-    )
-
-    // Step 5: Breakdown 수집 (4개 조합)
-    await step.do(
-      'breakdowns-fetch',
-      { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
-      async () => {
-        const result = await fetchBreakdownsForAccount(deps, accountId)
-        console.log(`[workflow:${accountId}] breakdowns-fetch: ${result} records`)
-        return result
-      },
-    )
   }
 }

@@ -14,6 +14,15 @@ export interface CollectorDeps {
   env: Record<string, string>
 }
 
+/** 계정별 수집 결과. */
+export interface AccountResult {
+  accountId: string
+  accountName?: string
+  status: 'ok' | 'failed' | 'skipped'
+  records: number
+  error?: string
+}
+
 /**
  * Result returned by a collector job after execution.
  * @see docs/api.md
@@ -25,6 +34,8 @@ export interface JobResult {
   recordsProcessed: number
   /** Error message if the job failed. */
   error?: string
+  /** 계정별 상세 결과 (선택). */
+  accounts?: AccountResult[]
 }
 
 /**

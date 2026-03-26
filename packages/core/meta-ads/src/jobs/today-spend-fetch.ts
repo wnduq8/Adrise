@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 import { eq, sql, inArray } from 'drizzle-orm'
 import { metaAdAccounts, todaySpend, campaigns } from '@egnis/infra-d1'
-import { withRetry, type CollectorJob } from '@egnis/core-collector'
+import { withRetry, type CollectorJob, type AccountResult } from '@egnis/core-collector'
 import { MetaClient, isRetryableMetaError } from '../client'
 
 const TODAY_FIELDS = 'campaign_id,campaign_name,spend,impressions,clicks'
@@ -24,7 +24,7 @@ export const todaySpendFetchJob: CollectorJob = {
     await client.verifyToken()
 
     const activeAccounts = await deps.d1
-      .select({ accountId: metaAdAccounts.accountId })
+      .select({ accountId: metaAdAccounts.accountId, name: metaAdAccounts.name })
       .from(metaAdAccounts)
       .where(eq(metaAdAccounts.isActive, true))
 
@@ -33,8 +33,10 @@ export const todaySpendFetchJob: CollectorJob = {
     const now = sql`datetime('now')`
 
     let processed = 0
+    const accountResults: AccountResult[] = []
 
-    for (const { accountId } of activeAccounts) {
+    for (const { accountId, name } of activeAccounts) {
+      const accountName = name ?? undefined
       try {
         const rows = await withRetry(
           () => client.fetchAllPages<Record<string, any>>(
@@ -49,7 +51,10 @@ export const todaySpendFetchJob: CollectorJob = {
           { isRetryable: isRetryableMetaError },
         )
 
-        if (rows.length === 0) continue
+        if (rows.length === 0) {
+          accountResults.push({ accountId, accountName, status: 'ok', records: 0 })
+          continue
+        }
 
         // OPT-2: 캠페인 daily_budget/budget_remaining을 1회 조회로 가져옴
         const campaignIds = rows.map((r) => r.campaign_id).filter(Boolean)
@@ -70,6 +75,7 @@ export const todaySpendFetchJob: CollectorJob = {
           }
         }
 
+        let accountProcessed = 0
         for (const row of rows) {
           const spend = Number(row.spend ?? 0)
           // spend가 0인 캠페인은 today_spend에 기록하지 않음
@@ -103,15 +109,18 @@ export const todaySpendFetchJob: CollectorJob = {
               syncedAt: now,
             },
           })
-          processed++
+          accountProcessed++
         }
+        processed += accountProcessed
+        accountResults.push({ accountId, accountName, status: 'ok', records: accountProcessed })
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error)
         console.error(`[meta-today-spend] Account ${accountId} failed: ${msg}`)
+        accountResults.push({ accountId, accountName, status: 'failed', records: 0, error: msg })
       }
     }
 
-    return { success: true, recordsProcessed: processed }
+    return { success: true, recordsProcessed: processed, accounts: accountResults }
   },
 }
 

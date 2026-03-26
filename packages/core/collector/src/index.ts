@@ -5,5 +5,6 @@ export type {
   CollectorJob,
   CollectorDeps,
   JobResult,
+  AccountResult,
   Dispatcher,
 } from './types'

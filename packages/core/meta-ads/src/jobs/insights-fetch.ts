@@ -61,30 +61,64 @@ function mapInsightRow(row: Record<string, any>, level: 'account' | 'campaign' |
   }
 }
 
-/** 공통: 지정 기간 인사이트 수집. */
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** 레벨 간 쿨다운 (ms). Meta API 부하 분산. */
+const LEVEL_DELAY_MS = 2_000
+/** 일 단위 청크 간 쿨다운 (ms). */
+const CHUNK_DELAY_MS = 3_000
+/** 한 번에 요청하는 최대 일수. Meta API가 큰 범위에서 에러를 반환하므로 분할. */
+const MAX_DAYS_PER_CHUNK = 7
+
+/** 공통: 지정 기간 인사이트 수집. 긴 범위는 7일 단위로 분할하여 Meta API 안정성 확보. */
 async function fetchInsightsForRange(deps: CollectorDeps, accountId: string, since: string, until: string): Promise<number> {
   const client = createMetaClientFromDeps(deps.env)
-  const timeRange = JSON.stringify({ since, until })
   const now = sql`datetime('now')`
+
+  // 날짜 범위를 MAX_DAYS_PER_CHUNK일 단위 청크로 분할
+  const chunks: { since: string; until: string }[] = []
+  let cursor = dayjs(since)
+  const end = dayjs(until)
+
+  while (cursor.isBefore(end) || cursor.isSame(end)) {
+    const chunkEnd = cursor.add(MAX_DAYS_PER_CHUNK - 1, 'day')
+    const actualEnd = chunkEnd.isAfter(end) ? end : chunkEnd
+    chunks.push({ since: cursor.format('YYYY-MM-DD'), until: actualEnd.format('YYYY-MM-DD') })
+    cursor = actualEnd.add(1, 'day')
+  }
 
   let processed = 0
 
-  for (const level of LEVELS) {
-    const rows = await withRetry(
-      () => client.fetchAllPages<Record<string, any>>(
-        `/act_${accountId}/insights`,
-        { fields: INSIGHT_FIELDS, level, time_range: timeRange, time_increment: '1', use_unified_attribution_setting: 'true', filtering: ACTIVE_PAUSED_FILTER, limit: '500' },
-      ),
-      { isRetryable: isRetryableMetaError },
-    )
+  for (const chunk of chunks) {
+    const timeRange = JSON.stringify(chunk)
 
-    for (const row of rows) {
-      const values = mapInsightRow(row, level, now)
-      await deps.d1.insert(dailyInsights).values(values).onConflictDoUpdate({
-        target: [dailyInsights.accountId, dailyInsights.campaignId, dailyInsights.adsetId, dailyInsights.adId, dailyInsights.dateStart, dailyInsights.level],
-        set: { ...values, syncedAt: now },
-      })
-      processed++
+    for (const level of LEVELS) {
+      const rows = await withRetry(
+        () => client.fetchAllPages<Record<string, any>>(
+          `/act_${accountId}/insights`,
+          { fields: INSIGHT_FIELDS, level, time_range: timeRange, time_increment: '1', use_unified_attribution_setting: 'true', filtering: ACTIVE_PAUSED_FILTER, limit: '500' },
+        ),
+        { isRetryable: isRetryableMetaError },
+      )
+
+      for (const row of rows) {
+        const values = mapInsightRow(row, level, now)
+        await deps.d1.insert(dailyInsights).values(values).onConflictDoUpdate({
+          target: [dailyInsights.accountId, dailyInsights.campaignId, dailyInsights.adsetId, dailyInsights.adId, dailyInsights.dateStart, dailyInsights.level],
+          set: { ...values, syncedAt: now },
+        })
+        processed++
+      }
+
+      // 레벨 간 쿨다운
+      await sleep(LEVEL_DELAY_MS)
+    }
+
+    console.log(`[insights-fetch] Account ${accountId} chunk ${chunk.since}~${chunk.until}: ${processed} records so far`)
+
+    // 청크 간 쿨다운 (마지막 청크 제외)
+    if (chunk !== chunks[chunks.length - 1]) {
+      await sleep(CHUNK_DELAY_MS)
     }
   }
 

@@ -12,3 +12,11 @@ export async function getActiveAccountIds(d1: D1Client): Promise<string[]> {
     .where(eq(metaAdAccounts.isActive, true))
   return rows.map((r) => r.accountId)
 }
+
+/** 활성 광고 계정 ID + name 조회. */
+export async function getActiveAccounts(d1: D1Client): Promise<{ accountId: string; name: string | null }[]> {
+  return d1
+    .select({ accountId: metaAdAccounts.accountId, name: metaAdAccounts.name })
+    .from(metaAdAccounts)
+    .where(eq(metaAdAccounts.isActive, true))
+}

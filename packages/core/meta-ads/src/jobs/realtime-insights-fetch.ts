@@ -2,9 +2,9 @@ import dayjs from 'dayjs'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { dailyInsights } from '@egnis/infra-d1'
-import { withRetry, type CollectorJob, type CollectorDeps } from '@egnis/core-collector'
+import { withRetry, type CollectorJob, type CollectorDeps, type AccountResult } from '@egnis/core-collector'
 import { isRetryableMetaError } from '../client'
-import { createMetaClientFromDeps, getActiveAccountIds } from '../utils'
+import { createMetaClientFromDeps, getActiveAccounts } from '../utils'
 
 /**
  * 실시간 수집용 핵심 필드 21개.
@@ -126,14 +126,18 @@ export const realtimeInsightsFetchJob: CollectorJob = {
     const client = createMetaClientFromDeps(deps.env)
     await client.verifyToken()
 
-    const accountIds = await getActiveAccountIds(deps.d1)
+    const activeAccounts = await getActiveAccounts(deps.d1)
     let totalProcessed = 0
+    const accounts: AccountResult[] = []
 
-    for (const accountId of accountIds) {
+    for (const { accountId, name } of activeAccounts) {
+      const accountName = name ?? undefined
+
       // KV dedup: 25분 이내 수집 완료 → skip
       const lastSync = await deps.kv.get(`realtime-insights-last:${accountId}`, z.number())
       if (lastSync && Date.now() - lastSync < DEDUP_INTERVAL_MS) {
         console.log(`[meta-realtime-insights] Account ${accountId} skipped (dedup)`)
+        accounts.push({ accountId, accountName, status: 'skipped', records: 0 })
         continue
       }
 
@@ -144,15 +148,17 @@ export const realtimeInsightsFetchJob: CollectorJob = {
         // KV에 마지막 수집 시간 기록 (TTL 1시간 자동 정리)
         await deps.kv.set(`realtime-insights-last:${accountId}`, Date.now(), { ttl: 3600 })
         console.log(`[meta-realtime-insights] Account ${accountId}: ${processed} records`)
+        accounts.push({ accountId, accountName, status: 'ok', records: processed })
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error)
         console.error(`[meta-realtime-insights] Account ${accountId} failed: ${msg}`)
+        accounts.push({ accountId, accountName, status: 'failed', records: 0, error: msg })
       }
 
       // 계정 간 쿨다운 (rate limit 보호)
       await sleep(INTER_ACCOUNT_DELAY_MS)
     }
 
-    return { success: true, recordsProcessed: totalProcessed }
+    return { success: true, recordsProcessed: totalProcessed, accounts }
   },
 }

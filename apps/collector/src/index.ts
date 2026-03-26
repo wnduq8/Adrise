@@ -3,6 +3,8 @@ import {eq} from "drizzle-orm";
 import {envSchema} from "./env";
 import {createD1Client, metaAdAccounts} from "@egnis/infra-d1";
 import {createKVClient} from "@egnis/infra-kv";
+import {sendItSlackMessage} from "@egnis/infra-slack";
+import type {JobResult, AccountResult} from "@egnis/core-collector";
 import {
   accountDiscoverJob,
   realtimeInsightsFetchJob,
@@ -31,16 +33,57 @@ export default {
       }
 
       const env = envSchema.parse(rawEnv);
+      const d1 = createD1Client(env.DB);
       const id = `backfill-${accountId}-${dayjs().format("YYYY-MM-DD-HHmmss")}`;
+
+      // 계정 이름 조회
+      const accountRow = await d1
+        .select({name: metaAdAccounts.name})
+        .from(metaAdAccounts)
+        .where(eq(metaAdAccounts.accountId, accountId))
+        .limit(1);
+      const accountLabel = accountRow[0]?.name
+        ? `${accountRow[0].name}(\`${accountId}\`)`
+        : `\`${accountId}\``;
 
       try {
         await (env as any).META_ACCOUNT_WORKFLOW.create({
           id,
           params: {accountId, backfill: true},
         });
+
+        await sendItSlackMessage({
+          text: `[Collector] *Backfill Workflow* 시작`,
+          attachments: [
+            {
+              color: "#439fe0",
+              fields: [
+                {title: "계정", value: accountLabel, short: true},
+                {title: "Workflow ID", value: id, short: false},
+              ],
+              footer: `egnis-collector | ${dayjs().format("YYYY-MM-DD HH:mm:ss")}`,
+            },
+          ],
+        });
+
         return Response.json({status: "started", workflowId: id, accountId});
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
+
+        await sendItSlackMessage({
+          text: `[Collector] *Backfill Workflow* 생성 실패`,
+          attachments: [
+            {
+              color: "#e01e5a",
+              fields: [
+                {title: "계정", value: accountLabel, short: true},
+                {title: "Error", value: msg, short: false},
+              ],
+              footer: `egnis-collector | ${dayjs().format("YYYY-MM-DD HH:mm:ss")}`,
+            },
+          ],
+        });
+
         return Response.json({error: msg}, {status: 500});
       }
     }
@@ -80,6 +123,69 @@ export default {
       META_API_BASE_URL: env.META_API_BASE_URL,
     };
 
+    /** 계정별 결과를 Slack 필드 문자열로 변환. */
+    const formatAccounts = (accounts: AccountResult[]) => {
+      if (accounts.length === 0) return "";
+      const label = (a: AccountResult) =>
+        a.accountName ? `${a.accountName}(\`${a.accountId}\`)` : `\`${a.accountId}\``;
+      return accounts
+        .map((a) => {
+          if (a.status === "ok") return `${label(a)} ${a.records}건`;
+          if (a.status === "skipped") return `${label(a)} skip (dedup)`;
+          return `${label(a)} *실패* — ${a.error}`;
+        })
+        .join("\n");
+    };
+
+    /** Job 실행 + 계정별 상세 Slack 알림 래퍼. */
+    const runWithSlack = async (
+      jobName: string,
+      fn: () => Promise<JobResult>,
+    ) => {
+      const start = Date.now();
+      try {
+        const result = await fn();
+        const elapsed = ((Date.now() - start) / 1000).toFixed(1);
+        const failed = result.accounts?.filter((a) => a.status === "failed") ?? [];
+        const hasFailure = failed.length > 0;
+
+        await sendItSlackMessage({
+          text: `[Collector] *${jobName}* ${hasFailure ? "일부 실패" : "완료"}`,
+          attachments: [
+            {
+              color: hasFailure ? "#e8a230" : "#36a64f",
+              fields: [
+                {title: "Records", value: `${result.recordsProcessed}`, short: true},
+                {title: "Duration", value: `${elapsed}s`, short: true},
+                ...(result.accounts && result.accounts.length > 0
+                  ? [{title: "계정별 결과", value: formatAccounts(result.accounts), short: false}]
+                  : []),
+              ],
+              footer: `egnis-collector | ${dayjs().format("YYYY-MM-DD HH:mm:ss")}`,
+            },
+          ],
+        });
+        return result;
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        const elapsed = ((Date.now() - start) / 1000).toFixed(1);
+        await sendItSlackMessage({
+          text: `[Collector] *${jobName}* 실패`,
+          attachments: [
+            {
+              color: "#e01e5a",
+              fields: [
+                {title: "Error", value: msg, short: false},
+                {title: "Duration", value: `${elapsed}s`, short: true},
+              ],
+              footer: `egnis-collector | ${dayjs().format("YYYY-MM-DD HH:mm:ss")}`,
+            },
+          ],
+        });
+        throw error;
+      }
+    };
+
     switch (event.cron) {
       case "0 21 * * *": {
         // 1. account-discover: 전체 계정 등록 (Workflow 이전에 실행)
@@ -87,13 +193,16 @@ export default {
 
         // 2. 활성 계정별 Workflow 인스턴스 생성
         const accounts = await d1
-          .select({accountId: metaAdAccounts.accountId})
+          .select({accountId: metaAdAccounts.accountId, name: metaAdAccounts.name})
           .from(metaAdAccounts)
           .where(eq(metaAdAccounts.isActive, true));
 
         const today = dayjs().format("YYYY-MM-DD");
+        const created: string[] = [];
+        const failed: string[] = [];
 
-        for (const {accountId} of accounts) {
+        for (const {accountId, name} of accounts) {
+          const lbl = name ? `${name}(${accountId})` : accountId;
           try {
             await (env as any).META_ACCOUNT_WORKFLOW.create({
               id: `${accountId}-${today}`,
@@ -102,37 +211,62 @@ export default {
             console.log(
               `[orchestrator] Workflow created for account ${accountId}`,
             );
+            created.push(lbl);
           } catch (error) {
             const msg = error instanceof Error ? error.message : String(error);
             console.error(
               `[orchestrator] Failed to create workflow for ${accountId}: ${msg}`,
             );
+            failed.push(`${lbl}: ${msg}`);
           }
         }
 
-        console.log(
-          `[orchestrator] ${accounts.length} workflow instances created`,
-        );
+        await sendItSlackMessage({
+          text: `[Collector] *Daily Workflow* 시작`,
+          attachments: [
+            {
+              color: failed.length > 0 ? "#e8a230" : "#36a64f",
+              fields: [
+                {title: "Accounts", value: `${accounts.length}`, short: true},
+                {title: "Failed", value: `${failed.length}`, short: true},
+                ...(created.length > 0
+                  ? [{title: "시작된 계정", value: created.join("\n"), short: false}]
+                  : []),
+                ...(failed.length > 0
+                  ? [{title: "실패 계정", value: failed.join("\n"), short: false}]
+                  : []),
+              ],
+              footer: `egnis-collector | ${dayjs().format("YYYY-MM-DD HH:mm:ss")}`,
+            },
+          ],
+        });
         break;
       }
 
       case "*/30 * * * *": {
-        // realtime-insights: 전체 활성 계정 순차 처리 (내부에서 KV dedup + 계정 간 2초 sleep)
         ctx.waitUntil(
-          realtimeInsightsFetchJob.execute({d1, kv, env: envMap}),
+          runWithSlack("Realtime Insights", () =>
+            realtimeInsightsFetchJob.execute({d1, kv, env: envMap}),
+          ),
         );
         break;
       }
 
       case "*/15 * * * *": {
-        // today-spend: 현행 유지 (가벼움)
-        ctx.waitUntil(todaySpendFetchJob.execute({d1, kv, env: envMap}));
+        ctx.waitUntil(
+          runWithSlack("Today Spend", () =>
+            todaySpendFetchJob.execute({d1, kv, env: envMap}),
+          ),
+        );
         break;
       }
 
       case "5 15 * * *": {
-        // today-spend-reset: 현행 유지
-        ctx.waitUntil(todaySpendResetJob.execute({d1, kv, env: envMap}));
+        ctx.waitUntil(
+          runWithSlack("Today Spend Reset", () =>
+            todaySpendResetJob.execute({d1, kv, env: envMap}),
+          ),
+        );
         break;
       }
 
