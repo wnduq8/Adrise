@@ -5,6 +5,7 @@ import {createD1Client, metaAdAccounts} from "@egnis/infra-d1";
 import {createKVClient} from "@egnis/infra-kv";
 import {
   accountDiscoverJob,
+  realtimeInsightsFetchJob,
   todaySpendFetchJob,
   todaySpendResetJob,
 } from "@egnis/core-meta-ads";
@@ -22,13 +23,35 @@ export default {
   async fetch(request: Request, rawEnv: unknown): Promise<Response> {
     const url = new URL(request.url);
 
+    // POST /backfill/:accountId — 계정 추가 시 30일 백필 Workflow 트리거
+    if (request.method === "POST" && url.pathname.startsWith("/backfill/")) {
+      const accountId = url.pathname.split("/backfill/")[1];
+      if (!accountId) {
+        return Response.json({error: "Missing accountId"}, {status: 400});
+      }
+
+      const env = envSchema.parse(rawEnv);
+      const id = `backfill-${accountId}-${dayjs().format("YYYY-MM-DD-HHmmss")}`;
+
+      try {
+        await (env as any).META_ACCOUNT_WORKFLOW.create({
+          id,
+          params: {accountId, backfill: true},
+        });
+        return Response.json({status: "started", workflowId: id, accountId});
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        return Response.json({error: msg}, {status: 500});
+      }
+    }
+
     if (url.pathname === "/health") {
       return Response.json({
         status: "ok",
         worker: "egnis-marketing-collector",
         timestamp: new Date().toISOString(),
         architecture: "workflows",
-        cronJobs: ["account-discover", "today-spend", "today-spend-reset"],
+        cronJobs: ["account-discover", "realtime-insights", "today-spend", "today-spend-reset"],
         workflow: "meta-account-workflow",
         workflowSteps: [
           "account-sync",
@@ -58,7 +81,7 @@ export default {
     };
 
     switch (event.cron) {
-      case "0 18 * * *": {
+      case "0 21 * * *": {
         // 1. account-discover: 전체 계정 등록 (Workflow 이전에 실행)
         await accountDiscoverJob.execute({d1, kv, env: envMap});
 
@@ -89,6 +112,14 @@ export default {
 
         console.log(
           `[orchestrator] ${accounts.length} workflow instances created`,
+        );
+        break;
+      }
+
+      case "*/30 * * * *": {
+        // realtime-insights: 전체 활성 계정 순차 처리 (내부에서 KV dedup + 계정 간 2초 sleep)
+        ctx.waitUntil(
+          realtimeInsightsFetchJob.execute({d1, kv, env: envMap}),
         );
         break;
       }

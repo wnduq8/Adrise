@@ -61,13 +61,10 @@ function mapInsightRow(row: Record<string, any>, level: 'account' | 'campaign' |
   }
 }
 
-/** 단일 계정 인사이트 수집 — Workflow Step에서 호출. */
-export async function fetchInsightsForAccount(deps: CollectorDeps, accountId: string): Promise<number> {
+/** 공통: 지정 기간 인사이트 수집. */
+async function fetchInsightsForRange(deps: CollectorDeps, accountId: string, since: string, until: string): Promise<number> {
   const client = createMetaClientFromDeps(deps.env)
-
-  const d1 = dayjs().subtract(1, 'day').format('YYYY-MM-DD')
-  const d2 = dayjs().subtract(2, 'day').format('YYYY-MM-DD')
-  const timeRange = JSON.stringify({ since: d2, until: d1 })
+  const timeRange = JSON.stringify({ since, until })
   const now = sql`datetime('now')`
 
   let processed = 0
@@ -94,9 +91,23 @@ export async function fetchInsightsForAccount(deps: CollectorDeps, accountId: st
   return processed
 }
 
-/** Cron Job. */
-export const insightsFetchJob: CollectorJob = {
-  name: 'meta-insights-fetch',
+/** 계정 추가 시 1회 백필 (D-30~D-1). */
+export async function fetchBackfillInsightsForAccount(deps: CollectorDeps, accountId: string): Promise<number> {
+  const since = dayjs().subtract(30, 'day').format('YYYY-MM-DD')
+  const until = dayjs().subtract(1, 'day').format('YYYY-MM-DD')
+  return fetchInsightsForRange(deps, accountId, since, until)
+}
+
+/** 매일 어트리뷰션 보정 (D-5~D-1) — daily workflow Step에서 호출. */
+export async function fetchDailyInsightsForAccount(deps: CollectorDeps, accountId: string): Promise<number> {
+  const since = dayjs().subtract(5, 'day').format('YYYY-MM-DD')
+  const until = dayjs().subtract(1, 'day').format('YYYY-MM-DD')
+  return fetchInsightsForRange(deps, accountId, since, until)
+}
+
+/** Backfill Cron Job — 최근 30일 전체 필드 수집. */
+export const backfillInsightsFetchJob: CollectorJob = {
+  name: 'meta-backfill-insights',
   crons: ['0 19 * * *'],
-  execute: (deps) => executeJobForAllAccounts('meta-insights-fetch', fetchInsightsForAccount, deps),
+  execute: (deps) => executeJobForAllAccounts('meta-backfill-insights', fetchBackfillInsightsForAccount, deps),
 }

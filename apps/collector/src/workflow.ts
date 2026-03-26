@@ -5,12 +5,14 @@ import {
   syncAccount,
   syncAdObjectsForAccount,
   syncVideosForAccount,
-  fetchInsightsForAccount,
+  fetchBackfillInsightsForAccount,
+  fetchDailyInsightsForAccount,
   fetchBreakdownsForAccount,
 } from '@egnis/core-meta-ads'
 
 interface AccountWorkflowParams {
   accountId: string
+  backfill?: boolean
 }
 
 interface Env {
@@ -85,13 +87,19 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
       await step.sleep('cooldown-after-videos', '1 minute')
     }
 
-    // Step 4: 인사이트 수집 (D-1, D-2)
+    // Step 4: 인사이트 수집
+    // backfill=true (계정 추가 시): D-30~D-1 / 기본 (daily 크론): D-5~D-1
+    const insightsFn = event.payload.backfill
+      ? fetchBackfillInsightsForAccount
+      : fetchDailyInsightsForAccount
+    const insightsLabel = event.payload.backfill ? 'backfill-insights(D-30)' : 'daily-insights(D-5)'
+
     await step.do(
       'insights-fetch',
       { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
       async () => {
-        const result = await fetchInsightsForAccount(deps, accountId)
-        console.log(`[workflow:${accountId}] insights-fetch: ${result} records`)
+        const result = await insightsFn(deps, accountId)
+        console.log(`[workflow:${accountId}] ${insightsLabel}: ${result} records`)
         return result
       },
     )
