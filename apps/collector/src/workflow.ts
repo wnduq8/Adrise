@@ -137,43 +137,57 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
       )
       stepResults.push({ step: 'breakdowns-fetch', records: breakdownsResult })
 
-      // Workflow 완료 알림
-      const elapsed = ((Date.now() - start) / 1000).toFixed(1)
-      const totalRecords = stepResults.reduce((sum, s) => sum + s.records, 0)
-      const stepSummary = stepResults.map((s) => `${s.step}: ${s.records}건`).join('\n')
+      // Step 6: Workflow 완료 Slack 알림 (step.do 안에서 fetch 실행)
+      await step.do(
+        'notify-complete',
+        { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+        async () => {
+          const elapsed = ((Date.now() - start) / 1000).toFixed(1)
+          const totalRecords = stepResults.reduce((sum, s) => sum + s.records, 0)
+          const stepSummary = stepResults.map((s) => `${s.step}: ${s.records}건`).join('\n')
 
-      await sendItSlackMessage({
-        text: `[Collector] *${workflowType} Workflow* 완료`,
-        attachments: [{
-          color: '#36a64f',
-          fields: [
-            { title: '계정', value: accountLabel, short: true },
-            { title: 'Duration', value: `${elapsed}s`, short: true },
-            { title: 'Total Records', value: `${totalRecords}`, short: true },
-            { title: 'Step별 결과', value: stepSummary, short: false },
-          ],
-          footer: `egnis-collector | ${new Date().toISOString().replace('T', ' ').slice(0, 19)}`,
-        }],
-      })
+          await sendItSlackMessage({
+            text: `[Collector] *${workflowType} Workflow* 완료`,
+            attachments: [{
+              color: '#36a64f',
+              fields: [
+                { title: '계정', value: accountLabel, short: true },
+                { title: 'Duration', value: `${elapsed}s`, short: true },
+                { title: 'Total Records', value: `${totalRecords}`, short: true },
+                { title: 'Step별 결과', value: stepSummary, short: false },
+              ],
+              footer: `egnis-collector | ${new Date().toISOString().replace('T', ' ').slice(0, 19)}`,
+            }],
+          })
+          return 0
+        },
+      )
     } catch (error) {
-      // Workflow 실패 알림
+      // Workflow 실패 Slack 알림 (step.do로 감싸서 fetch 보장)
       const msg = error instanceof Error ? error.message : String(error)
       const elapsed = ((Date.now() - start) / 1000).toFixed(1)
       const completedSteps = stepResults.map((s) => `${s.step}: ${s.records}건`).join('\n') || '없음'
 
-      await sendItSlackMessage({
-        text: `[Collector] *${workflowType} Workflow* 실패`,
-        attachments: [{
-          color: '#e01e5a',
-          fields: [
-            { title: '계정', value: accountLabel, short: true },
-            { title: 'Duration', value: `${elapsed}s`, short: true },
-            { title: 'Error', value: msg, short: false },
-            { title: '완료된 Step', value: completedSteps, short: false },
-          ],
-          footer: `egnis-collector | ${new Date().toISOString().replace('T', ' ').slice(0, 19)}`,
-        }],
-      })
+      await step.do(
+        'notify-failure',
+        { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+        async () => {
+          await sendItSlackMessage({
+            text: `[Collector] *${workflowType} Workflow* 실패`,
+            attachments: [{
+              color: '#e01e5a',
+              fields: [
+                { title: '계정', value: accountLabel, short: true },
+                { title: 'Duration', value: `${elapsed}s`, short: true },
+                { title: 'Error', value: msg, short: false },
+                { title: '완료된 Step', value: completedSteps, short: false },
+              ],
+              footer: `egnis-collector | ${new Date().toISOString().replace('T', ' ').slice(0, 19)}`,
+            }],
+          })
+          return 0
+        },
+      )
       throw error
     }
   }
