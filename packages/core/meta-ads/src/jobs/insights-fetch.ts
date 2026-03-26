@@ -146,6 +146,53 @@ export async function fetchBackfillInsightsForAccount(deps: CollectorDeps, accou
   return fetchInsightsForRange(deps, accountId, since, until)
 }
 
+/** 단일 청크(since~until) 인사이트 수집. Workflow step에서 청크별 호출용. */
+export async function fetchInsightsChunk(deps: CollectorDeps, accountId: string, since: string, until: string): Promise<number> {
+  const client = createMetaClientFromDeps(deps.env)
+  const now = sql`datetime('now')`
+  const timeRange = JSON.stringify({ since, until })
+  let processed = 0
+
+  for (const level of LEVELS) {
+    const rows = await withRetry(
+      () => client.fetchAllPages<Record<string, any>>(
+        `/act_${accountId}/insights`,
+        { fields: INSIGHT_FIELDS, level, time_range: timeRange, time_increment: '1', use_unified_attribution_setting: 'true', filtering: ACTIVE_PAUSED_FILTER, limit: '500' },
+      ),
+      { maxAttempts: 4, baseDelayMs: 10_000, multiplier: 3, isRetryable: isRetryableMetaError },
+    )
+
+    for (const row of rows) {
+      const values = mapInsightRow(row, level, now)
+      await deps.d1.insert(dailyInsights).values(values).onConflictDoUpdate({
+        target: [dailyInsights.accountId, dailyInsights.campaignId, dailyInsights.adsetId, dailyInsights.adId, dailyInsights.dateStart, dailyInsights.level],
+        set: { ...values, syncedAt: now },
+      })
+      processed++
+    }
+
+    await sleep(LEVEL_DELAY_MS)
+  }
+
+  return processed
+}
+
+/** Backfill용 7일 청크 목록 생성. */
+export function buildBackfillChunks(days: number = 30): { since: string; until: string }[] {
+  const chunks: { since: string; until: string }[] = []
+  let cursor = dayjs().subtract(days, 'day')
+  const end = dayjs().subtract(1, 'day')
+
+  while (cursor.isBefore(end) || cursor.isSame(end)) {
+    const chunkEnd = cursor.add(MAX_DAYS_PER_CHUNK - 1, 'day')
+    const actualEnd = chunkEnd.isAfter(end) ? end : chunkEnd
+    chunks.push({ since: cursor.format('YYYY-MM-DD'), until: actualEnd.format('YYYY-MM-DD') })
+    cursor = actualEnd.add(1, 'day')
+  }
+
+  return chunks
+}
+
 /** 매일 어트리뷰션 보정 (D-5~D-1) — daily workflow Step에서 호출. */
 export async function fetchDailyInsightsForAccount(deps: CollectorDeps, accountId: string): Promise<number> {
   const since = dayjs().subtract(5, 'day').format('YYYY-MM-DD')

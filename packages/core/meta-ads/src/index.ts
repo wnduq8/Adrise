@@ -15,6 +15,6 @@ export { todaySpendFetchJob, todaySpendResetJob } from './jobs/today-spend-fetch
 export { syncAccount } from './jobs/account-sync'
 export { syncAdObjectsForAccount } from './jobs/ad-objects-sync'
 export { syncVideosForAccount } from './jobs/video-sync'
-export { fetchBackfillInsightsForAccount, fetchDailyInsightsForAccount } from './jobs/insights-fetch'
+export { fetchBackfillInsightsForAccount, fetchDailyInsightsForAccount, fetchInsightsChunk, buildBackfillChunks } from './jobs/insights-fetch'
 export { fetchRealtimeInsightsForAccount } from './jobs/realtime-insights-fetch'
 export { fetchBreakdownsForAccount } from './jobs/breakdowns-fetch'

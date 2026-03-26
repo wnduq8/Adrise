@@ -7,8 +7,9 @@ import {
   syncAccount,
   syncAdObjectsForAccount,
   syncVideosForAccount,
-  fetchBackfillInsightsForAccount,
   fetchDailyInsightsForAccount,
+  fetchInsightsChunk,
+  buildBackfillChunks,
   fetchBreakdownsForAccount,
 } from '@egnis/core-meta-ads'
 
@@ -109,21 +110,39 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
       }
 
       // Step 4: 인사이트 수집
-      const insightsFn = isBackfill
-        ? fetchBackfillInsightsForAccount
-        : fetchDailyInsightsForAccount
-      const insightsLabel = isBackfill ? 'backfill-insights(D-30)' : 'daily-insights(D-5)'
+      if (isBackfill) {
+        // Backfill: 7일 청크별로 별도 step 실행 (timeout 방지)
+        const chunks = buildBackfillChunks(30)
+        let totalInsights = 0
 
-      const insightsResult = await step.do(
-        'insights-fetch',
-        { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
-        async () => {
-          const result = await insightsFn(deps, accountId)
-          console.log(`[workflow:${accountId}] ${insightsLabel}: ${result} records`)
-          return result
-        },
-      )
-      stepResults.push({ step: insightsLabel, records: insightsResult })
+        for (let i = 0; i < chunks.length; i++) {
+          const chunk = chunks[i]
+          const chunkResult = await step.do(
+            `insights-backfill-${i + 1}-${chunk.since}`,
+            { retries: { limit: 3, delay: '30 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
+            async () => {
+              const result = await fetchInsightsChunk(deps, accountId, chunk.since, chunk.until)
+              console.log(`[workflow:${accountId}] backfill chunk ${chunk.since}~${chunk.until}: ${result} records`)
+              return result
+            },
+          )
+          totalInsights += chunkResult
+        }
+
+        stepResults.push({ step: `backfill-insights(D-30, ${chunks.length} chunks)`, records: totalInsights })
+      } else {
+        // Daily: D-5~D-1 한 번에 (범위가 작아서 timeout 안 걸림)
+        const insightsResult = await step.do(
+          'insights-fetch',
+          { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
+          async () => {
+            const result = await fetchDailyInsightsForAccount(deps, accountId)
+            console.log(`[workflow:${accountId}] daily-insights(D-5): ${result} records`)
+            return result
+          },
+        )
+        stepResults.push({ step: 'daily-insights(D-5)', records: insightsResult })
+      }
 
       // Step 5: Breakdown 수집 (4개 조합)
       const breakdownsResult = await step.do(
