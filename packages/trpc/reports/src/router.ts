@@ -1,4 +1,4 @@
-import { initTRPC } from '@trpc/server'
+import { router, publicProcedure } from '@egnis/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, sum } from 'drizzle-orm'
 import dayjs from 'dayjs'
@@ -14,12 +14,6 @@ import {
  * Compares current vs previous period KPIs with campaign-level breakdown.
  * @see docs/api.md
  */
-
-interface Context {
-  d1: D1Client
-}
-
-const t = initTRPC.context<Context>().create()
 
 /** @see docs/api.md — extract action value from Meta JSON array */
 function extractActionValue(
@@ -58,7 +52,7 @@ function extractRoas(roasJson: string | null): number {
   }
 }
 
-interface PeriodKpis {
+export interface PeriodKpis {
   spend: number
   impressions: number
   clicks: number
@@ -70,7 +64,7 @@ interface PeriodKpis {
   cpm: number
 }
 
-interface CampaignKpis extends PeriodKpis {
+export interface CampaignKpis extends PeriodKpis {
   campaignId: string
   campaignName: string
 }
@@ -227,12 +221,12 @@ function calculateChanges(
   }
 }
 
-export const reportsRouter = t.router({
+export const reportsRouter = router({
   /**
    * Daily report: today vs yesterday.
    * Uses today_spend for real-time today data, daily_insights for yesterday.
    */
-  getDaily: t.procedure
+  getDaily: publicProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const today = dayjs().format('YYYY-MM-DD')
@@ -303,7 +297,7 @@ export const reportsRouter = t.router({
    * Daily detail with campaign-level breakdown.
    * Shows today's per-campaign performance from today_spend.
    */
-  getDailyDetail: t.procedure
+  getDailyDetail: publicProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const today = dayjs().format('YYYY-MM-DD')
@@ -350,7 +344,7 @@ export const reportsRouter = t.router({
   /**
    * Weekly report: this week (Mon-Sun) vs last week.
    */
-  getWeekly: t.procedure
+  getWeekly: publicProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const thisWeekStart = dayjs().startOf('week').add(1, 'day').format('YYYY-MM-DD') // Monday
@@ -400,7 +394,7 @@ export const reportsRouter = t.router({
   /**
    * Monthly report: this month vs last month.
    */
-  getMonthly: t.procedure
+  getMonthly: publicProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const thisMonthStart = dayjs().startOf('month').format('YYYY-MM-DD')
@@ -445,5 +439,59 @@ export const reportsRouter = t.router({
           previousEnd: lastMonthEnd,
         },
       }
+    }),
+
+  /**
+   * Spend pace for the budget page chart.
+   * Returns daily actual spend vs budget pace line.
+   */
+  getSpendPace: publicProcedure
+    .input(
+      z.object({
+        accountId: z.string(),
+        days: z.number().min(1).max(30).optional().default(7),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const startDate = dayjs().subtract(input.days, 'day').format('YYYY-MM-DD')
+
+      // Daily spend from daily_insights
+      const rows = await ctx.d1
+        .select({
+          date: dailyInsights.dateStart,
+          totalSpend: sum(dailyInsights.spend).mapWith(Number),
+        })
+        .from(dailyInsights)
+        .where(
+          and(
+            eq(dailyInsights.accountId, input.accountId),
+            eq(dailyInsights.level, 'account'),
+            sql`${dailyInsights.dateStart} >= ${startDate}`,
+          ),
+        )
+        .groupBy(dailyInsights.dateStart)
+        .orderBy(dailyInsights.dateStart)
+
+      // Budget pace = sum of active campaign daily budgets
+      const campaignRows = await ctx.d1
+        .select({ dailyBudget: campaigns.dailyBudget })
+        .from(campaigns)
+        .where(
+          and(
+            eq(campaigns.accountId, input.accountId),
+            eq(campaigns.effectiveStatus, 'ACTIVE'),
+          ),
+        )
+
+      const budgetPace = campaignRows.reduce(
+        (s, c) => s + (c.dailyBudget ?? 0),
+        0,
+      )
+
+      return rows.map((r) => ({
+        date: r.date,
+        actualSpend: r.totalSpend ?? 0,
+        budgetPace,
+      }))
     }),
 })

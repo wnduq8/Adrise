@@ -108,9 +108,9 @@ export function CreativeTable({ rows, onRowClick }: CreativeTableProps) {
                 src={row.thumbnailUrl}
                 alt={row.name}
                 sx={{
-                  width: 40,
-                  height: 22,
-                  borderRadius: 0.5,
+                  width: 48,
+                  height: 48,
+                  borderRadius: 1,
                   objectFit: 'cover',
                   flexShrink: 0,
                 }}
@@ -118,9 +118,9 @@ export function CreativeTable({ rows, onRowClick }: CreativeTableProps) {
             ) : (
               <Box
                 sx={{
-                  width: 40,
-                  height: 22,
-                  borderRadius: 0.5,
+                  width: 48,
+                  height: 48,
+                  borderRadius: 1,
                   bgcolor: row.type === 'video' ? '#2563EB' : '#7C3AED',
                   display: 'flex',
                   alignItems: 'center',

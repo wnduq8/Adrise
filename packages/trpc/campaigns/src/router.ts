@@ -1,8 +1,7 @@
-import { initTRPC } from '@trpc/server'
+import { router, publicProcedure } from '@egnis/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, desc, asc, sum } from 'drizzle-orm'
 import dayjs from 'dayjs'
-import type { D1Client } from '@egnis/infra-d1'
 import {
   campaigns,
   adsets,
@@ -16,12 +15,6 @@ import {
  * Provides campaign listing, detail views, and performance trends.
  * @see docs/api.md
  */
-
-interface Context {
-  d1: D1Client
-}
-
-const t = initTRPC.context<Context>().create()
 
 /** @see docs/api.md — extract action value from Meta JSON array */
 function extractActionValue(
@@ -65,12 +58,12 @@ const sortBySchema = z
   .optional()
   .default('spend')
 
-export const campaignsRouter = t.router({
+export const campaignsRouter = router({
   /**
    * Campaign list with aggregated insights for a date range.
    * Supports filtering by status and sorting.
    */
-  list: t.procedure
+  list: publicProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -195,7 +188,7 @@ export const campaignsRouter = t.router({
    * Campaign detail with child adsets and ads.
    * Includes creative thumbnail for each ad.
    */
-  getById: t.procedure
+  getById: publicProcedure
     .input(z.object({ campaignId: z.string() }))
     .query(async ({ ctx, input }) => {
       // Campaign
@@ -261,7 +254,7 @@ export const campaignsRouter = t.router({
   /**
    * Daily insight trend for a specific campaign.
    */
-  getInsightsTrend: t.procedure
+  getInsightsTrend: publicProcedure
     .input(
       z.object({
         campaignId: z.string(),

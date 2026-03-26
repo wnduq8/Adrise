@@ -19,3 +19,6 @@ export * from './daily-insights-breakdowns'
 // 실시간 + 로그
 export * from './today-spend'
 export * from './sync-logs'
+
+// 알림
+export * from './alert-history'

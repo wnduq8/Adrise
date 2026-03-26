@@ -12,6 +12,7 @@
       "binding": "DB",
       "database_name": "egnis-agent-marketing-db",
       "database_id": "REDACTED_D1_DATABASE_ID",
+      "migrations_dir": "../../packages/infra/d1/migrations",
     },
   ],
   "kv_namespaces": [

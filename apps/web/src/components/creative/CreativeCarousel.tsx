@@ -1,49 +1,63 @@
-import { useState, useMemo, useRef, useCallback } from 'react'
+import {
+  useState,
+  useMemo,
+  useRef,
+  useCallback,
+  type MutableRefObject,
+} from "react";
 import {
   Box,
   Card,
+  Chip,
   IconButton,
   Tab,
   Tabs,
   Typography,
   useTheme,
   useMediaQuery,
-} from '@mui/material'
-import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
-import ChevronRightIcon from '@mui/icons-material/ChevronRight'
-import { HoverVideoThumbnail } from './HoverVideoThumbnail'
+} from "@mui/material";
+import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import {HoverVideoThumbnail} from "./HoverVideoThumbnail";
 
 /** Single creative card data for the carousel */
 export interface CarouselCreative {
-  id: string
-  name: string
-  campaignName: string
-  thumbnailUrl: string
-  videoSourceUrl?: string
-  type: 'video' | 'image'
-  impressions: number
-  linkClicks: number
-  ctr: number
-  roas: number
-  conversions: number
+  id: string;
+  name: string;
+  campaignName: string;
+  thumbnailUrl: string;
+  videoSourceUrl?: string;
+  type: "video" | "image";
+  impressions: number;
+  linkClicks: number;
+  spend: number;
+  ctr: number;
+  cpc: number;
+  cpm: number;
+  roas: number;
+  conversions: number;
+  effectiveStatus?: string | null;
+  campaignId?: string;
 }
 
-type SortTab = 'ctr' | 'roas' | 'conversions'
+type SortTab = "ctr" | "roas" | "conversions";
 
 interface CreativeCarouselProps {
   /** Array of creative items to rank and display */
-  items: CarouselCreative[]
+  items: CarouselCreative[];
+  /** Campaign IDs that are running today (from today_spend) */
+  todayActiveCampaigns?: string[];
   /** Fires when a card is clicked, e.g. to open detail panel */
-  onCardClick?: (id: string) => void
+  onCardClick?: (id: string) => void;
 }
 
 const TAB_LABELS: Record<SortTab, string> = {
-  ctr: 'CTR 기준',
-  roas: 'ROAS 기준',
-  conversions: '전환수 기준',
-}
+  ctr: "CTR 기준",
+  roas: "ROAS 기준",
+  conversions: "전환수 기준",
+};
 
-const RANK_COLORS = ['#FFD700', '#C0C0C0', '#CD7F32']
+const RANK_COLORS = ["#FFD700", "#C0C0C0", "#CD7F32"];
 
 /**
  * Creative ranking carousel with tab-based sorting.
@@ -52,74 +66,109 @@ const RANK_COLORS = ['#FFD700', '#C0C0C0', '#CD7F32']
  *
  * @see docs/constraints.md for design-token decisions.
  */
-export function CreativeCarousel({ items, onCardClick }: CreativeCarouselProps) {
-  const theme = useTheme()
-  const isTablet = useMediaQuery(theme.breakpoints.down('lg'))
-  const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
+export function CreativeCarousel({
+  items,
+  todayActiveCampaigns,
+  onCardClick,
+}: CreativeCarouselProps) {
+  const theme = useTheme();
+  const isTablet = useMediaQuery(theme.breakpoints.down("lg"));
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
-  const visibleCount = isMobile ? 1 : isTablet ? 3 : 5
+  const visibleCount = isMobile ? 1 : isTablet ? 3 : 5;
 
-  const [tab, setTab] = useState<SortTab>('ctr')
-  const [startIdx, setStartIdx] = useState(0)
+  const [tab, setTab] = useState<SortTab>("ctr");
+  const [startIdx, setStartIdx] = useState(0);
+  const [activeOnly, setActiveOnly] = useState(false);
 
   const sorted = useMemo(() => {
-    const copy = [...items]
-    switch (tab) {
-      case 'ctr':
-        copy.sort((a, b) => b.ctr - a.ctr)
-        break
-      case 'roas':
-        copy.sort((a, b) => b.roas - a.roas)
-        break
-      case 'conversions':
-        copy.sort((a, b) => b.conversions - a.conversions)
-        break
+    let copy = [...items];
+    if (activeOnly && todayActiveCampaigns) {
+      const activeSet = new Set(todayActiveCampaigns);
+      copy = copy.filter(
+        (c) =>
+          c.effectiveStatus === "ACTIVE" &&
+          c.campaignId &&
+          activeSet.has(c.campaignId),
+      );
     }
-    return copy
-  }, [items, tab])
+    switch (tab) {
+      case "ctr":
+        copy.sort((a, b) => b.ctr - a.ctr);
+        break;
+      case "roas":
+        copy.sort((a, b) => b.roas - a.roas);
+        break;
+      case "conversions":
+        copy.sort((a, b) => b.conversions - a.conversions);
+        break;
+    }
+    return copy;
+  }, [items, tab, activeOnly, todayActiveCampaigns]);
 
-  const maxStart = Math.max(0, sorted.length - visibleCount)
+  const maxStart = Math.max(0, sorted.length - visibleCount);
 
   function handleTabChange(_: React.SyntheticEvent, v: SortTab) {
-    setTab(v)
-    setStartIdx(0)
+    setTab(v);
+    setStartIdx(0);
   }
 
   function prev() {
-    setStartIdx((s) => Math.max(0, s - 1))
+    setStartIdx((s) => Math.max(0, s - 1));
   }
 
   function next() {
-    setStartIdx((s) => Math.min(maxStart, s + 1))
+    setStartIdx((s) => Math.min(maxStart, s + 1));
   }
 
-  const visible = sorted.slice(startIdx, startIdx + visibleCount)
+  const visible = sorted.slice(startIdx, startIdx + visibleCount);
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, height: '100%' }}>
-      {/* Tabs */}
-      <Tabs
-        value={tab}
-        onChange={handleTabChange}
-        variant="scrollable"
-        scrollButtons={false}
-        sx={{ minHeight: 32 }}
+    <Box
+      sx={{display: "flex", flexDirection: "column", gap: 1, height: "100%"}}
+    >
+      {/* Tabs + Active filter */}
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
       >
-        {(Object.keys(TAB_LABELS) as SortTab[]).map((key) => (
-          <Tab
-            key={key}
-            value={key}
-            label={TAB_LABELS[key]}
-            sx={{ minHeight: 32, py: 0.5, fontSize: '0.6875rem' }}
-          />
-        ))}
-      </Tabs>
+        <Tabs
+          value={tab}
+          onChange={handleTabChange}
+          variant="scrollable"
+          scrollButtons={false}
+          sx={{minHeight: 32}}
+        >
+          {(Object.keys(TAB_LABELS) as SortTab[]).map((key) => (
+            <Tab
+              key={key}
+              value={key}
+              label={TAB_LABELS[key]}
+              sx={{minHeight: 32, py: 0.5, fontSize: "0.6875rem"}}
+            />
+          ))}
+        </Tabs>
+        <Chip
+          label="실행 중만"
+          size="small"
+          variant={activeOnly ? "filled" : "outlined"}
+          color={activeOnly ? "success" : "default"}
+          onClick={() => {
+            setActiveOnly((v) => !v);
+            setStartIdx(0);
+          }}
+          sx={{fontSize: "0.625rem", height: 24, flexShrink: 0}}
+        />
+      </Box>
 
       {/* Carousel container */}
       <Box
         sx={{
-          display: 'flex',
-          alignItems: 'center',
+          display: "flex",
+          alignItems: "center",
           gap: 0.5,
           flex: 1,
           minHeight: 0,
@@ -130,7 +179,7 @@ export function CreativeCarousel({ items, onCardClick }: CreativeCarouselProps) 
           size="small"
           onClick={prev}
           disabled={startIdx === 0}
-          sx={{ flexShrink: 0 }}
+          sx={{flexShrink: 0}}
         >
           <ChevronLeftIcon fontSize="small" />
         </IconButton>
@@ -138,7 +187,7 @@ export function CreativeCarousel({ items, onCardClick }: CreativeCarouselProps) 
         {/* Cards */}
         <Box
           sx={{
-            display: 'grid',
+            display: "grid",
             gridTemplateColumns: `repeat(${visibleCount}, 1fr)`,
             gap: 1,
             flex: 1,
@@ -146,7 +195,7 @@ export function CreativeCarousel({ items, onCardClick }: CreativeCarouselProps) 
           }}
         >
           {visible.map((item, i) => {
-            const rank = startIdx + i + 1
+            const rank = startIdx + i + 1;
             return (
               <CreativeRankCard
                 key={item.id}
@@ -154,7 +203,7 @@ export function CreativeCarousel({ items, onCardClick }: CreativeCarouselProps) 
                 rank={rank}
                 onClick={() => onCardClick?.(item.id)}
               />
-            )
+            );
           })}
         </Box>
 
@@ -163,13 +212,13 @@ export function CreativeCarousel({ items, onCardClick }: CreativeCarouselProps) 
           size="small"
           onClick={next}
           disabled={startIdx >= maxStart}
-          sx={{ flexShrink: 0 }}
+          sx={{flexShrink: 0}}
         >
           <ChevronRightIcon fontSize="small" />
         </IconButton>
       </Box>
     </Box>
-  )
+  );
 }
 
 /* ──── Individual rank card ──── */
@@ -179,55 +228,69 @@ function CreativeRankCard({
   rank,
   onClick,
 }: {
-  creative: CarouselCreative
-  rank: number
-  onClick: () => void
+  creative: CarouselCreative;
+  rank: number;
+  onClick: () => void;
 }) {
-  const theme = useTheme()
-  const badgeColor = rank <= 3 ? RANK_COLORS[rank - 1] : theme.palette.text.secondary
+  const theme = useTheme();
+  const badgeColor =
+    rank <= 3 ? RANK_COLORS[rank - 1] : theme.palette.text.secondary;
+  const fullscreenCloseRef = useRef(0);
+
+  const handleFullscreenChange = useCallback((open: boolean) => {
+    if (!open) {
+      fullscreenCloseRef.current = Date.now();
+    }
+  }, []);
+
+  const handleCardClick = useCallback(() => {
+    if (Date.now() - fullscreenCloseRef.current < 300) return;
+    onClick();
+  }, [onClick]);
 
   return (
     <Card
-      onClick={onClick}
+      onClick={handleCardClick}
       sx={{
-        cursor: 'pointer',
-        overflow: 'hidden',
-        transition: 'box-shadow 0.15s',
-        '&:hover': { boxShadow: theme.shadows[3] },
-        display: 'flex',
-        flexDirection: 'column',
+        cursor: "pointer",
+        overflow: "hidden",
+        transition: "box-shadow 0.15s",
+        "&:hover": {boxShadow: theme.shadows[3]},
+        display: "flex",
+        flexDirection: "column",
       }}
     >
       {/* Thumbnail — 고정 높이 + 호버 시 영상 재생 */}
-      <Box sx={{ position: 'relative' }}>
+      <Box sx={{position: "relative"}}>
         <HoverVideoThumbnail
           thumbnailUrl={creative.thumbnailUrl}
           videoSourceUrl={creative.videoSourceUrl}
           type={creative.type}
           id={creative.id}
           height={360}
+          onFullscreenChange={handleFullscreenChange}
         />
         {/* Rank badge */}
         <Box
           sx={{
-            position: 'absolute',
+            position: "absolute",
             top: 4,
             left: 4,
             zIndex: 2,
             width: 22,
             height: 22,
-            borderRadius: '50%',
+            borderRadius: "50%",
             bgcolor: badgeColor,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
           }}
         >
           <Typography
             sx={{
-              fontSize: '0.625rem',
+              fontSize: "0.625rem",
               fontWeight: 700,
-              color: rank <= 3 ? '#000' : '#fff',
+              color: rank <= 3 ? "#000" : "#fff",
               lineHeight: 1,
             }}
           >
@@ -237,49 +300,98 @@ function CreativeRankCard({
       </Box>
 
       {/* Info */}
-      <Box sx={{ p: 1, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
+      <Box sx={{p: 1.5, display: "flex", flexDirection: "column", gap: 0.5}}>
         <Typography
           sx={{
-            fontSize: '0.6875rem',
-            fontWeight: 600,
-            color: 'text.primary',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
+            fontSize: "0.75rem",
+            fontWeight: 700,
+            color: "text.primary",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
           }}
         >
           {creative.name}
         </Typography>
         <Typography
           sx={{
-            fontSize: '0.5625rem',
-            color: 'text.secondary',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
+            fontSize: "0.625rem",
+            color: "text.secondary",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            mb: 0.5,
           }}
         >
           {creative.campaignName}
         </Typography>
-        <Box sx={{ display: 'flex', gap: 1.5, mt: 0.5 }}>
-          <MetricInline label="노출" value={creative.impressions.toLocaleString('ko-KR')} />
-          <MetricInline label="링크클릭" value={creative.linkClicks.toLocaleString('ko-KR')} />
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: "repeat(4, 1fr)",
+            gap: 0.5,
+          }}
+        >
+          <MetricInline
+            label="노출"
+            value={creative.impressions.toLocaleString("ko-KR")}
+          />
+          <MetricInline
+            label="클릭"
+            value={creative.linkClicks.toLocaleString("ko-KR")}
+          />
           <MetricInline label="CTR" value={`${creative.ctr.toFixed(2)}%`} />
+          <MetricInline label="CPC" value={krwCompact(creative.cpc)} />
+          <MetricInline label="지출" value={krwCompact(creative.spend)} />
+          <MetricInline label="CPM" value={krwCompact(creative.cpm)} />
+          <MetricInline
+            label="ROAS"
+            value={`${creative.roas.toFixed(1)}x`}
+            highlight={creative.roas >= 3}
+          />
+          <MetricInline
+            label="전환"
+            value={creative.conversions.toLocaleString("ko-KR")}
+          />
         </Box>
       </Box>
     </Card>
-  )
+  );
 }
 
-function MetricInline({ label, value }: { label: string; value: string }) {
+/** Format large KRW values compactly */
+function krwCompact(v: number): string {
+  if (v >= 100_000_000) return `₩${(v / 100_000_000).toFixed(1)}억`;
+  if (v >= 10_000) return `₩${Math.round(v / 10_000)}만`;
+  return `₩${Math.round(v).toLocaleString("ko-KR")}`;
+}
+
+function MetricInline({
+  label,
+  value,
+  highlight,
+}: {
+  label: string;
+  value: string;
+  highlight?: boolean;
+}) {
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column' }}>
-      <Typography sx={{ fontSize: '0.5625rem', color: 'text.secondary', lineHeight: 1.2 }}>
+    <Box sx={{display: "flex", flexDirection: "column"}}>
+      <Typography
+        sx={{fontSize: "0.625rem", color: "text.secondary", lineHeight: 1.3}}
+      >
         {label}
       </Typography>
-      <Typography sx={{ fontSize: '0.625rem', fontWeight: 600, color: 'text.primary', lineHeight: 1.2 }}>
+      <Typography
+        sx={{
+          fontSize: "0.6875rem",
+          fontWeight: 600,
+          color: highlight ? "#22C55E" : "text.primary",
+          lineHeight: 1.3,
+        }}
+      >
         {value}
       </Typography>
     </Box>
-  )
+  );
 }

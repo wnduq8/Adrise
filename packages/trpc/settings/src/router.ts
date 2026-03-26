@@ -1,7 +1,7 @@
-import { initTRPC } from '@trpc/server'
+import { router, publicProcedure } from '@egnis/trpc-context'
+import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { eq } from 'drizzle-orm'
-import type { D1Client } from '@egnis/infra-d1'
 import { metaAdAccounts } from '@egnis/infra-d1'
 
 /**
@@ -10,17 +10,11 @@ import { metaAdAccounts } from '@egnis/infra-d1'
  * @see docs/api.md
  */
 
-interface Context {
-  d1: D1Client
-}
-
-const t = initTRPC.context<Context>().create()
-
-export const settingsRouter = t.router({
+export const settingsRouter = router({
   /**
    * List all Meta ad accounts with their sync status.
    */
-  listAccounts: t.procedure.query(async ({ ctx }) => {
+  listAccounts: publicProcedure.query(async ({ ctx }) => {
     const rows = await ctx.d1
       .select()
       .from(metaAdAccounts)
@@ -43,7 +37,7 @@ export const settingsRouter = t.router({
    * Toggle an ad account's is_active status.
    * Controls whether the account is synced and visible in the dashboard.
    */
-  toggleAccount: t.procedure
+  toggleAccount: publicProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -65,7 +59,7 @@ export const settingsRouter = t.router({
 
       const account = rows[0]
       if (!account) {
-        throw new Error(`Account ${input.accountId} not found`)
+        throw new TRPCError({ code: 'NOT_FOUND', message: `Account ${input.accountId} not found` })
       }
 
       return {

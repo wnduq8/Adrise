@@ -8,6 +8,7 @@ interface EChartWrapperProps {
   height?: number | string
   loading?: boolean
   style?: CSSProperties
+  onEvents?: Record<string, (params: any) => void>
 }
 
 /**
@@ -18,6 +19,7 @@ export function EChartWrapper({
   height = 400,
   loading = false,
   style,
+  onEvents,
 }: EChartWrapperProps) {
   const chartRef = useRef<ReactEChartsCore>(null)
   const theme = useTheme()
@@ -26,9 +28,9 @@ export function EChartWrapper({
   const themedOption = useMemo<EChartsOption>(() => {
     const isDark = theme.palette.mode === 'dark'
     const axisColor = isDark ? '#475569' : '#E8ECF1'
-    const labelColor = isDark ? '#94A3B8' : '#94A3B8'
+    const labelColor = isDark ? '#CBD5E1' : '#475569'
     const splitColor = isDark ? '#1E293B' : '#F1F5F9'
-    const textColor = isDark ? '#CBD5E1' : '#64748B'
+    const textColor = isDark ? '#CBD5E1' : '#334155'
 
     return {
       ...option,
@@ -57,6 +59,7 @@ export function EChartWrapper({
       opts={{ renderer: 'svg' }}
       notMerge
       lazyUpdate
+      onEvents={onEvents}
     />
   )
 }

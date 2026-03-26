@@ -1,8 +1,6 @@
-import { initTRPC } from '@trpc/server'
 import { z } from 'zod'
 import { eq, and, sql, desc, sum } from 'drizzle-orm'
 import dayjs from 'dayjs'
-import type { D1Client } from '@egnis/infra-d1'
 import {
   todaySpend,
   dailyInsights,
@@ -10,18 +8,13 @@ import {
   ads,
   adCreatives,
 } from '@egnis/infra-d1'
+import { router, publicProcedure } from '@egnis/trpc-context'
 
 /**
  * tRPC router for the main dashboard overview.
  * Provides KPI cards, daily trends, campaign share, and top performers.
  * @see docs/api.md
  */
-
-interface Context {
-  d1: D1Client
-}
-
-const t = initTRPC.context<Context>().create()
 
 /** @see docs/api.md — extract numeric value from Meta actions JSON array */
 function extractActionValue(
@@ -60,118 +53,78 @@ function extractRoas(roasJson: string | null): number {
   }
 }
 
-export const dashboardRouter = t.router({
+/** D1 has a 100 bound parameter limit. Batch IN queries. */
+const BATCH_SIZE = 90
+async function batchQuery<T>(
+  ids: string[],
+  queryFn: (batch: string[]) => Promise<T[]>,
+): Promise<T[]> {
+  if (ids.length === 0) return []
+  const results: T[] = []
+  for (let i = 0; i < ids.length; i += BATCH_SIZE) {
+    const batch = ids.slice(i, i + BATCH_SIZE)
+    const rows = await queryFn(batch)
+    results.push(...rows)
+  }
+  return results
+}
+
+export const dashboardRouter = router({
+  /**
+   * Returns distinct dates that have insights data for the given account.
+   * Used by DateRangePicker to highlight available dates in the calendar.
+   * Lightweight query — uses idx_di_account index.
+   */
+  getAvailableDates: publicProcedure
+    .input(z.object({ accountId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const rows = await ctx.d1
+        .select({ date: dailyInsights.dateStart })
+        .from(dailyInsights)
+        .where(eq(dailyInsights.accountId, input.accountId))
+        .groupBy(dailyInsights.dateStart)
+        .orderBy(dailyInsights.dateStart)
+
+      return rows.map((r) => r.date)
+    }),
+
   /**
    * Today vs yesterday KPIs with percentage change.
    * Uses today_spend for real-time today data, daily_insights for yesterday.
    */
-  getKpiCards: t.procedure
+  /**
+   * Campaign IDs that have spend today (from today_spend).
+   * Used to identify currently running ads.
+   */
+  getTodayActiveCampaigns: publicProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
-      const today = dayjs().format('YYYY-MM-DD')
-      const yesterday = dayjs().subtract(1, 'day').format('YYYY-MM-DD')
-
-      // Today totals from today_spend
-      const todayRows = await ctx.d1
-        .select({
-          totalSpend: sum(todaySpend.spend).mapWith(Number),
-          totalImpressions: sum(todaySpend.impressions).mapWith(Number),
-          totalClicks: sum(todaySpend.clicks).mapWith(Number),
-        })
+      const rows = await ctx.d1
+        .select({ campaignId: todaySpend.campaignId })
         .from(todaySpend)
         .where(eq(todaySpend.accountId, input.accountId))
 
-      const todayData = todayRows[0] ?? {
-        totalSpend: 0,
-        totalImpressions: 0,
-        totalClicks: 0,
-      }
-
-      // Yesterday from daily_insights at account level
-      const yesterdayRows = await ctx.d1
-        .select()
-        .from(dailyInsights)
-        .where(
-          and(
-            eq(dailyInsights.accountId, input.accountId),
-            eq(dailyInsights.level, 'account'),
-            eq(dailyInsights.dateStart, yesterday),
-          ),
-        )
-
-      const yd = yesterdayRows[0]
-      const yesterdaySpend = yd?.spend ?? 0
-      const yesterdayImpressions = yd?.impressions ?? 0
-      const yesterdayClicks = yd?.clicks ?? 0
-      const yesterdayConversions = extractActionValue(
-        yd?.actions ?? null,
-        'omni_purchase',
-      )
-      const yesterdayRoas = extractRoas(yd?.purchaseRoas ?? null)
-
-      // Today conversions: sum from ad-level today insights (same day)
-      const todayInsightRows = await ctx.d1
-        .select()
-        .from(dailyInsights)
-        .where(
-          and(
-            eq(dailyInsights.accountId, input.accountId),
-            eq(dailyInsights.level, 'account'),
-            eq(dailyInsights.dateStart, today),
-          ),
-        )
-
-      const todayInsight = todayInsightRows[0]
-      const todayConversions = extractActionValue(
-        todayInsight?.actions ?? null,
-        'omni_purchase',
-      )
-      const todayRoas = extractRoas(todayInsight?.purchaseRoas ?? null)
-
-      const pctChange = (current: number, previous: number): number => {
-        if (previous === 0) return current > 0 ? 100 : 0
-        return ((current - previous) / previous) * 100
-      }
-
-      return {
-        todaySpend: todayData.totalSpend ?? 0,
-        yesterdaySpend,
-        spendChange: pctChange(todayData.totalSpend ?? 0, yesterdaySpend),
-        todayImpressions: todayData.totalImpressions ?? 0,
-        yesterdayImpressions,
-        impressionsChange: pctChange(
-          todayData.totalImpressions ?? 0,
-          yesterdayImpressions,
-        ),
-        todayClicks: todayData.totalClicks ?? 0,
-        yesterdayClicks,
-        clicksChange: pctChange(todayData.totalClicks ?? 0, yesterdayClicks),
-        todayConversions,
-        yesterdayConversions,
-        conversionsChange: pctChange(todayConversions, yesterdayConversions),
-        todayRoas,
-        yesterdayRoas,
-        roasChange: pctChange(todayRoas, yesterdayRoas),
-      }
+      return rows.map((r) => r.campaignId)
     }),
 
   /**
    * 30-day (configurable) daily trend for spend, impressions, clicks, conversions.
    * Uses account-level daily_insights.
    */
-  getDailyTrend: t.procedure
+  getDailyTrend: publicProcedure
     .input(
       z.object({
         accountId: z.string(),
-        days: z.number().min(1).max(365).optional().default(30),
+        dateStart: z.string(),
+        dateEnd: z.string(),
       }),
     )
     .query(async ({ ctx, input }) => {
-      const startDate = dayjs()
-        .subtract(input.days, 'day')
-        .format('YYYY-MM-DD')
+      const startDate = input.dateStart
+      const endDate = input.dateEnd
 
-      const rows = await ctx.d1
+      // Try account-level first
+      let rows = await ctx.d1
         .select()
         .from(dailyInsights)
         .where(
@@ -179,9 +132,52 @@ export const dashboardRouter = t.router({
             eq(dailyInsights.accountId, input.accountId),
             eq(dailyInsights.level, 'account'),
             sql`${dailyInsights.dateStart} >= ${startDate}`,
+            sql`${dailyInsights.dateStart} <= ${endDate}`,
           ),
         )
         .orderBy(dailyInsights.dateStart)
+
+      // Fallback: aggregate campaign-level by date if no account-level data
+      if (rows.length === 0) {
+        const campaignRows = await ctx.d1
+          .select()
+          .from(dailyInsights)
+          .where(
+            and(
+              eq(dailyInsights.accountId, input.accountId),
+              eq(dailyInsights.level, 'campaign'),
+              sql`${dailyInsights.dateStart} >= ${startDate}`,
+              sql`${dailyInsights.dateStart} <= ${endDate}`,
+            ),
+          )
+          .orderBy(dailyInsights.dateStart)
+
+        // Group by date
+        const dateMap = new Map<string, {
+          spend: number; impressions: number; clicks: number; conversions: number; revenue: number
+        }>()
+        for (const row of campaignRows) {
+          const d = row.dateStart
+          const existing = dateMap.get(d) ?? { spend: 0, impressions: 0, clicks: 0, conversions: 0, revenue: 0 }
+          existing.spend += row.spend ?? 0
+          existing.impressions += row.impressions ?? 0
+          existing.clicks += row.clicks ?? 0
+          existing.conversions += extractActionValue(row.actions, 'omni_purchase')
+          existing.revenue += extractActionValue(row.actionValues, 'omni_purchase')
+          dateMap.set(d, existing)
+        }
+
+        return [...dateMap.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([date, stats]) => ({
+            date,
+            spend: stats.spend,
+            impressions: stats.impressions,
+            clicks: stats.clicks,
+            conversions: stats.conversions,
+            roas: stats.spend > 0 ? stats.revenue / stats.spend : 0,
+          }))
+      }
 
       return rows.map((row) => ({
         date: row.dateStart,
@@ -197,7 +193,7 @@ export const dashboardRouter = t.router({
    * Campaign spend distribution for a date range.
    * Groups campaign-level insights by campaign, returns spend share.
    */
-  getCampaignShare: t.procedure
+  getCampaignShare: publicProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -231,14 +227,12 @@ export const dashboardRouter = t.router({
         .filter((id): id is string => id !== null)
       const campaignMap = new Map<string, string>()
 
-      if (campaignIds.length > 0) {
-        const campaignRows = await ctx.d1
-          .select({ campaignId: campaigns.campaignId, name: campaigns.name })
-          .from(campaigns)
-          .where(sql`${campaigns.campaignId} IN ${campaignIds}`)
-        for (const c of campaignRows) {
-          campaignMap.set(c.campaignId, c.name)
-        }
+      const campaignRows = await batchQuery(campaignIds, (batch) =>
+        ctx.d1.select({ campaignId: campaigns.campaignId, name: campaigns.name })
+          .from(campaigns).where(sql`${campaigns.campaignId} IN ${batch}`),
+      )
+      for (const c of campaignRows) {
+        campaignMap.set(c.campaignId, c.name)
       }
 
       return rows.map((row) => ({
@@ -256,7 +250,7 @@ export const dashboardRouter = t.router({
    * Top campaigns by spend for today (from today_spend).
    * Falls back to recent daily_insights if today_spend is empty.
    */
-  getTopCampaigns: t.procedure
+  getTopCampaigns: publicProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -292,45 +286,40 @@ export const dashboardRouter = t.router({
 
       // Get campaign names
       const campaignMap = new Map<string, string>()
-      if (campaignIds.length > 0) {
-        const cRows = await ctx.d1
-          .select({ campaignId: campaigns.campaignId, name: campaigns.name })
-          .from(campaigns)
-          .where(sql`${campaigns.campaignId} IN ${campaignIds}`)
-        for (const c of cRows) {
-          campaignMap.set(c.campaignId, c.name)
-        }
+      const cRows = await batchQuery(campaignIds, (batch) =>
+        ctx.d1.select({ campaignId: campaigns.campaignId, name: campaigns.name })
+          .from(campaigns).where(sql`${campaigns.campaignId} IN ${batch}`),
+      )
+      for (const c of cRows) {
+        campaignMap.set(c.campaignId, c.name)
       }
 
       // Get ROAS by aggregating the raw rows per campaign
       const roasMap = new Map<string, number>()
-      if (campaignIds.length > 0) {
-        const insightRows = await ctx.d1
-          .select()
-          .from(dailyInsights)
-          .where(
-            and(
-              eq(dailyInsights.accountId, input.accountId),
-              eq(dailyInsights.level, 'campaign'),
-              sql`${dailyInsights.dateStart} >= ${last7}`,
-              sql`${dailyInsights.campaignId} IN ${campaignIds}`,
-            ),
-          )
+      const insightRows = await batchQuery(campaignIds, (batch) =>
+        ctx.d1.select().from(dailyInsights).where(
+          and(
+            eq(dailyInsights.accountId, input.accountId),
+            eq(dailyInsights.level, 'campaign'),
+            sql`${dailyInsights.dateStart} >= ${last7}`,
+            sql`${dailyInsights.campaignId} IN ${batch}`,
+          ),
+        ),
+      )
 
-        // Aggregate ROAS as revenue/spend per campaign
-        const revenueMap = new Map<string, number>()
-        const spendMap = new Map<string, number>()
-        for (const row of insightRows) {
-          const cid = row.campaignId ?? ''
-          const revenue = extractActionValue(row.actionValues, 'omni_purchase')
-          revenueMap.set(cid, (revenueMap.get(cid) ?? 0) + revenue)
-          spendMap.set(cid, (spendMap.get(cid) ?? 0) + (row.spend ?? 0))
-        }
-        for (const cid of campaignIds) {
-          const rev = revenueMap.get(cid) ?? 0
-          const sp = spendMap.get(cid) ?? 0
-          roasMap.set(cid, sp > 0 ? rev / sp : 0)
-        }
+      // Aggregate ROAS as revenue/spend per campaign
+      const revenueMap = new Map<string, number>()
+      const spendMap = new Map<string, number>()
+      for (const row of insightRows) {
+        const cid = row.campaignId ?? ''
+        const revenue = extractActionValue(row.actionValues, 'omni_purchase')
+        revenueMap.set(cid, (revenueMap.get(cid) ?? 0) + revenue)
+        spendMap.set(cid, (spendMap.get(cid) ?? 0) + (row.spend ?? 0))
+      }
+      for (const cid of campaignIds) {
+        const rev = revenueMap.get(cid) ?? 0
+        const sp = spendMap.get(cid) ?? 0
+        roasMap.set(cid, sp > 0 ? rev / sp : 0)
       }
 
       return rows.map((row) => {
@@ -352,7 +341,7 @@ export const dashboardRouter = t.router({
    * Top creatives by CTR (last 7 days).
    * Joins ads -> ad_creatives -> daily_insights.
    */
-  getTopCreatives: t.procedure
+  getTopCreatives: publicProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -401,51 +390,46 @@ export const dashboardRouter = t.router({
         string,
         { name: string; thumbnailUrl: string | null }
       >()
-      if (adIds.length > 0) {
-        const adRows = await ctx.d1
-          .select({
-            adId: ads.adId,
-            adName: ads.name,
-            thumbnailUrl: adCreatives.thumbnailUrl,
-          })
-          .from(ads)
+      const adRows = await batchQuery(adIds, (batch) =>
+        ctx.d1.select({
+          adId: ads.adId,
+          adName: ads.name,
+          thumbnailUrl: adCreatives.thumbnailUrl,
+        }).from(ads)
           .leftJoin(adCreatives, eq(ads.creativeId, adCreatives.creativeId))
-          .where(sql`${ads.adId} IN ${adIds}`)
-        for (const a of adRows) {
-          adMap.set(a.adId, {
-            name: a.adName,
-            thumbnailUrl: a.thumbnailUrl,
-          })
-        }
+          .where(sql`${ads.adId} IN ${batch}`),
+      )
+      for (const a of adRows) {
+        adMap.set(a.adId, {
+          name: a.adName,
+          thumbnailUrl: a.thumbnailUrl,
+        })
       }
 
       // Get ROAS per ad
       const roasMap = new Map<string, number>()
-      if (adIds.length > 0) {
-        const insightRows = await ctx.d1
-          .select()
-          .from(dailyInsights)
-          .where(
-            and(
-              eq(dailyInsights.accountId, input.accountId),
-              eq(dailyInsights.level, 'ad'),
-              sql`${dailyInsights.dateStart} >= ${last7}`,
-              sql`${dailyInsights.adId} IN ${adIds}`,
-            ),
-          )
-        const revenueMap = new Map<string, number>()
-        const spendMap = new Map<string, number>()
-        for (const row of insightRows) {
-          const aid = row.adId ?? ''
-          const revenue = extractActionValue(row.actionValues, 'omni_purchase')
-          revenueMap.set(aid, (revenueMap.get(aid) ?? 0) + revenue)
-          spendMap.set(aid, (spendMap.get(aid) ?? 0) + (row.spend ?? 0))
-        }
-        for (const aid of adIds) {
-          const rev = revenueMap.get(aid) ?? 0
-          const sp = spendMap.get(aid) ?? 0
-          roasMap.set(aid, sp > 0 ? rev / sp : 0)
-        }
+      const insightRows = await batchQuery(adIds, (batch) =>
+        ctx.d1.select().from(dailyInsights).where(
+          and(
+            eq(dailyInsights.accountId, input.accountId),
+            eq(dailyInsights.level, 'ad'),
+            sql`${dailyInsights.dateStart} >= ${last7}`,
+            sql`${dailyInsights.adId} IN ${batch}`,
+          ),
+        ),
+      )
+      const revenueMap = new Map<string, number>()
+      const spendMap = new Map<string, number>()
+      for (const row of insightRows) {
+        const aid = row.adId ?? ''
+        const revenue = extractActionValue(row.actionValues, 'omni_purchase')
+        revenueMap.set(aid, (revenueMap.get(aid) ?? 0) + revenue)
+        spendMap.set(aid, (spendMap.get(aid) ?? 0) + (row.spend ?? 0))
+      }
+      for (const aid of adIds) {
+        const rev = revenueMap.get(aid) ?? 0
+        const sp = spendMap.get(aid) ?? 0
+        roasMap.set(aid, sp > 0 ? rev / sp : 0)
       }
 
       return withCtr.map((row) => {

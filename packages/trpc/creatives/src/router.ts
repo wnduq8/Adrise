@@ -1,12 +1,13 @@
-import { initTRPC } from '@trpc/server'
+import { router, publicProcedure } from '@egnis/trpc-context'
+import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { eq, and, sql, desc, sum } from 'drizzle-orm'
 import dayjs from 'dayjs'
-import type { D1Client } from '@egnis/infra-d1'
 import {
   adVideos,
   adCreatives,
   ads,
+  adsets,
   campaigns,
   dailyInsights,
 } from '@egnis/infra-d1'
@@ -17,11 +18,38 @@ import {
  * @see docs/api.md
  */
 
-interface Context {
-  d1: D1Client
+/** Extract link URL from object_story_spec JSON (video_data or link_data) */
+function extractLinkFromSpec(spec: string | null | undefined): string | null {
+  if (!spec) return null
+  try {
+    const parsed = JSON.parse(spec)
+    return (
+      parsed?.video_data?.call_to_action?.value?.link ??
+      parsed?.link_data?.link ??
+      parsed?.link_data?.call_to_action?.value?.link ??
+      null
+    )
+  } catch {
+    return null
+  }
 }
 
-const t = initTRPC.context<Context>().create()
+/** D1 has a 100 bound parameter limit. Batch IN queries to stay under it. */
+const BATCH_SIZE = 90
+
+async function batchQuery<T>(
+  ids: string[],
+  queryFn: (batch: string[]) => Promise<T[]>,
+): Promise<T[]> {
+  if (ids.length === 0) return []
+  const results: T[] = []
+  for (let i = 0; i < ids.length; i += BATCH_SIZE) {
+    const batch = ids.slice(i, i + BATCH_SIZE)
+    const rows = await queryFn(batch)
+    results.push(...rows)
+  }
+  return results
+}
 
 /** @see docs/api.md — extract action value from Meta JSON array */
 function extractActionValue(
@@ -55,13 +83,13 @@ function extractVideoMetric(json: string | null): number {
   }
 }
 
-export const creativesRouter = t.router({
+export const creativesRouter = router({
   /**
    * Video grid data for creative library.
    * Joins ad_videos -> ad_creatives -> ads -> daily_insights.
    * Supports sorting by spend, ctr, roas, completionRate.
    */
-  listVideos: t.procedure
+  listVideos: publicProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -245,7 +273,7 @@ export const creativesRouter = t.router({
   /**
    * Video detail page data: metadata + aggregated insights + funnel.
    */
-  getVideoDetail: t.procedure
+  getVideoDetail: publicProcedure
     .input(
       z.object({
         videoId: z.string(),
@@ -267,7 +295,7 @@ export const creativesRouter = t.router({
 
       const video = videoRows[0]
       if (!video) {
-        throw new Error(`Video ${input.videoId} not found`)
+        throw new TRPCError({ code: 'NOT_FOUND', message: `Video ${input.videoId} not found` })
       }
 
       // Find ads using this video
@@ -399,7 +427,7 @@ export const creativesRouter = t.router({
   /**
    * Video watch completion funnel for a specific video.
    */
-  getVideoFunnel: t.procedure
+  getVideoFunnel: publicProcedure
     .input(
       z.object({
         videoId: z.string(),
@@ -481,7 +509,7 @@ export const creativesRouter = t.router({
    * All ads using a specific video creative.
    * Returns ad performance data with campaign context.
    */
-  getVideoAds: t.procedure
+  getVideoAds: publicProcedure
     .input(z.object({ videoId: z.string() }))
     .query(async ({ ctx, input }) => {
       const last30 = dayjs().subtract(30, 'day').format('YYYY-MM-DD')
@@ -576,9 +604,297 @@ export const creativesRouter = t.router({
     }),
 
   /**
+   * Ads with impressions — starts from daily_insights, enriches with ad/creative/video metadata.
+   * Only returns ads that actually had impressions (no dead creatives).
+   */
+  listAllAds: publicProcedure
+    .input(
+      z.object({
+        accountId: z.string(),
+        dateStart: z.string().optional(),
+        dateEnd: z.string().optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const dateStart =
+        input.dateStart ?? dayjs().subtract(7, 'day').format('YYYY-MM-DD')
+      const dateEnd = input.dateEnd ?? dayjs().format('YYYY-MM-DD')
+
+      // 1. Start from insights — only ads with actual data
+      const insightRows = await ctx.d1
+        .select()
+        .from(dailyInsights)
+        .where(
+          and(
+            eq(dailyInsights.accountId, input.accountId),
+            eq(dailyInsights.level, 'ad'),
+            sql`${dailyInsights.dateStart} >= ${dateStart}`,
+            sql`${dailyInsights.dateStart} <= ${dateEnd}`,
+          ),
+        )
+
+      if (insightRows.length === 0) return []
+
+      // 2. Aggregate per ad
+      const statsMap = new Map<string, {
+        spend: number; impressions: number; clicks: number; revenue: number; conversions: number
+      }>()
+      for (const row of insightRows) {
+        const aid = row.adId ?? ''
+        if (!aid) continue
+        const existing = statsMap.get(aid) ?? {
+          spend: 0, impressions: 0, clicks: 0, revenue: 0, conversions: 0,
+        }
+        existing.spend += row.spend ?? 0
+        existing.impressions += row.impressions ?? 0
+        existing.clicks += row.clicks ?? 0
+        existing.revenue += extractActionValue(row.actionValues, 'omni_purchase')
+        existing.conversions += extractActionValue(row.actions, 'omni_purchase')
+        statsMap.set(aid, existing)
+      }
+
+      // 3. Fetch ad metadata only for ads with insights
+      const adIds = [...statsMap.keys()]
+      const adMap = new Map<string, {
+        name: string; creativeId: string | null; effectiveStatus: string | null; adsetId: string | null; campaignId: string | null; createdTime: string | null
+      }>()
+      const adResults = await batchQuery(adIds, (batch) =>
+        ctx.d1.select({
+          adId: ads.adId, name: ads.name, creativeId: ads.creativeId, effectiveStatus: ads.effectiveStatus,
+          adsetId: ads.adsetId, campaignId: ads.campaignId, createdTime: ads.createdTime,
+        }).from(ads).where(sql`${ads.adId} IN ${batch}`),
+      )
+      for (const r of adResults) {
+        adMap.set(r.adId, { name: r.name, creativeId: r.creativeId, effectiveStatus: r.effectiveStatus, adsetId: r.adsetId, campaignId: r.campaignId, createdTime: r.createdTime })
+      }
+
+      // 4. Fetch adset names
+      const adsetIds = [...new Set([...adMap.values()].map((a) => a.adsetId).filter(Boolean))] as string[]
+      const adsetMap = new Map<string, string>()
+      const adsetResults = await batchQuery(adsetIds, (batch) =>
+        ctx.d1.select({ adsetId: adsets.adsetId, name: adsets.name }).from(adsets).where(sql`${adsets.adsetId} IN ${batch}`),
+      )
+      for (const r of adsetResults) adsetMap.set(r.adsetId, r.name)
+
+      // 5. Fetch campaign names
+      const campaignIds = [...new Set([...adMap.values()].map((a) => a.campaignId).filter(Boolean))] as string[]
+      const campaignMap = new Map<string, string>()
+      const campaignResults = await batchQuery(campaignIds, (batch) =>
+        ctx.d1.select({ campaignId: campaigns.campaignId, name: campaigns.name }).from(campaigns).where(sql`${campaigns.campaignId} IN ${batch}`),
+      )
+      for (const r of campaignResults) campaignMap.set(r.campaignId, r.name)
+
+      // 6. Fetch creative info
+      const creativeIds = [...new Set([...adMap.values()].map((a) => a.creativeId).filter(Boolean))] as string[]
+      const creativeMap = new Map<string, { title: string | null; body: string | null; imageUrl: string | null; thumbnailUrl: string | null; videoId: string | null }>()
+      const creativeResults = await batchQuery(creativeIds, (batch) =>
+        ctx.d1.select({ creativeId: adCreatives.creativeId, title: adCreatives.title, body: adCreatives.body, imageUrl: adCreatives.imageUrl, thumbnailUrl: adCreatives.thumbnailUrl, videoId: adCreatives.videoId }).from(adCreatives).where(sql`${adCreatives.creativeId} IN ${batch}`),
+      )
+      for (const r of creativeResults) {
+        creativeMap.set(r.creativeId, { title: r.title, body: r.body, imageUrl: r.imageUrl, thumbnailUrl: r.thumbnailUrl, videoId: r.videoId })
+      }
+
+      // 7. Fetch video source URLs
+      const videoIds = [...new Set([...creativeMap.values()].map((c) => c.videoId).filter(Boolean))] as string[]
+      const videoMap = new Map<string, { sourceUrl: string | null; pictureUrl: string | null }>()
+      const videoResults = await batchQuery(videoIds, (batch) =>
+        ctx.d1.select({ videoId: adVideos.videoId, sourceUrl: adVideos.sourceUrl, pictureUrl: adVideos.pictureUrl }).from(adVideos).where(sql`${adVideos.videoId} IN ${batch}`),
+      )
+      for (const r of videoResults) {
+        videoMap.set(r.videoId, { sourceUrl: r.sourceUrl, pictureUrl: r.pictureUrl })
+      }
+
+      // 8. Build result — only ads with impressions AND existing in ads table
+      return adIds.filter((adId) => adMap.has(adId)).map((adId) => {
+        const stats = statsMap.get(adId)!
+        const ad = adMap.get(adId)!
+        const creative = ad?.creativeId ? creativeMap.get(ad.creativeId) : null
+        const video = creative?.videoId ? videoMap.get(creative.videoId) : null
+        const isVideo = !!creative?.videoId
+
+        const displayName = creative?.title?.trim()
+          || creative?.body?.trim()?.split('\n')[0]
+          || ad.name
+          || 'Unknown'
+
+        return {
+          adId,
+          name: displayName,
+          type: isVideo ? 'video' as const : 'image' as const,
+          thumbnailUrl: creative?.imageUrl ?? video?.pictureUrl ?? creative?.thumbnailUrl ?? '',
+          videoId: creative?.videoId ?? null,
+          videoSourceUrl: video?.sourceUrl ?? null,
+          adsetName: ad?.adsetId ? adsetMap.get(ad.adsetId) ?? '' : '',
+          campaignId: ad?.campaignId ?? null,
+          campaignName: ad?.campaignId ? campaignMap.get(ad.campaignId) ?? '' : '',
+          impressions: stats.impressions,
+          linkClicks: stats.clicks,
+          spend: stats.spend,
+          ctr: stats.impressions > 0 ? (stats.clicks / stats.impressions) * 100 : 0,
+          cpc: stats.clicks > 0 ? stats.spend / stats.clicks : 0,
+          cpm: stats.impressions > 0 ? (stats.spend / stats.impressions) * 1000 : 0,
+          roas: stats.spend > 0 ? stats.revenue / stats.spend : 0,
+          conversions: stats.conversions,
+          createdTime: ad?.createdTime ?? null,
+          effectiveStatus: ad?.effectiveStatus ?? null,
+        }
+      })
+    }),
+
+  /**
+   * Full ad detail for the side panel.
+   * Returns ad metadata + aggregated metrics + video funnel + 7-day trend.
+   */
+  getAdDetail: publicProcedure
+    .input(
+      z.object({
+        adId: z.string(),
+        dateStart: z.string().optional(),
+        dateEnd: z.string().optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const dateStart =
+        input.dateStart ?? dayjs().subtract(30, 'day').format('YYYY-MM-DD')
+      const dateEnd = input.dateEnd ?? dayjs().format('YYYY-MM-DD')
+      const trendStart = dayjs().subtract(7, 'day').format('YYYY-MM-DD')
+
+      // Ad metadata
+      const adRow = (await ctx.d1
+        .select()
+        .from(ads)
+        .where(eq(ads.adId, input.adId))
+        .limit(1))[0]
+      if (!adRow) throw new TRPCError({ code: 'NOT_FOUND', message: `Ad ${input.adId} not found` })
+
+      // Creative + video
+      const creative = adRow.creativeId
+        ? (await ctx.d1
+            .select()
+            .from(adCreatives)
+            .where(eq(adCreatives.creativeId, adRow.creativeId))
+            .limit(1))[0]
+        : null
+
+      const video = creative?.videoId
+        ? (await ctx.d1
+            .select()
+            .from(adVideos)
+            .where(eq(adVideos.videoId, creative.videoId))
+            .limit(1))[0]
+        : null
+
+      // Adset + campaign names
+      const adsetRow = adRow.adsetId
+        ? (await ctx.d1.select({ name: adsets.name }).from(adsets).where(eq(adsets.adsetId, adRow.adsetId)).limit(1))[0]
+        : null
+      const campaignRow = adRow.campaignId
+        ? (await ctx.d1.select({ name: campaigns.name, objective: campaigns.objective }).from(campaigns).where(eq(campaigns.campaignId, adRow.campaignId)).limit(1))[0]
+        : null
+      const adsetDetail = adRow.adsetId
+        ? (await ctx.d1.select({ optimizationGoal: adsets.optimizationGoal }).from(adsets).where(eq(adsets.adsetId, adRow.adsetId)).limit(1))[0]
+        : null
+
+      // Aggregate insights
+      const insightRows = await ctx.d1
+        .select()
+        .from(dailyInsights)
+        .where(
+          and(
+            eq(dailyInsights.adId, input.adId),
+            eq(dailyInsights.level, 'ad'),
+            sql`${dailyInsights.dateStart} >= ${dateStart}`,
+            sql`${dailyInsights.dateStart} <= ${dateEnd}`,
+          ),
+        )
+
+      let totalSpend = 0, totalImpressions = 0, totalClicks = 0
+      let totalConversions = 0, totalRevenue = 0
+      let totalReach = 0, totalPlays = 0
+      let totalP25 = 0, totalP50 = 0, totalP75 = 0, totalP100 = 0
+      let avgWatchSum = 0, avgWatchCount = 0
+      let totalEngagement = 0, totalCostPerThruplay = 0, thruplayCount = 0
+
+      for (const row of insightRows) {
+        totalSpend += row.spend ?? 0
+        totalImpressions += row.impressions ?? 0
+        totalClicks += row.clicks ?? 0
+        totalReach += row.reach ?? 0
+        totalConversions += extractActionValue(row.actions, 'omni_purchase')
+        totalRevenue += extractActionValue(row.actionValues, 'omni_purchase')
+        totalPlays += extractVideoMetric(row.videoPlayActions)
+        totalP25 += extractVideoMetric(row.videoP25WatchedActions)
+        totalP50 += extractVideoMetric(row.videoP50WatchedActions)
+        totalP75 += extractVideoMetric(row.videoP75WatchedActions)
+        totalP100 += extractVideoMetric(row.videoP100WatchedActions)
+        totalEngagement += row.inlinePostEngagement ?? 0
+        const avgW = extractVideoMetric(row.videoAvgTimeWatchedActions)
+        if (avgW > 0) { avgWatchSum += avgW; avgWatchCount++ }
+        const cpt = extractVideoMetric(row.costPerThruplay)
+        if (cpt > 0) { totalCostPerThruplay += cpt; thruplayCount++ }
+      }
+
+      // Daily trend (last 7 days)
+      const trendRows = insightRows
+        .filter((r) => r.dateStart >= trendStart)
+      const trendMap = new Map<string, { impressions: number; linkClicks: number }>()
+      for (const row of trendRows) {
+        const d = row.dateStart
+        const existing = trendMap.get(d) ?? { impressions: 0, linkClicks: 0 }
+        existing.impressions += row.impressions ?? 0
+        existing.linkClicks += row.clicks ?? 0
+        trendMap.set(d, existing)
+      }
+      const dailyTrend = [...trendMap.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([date, stats]) => ({ date, impressions: stats.impressions, linkClicks: stats.linkClicks }))
+
+      const isVideo = !!creative?.videoId
+      const frequency = totalReach > 0 ? totalImpressions / totalReach : 0
+
+      return {
+        id: adRow.adId,
+        name: adRow.name,
+        type: isVideo ? 'video' as const : 'image' as const,
+        thumbnailUrl: creative?.imageUrl ?? video?.pictureUrl ?? creative?.thumbnailUrl ?? '',
+        videoSourceUrl: video?.sourceUrl ?? undefined,
+        campaignName: campaignRow?.name ?? '',
+        adsetName: adsetRow?.name ?? '',
+        title: creative?.title ?? undefined,
+        body: creative?.body ?? undefined,
+        callToAction: creative?.callToActionType ?? undefined,
+        linkUrl: creative?.linkUrl ?? extractLinkFromSpec(creative?.objectStorySpec) ?? undefined,
+        impressions: totalImpressions,
+        ctr: totalImpressions > 0 ? (totalClicks / totalImpressions) * 100 : 0,
+        linkClicks: totalClicks,
+        cpc: totalClicks > 0 ? totalSpend / totalClicks : 0,
+        spend: totalSpend,
+        cpm: totalImpressions > 0 ? (totalSpend / totalImpressions) * 1000 : 0,
+        reach: totalReach || undefined,
+        frequency: frequency || undefined,
+        conversions: totalConversions,
+        roas: totalSpend > 0 ? totalRevenue / totalSpend : 0,
+        videoPlays: totalPlays || undefined,
+        videoP25: totalP25 || undefined,
+        videoP50: totalP50 || undefined,
+        videoP75: totalP75 || undefined,
+        videoP100: totalP100 || undefined,
+        avgWatchTime: avgWatchCount > 0 ? avgWatchSum / avgWatchCount : undefined,
+        costPerThruplay: thruplayCount > 0 ? totalCostPerThruplay / thruplayCount : undefined,
+        engagement: totalEngagement || undefined,
+        effectiveStatus: adRow.effectiveStatus ?? undefined,
+        createdTime: adRow.createdTime ?? undefined,
+        videoLength: video?.length ?? undefined,
+        objective: campaignRow?.objective ?? undefined,
+        optimizationGoal: adsetDetail?.optimizationGoal ?? undefined,
+        dailyTrend: dailyTrend.length > 0 ? dailyTrend : undefined,
+      }
+    }),
+
+  /**
    * Daily trend for a specific video's performance.
    */
-  getVideoTrend: t.procedure
+  getVideoTrend: publicProcedure
     .input(
       z.object({
         videoId: z.string(),

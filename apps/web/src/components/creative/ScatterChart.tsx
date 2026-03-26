@@ -5,6 +5,7 @@ import type { EChartsOption } from 'echarts'
 
 /** Data point for the creative scatter chart */
 export interface ScatterDataPoint {
+  id?: string
   name: string
   linkClicks: number
   cpc: number
@@ -16,6 +17,8 @@ interface ScatterChartProps {
   data: ScatterDataPoint[]
   /** Chart height in px */
   height?: number
+  /** Fires when a bubble is clicked */
+  onBubbleClick?: (id: string) => void
 }
 
 const SCATTER_COLORS = [
@@ -34,81 +37,107 @@ const SCATTER_COLORS = [
 /**
  * Creative performance scatter plot using ECharts.
  * X axis = 링크 클릭, Y axis = CPC, Bubble size = 지출 (spend).
- * Each creative is a differently colored bubble.
+ * Labels shown only on hover to avoid overlap.
  * Theme-aware via EChartWrapper.
- *
- * @see docs/constraints.md for design-token decisions.
  */
-export function ScatterChart({ data, height = 280 }: ScatterChartProps) {
+export function ScatterChart({ data, height = 280, onBubbleClick }: ScatterChartProps) {
   const theme = useTheme()
   const isDark = theme.palette.mode === 'dark'
 
   const option = useMemo<EChartsOption>(() => {
-    const maxSpend = Math.max(...data.map((d) => d.spend), 1)
+    const spendValues = data.map((d) => d.spend)
+    const maxSpend = spendValues.length > 0 ? Math.max(...spendValues) : 1
+    const labelColor = isDark ? '#CBD5E1' : '#475569'
 
     return {
       tooltip: {
         trigger: 'item',
-        textStyle: { fontSize: 11 },
+        textStyle: { fontSize: 13 },
         formatter: (params: any) => {
           const d = params.data
           return [
-            `<strong>${d[3]}</strong>`,
+            `<strong>${params.seriesName}</strong>`,
             `링크 클릭: ${d[0].toLocaleString('ko-KR')}`,
-            `CPC: ₩${d[1].toLocaleString('ko-KR')}`,
-            `지출: ₩${d[2].toLocaleString('ko-KR')}`,
+            `CPC: ₩${Math.round(d[1]).toLocaleString('ko-KR')}`,
+            `지출: ₩${Math.round(d[2]).toLocaleString('ko-KR')}`,
           ].join('<br/>')
         },
       },
-      grid: { left: 56, right: 24, top: 16, bottom: 36 },
+      legend: {
+        type: 'scroll',
+        bottom: 0,
+        textStyle: { fontSize: 10, color: labelColor },
+        itemWidth: 8,
+        itemHeight: 8,
+        pageTextStyle: { color: labelColor },
+      },
+      grid: { left: 64, right: 24, top: 24, bottom: 64 },
       xAxis: {
         type: 'value',
         name: '링크 클릭',
-        nameTextStyle: {
-          fontSize: 10,
-          color: isDark ? '#94A3B8' : '#94A3B8',
-        },
+        nameTextStyle: { fontSize: 12, color: labelColor },
         nameLocation: 'middle',
-        nameGap: 24,
+        nameGap: 28,
         axisLine: { lineStyle: { color: isDark ? '#475569' : '#E8ECF1' } },
-        axisLabel: { fontSize: 10, color: isDark ? '#94A3B8' : '#94A3B8' },
+        axisLabel: { fontSize: 11, color: labelColor },
         splitLine: { lineStyle: { color: isDark ? '#1E293B' : '#F1F5F9' } },
       },
       yAxis: {
         type: 'value',
         name: 'CPC (₩)',
-        nameTextStyle: {
-          fontSize: 10,
-          color: isDark ? '#94A3B8' : '#94A3B8',
-        },
+        nameTextStyle: { fontSize: 12, color: labelColor },
         nameLocation: 'middle',
-        nameGap: 44,
+        nameGap: 52,
         axisLine: { show: false },
         axisLabel: {
-          fontSize: 10,
-          color: isDark ? '#94A3B8' : '#94A3B8',
+          fontSize: 11,
+          color: labelColor,
           formatter: (v: number) => `₩${v.toLocaleString('ko-KR')}`,
         },
         splitLine: { lineStyle: { color: isDark ? '#1E293B' : '#F1F5F9' } },
       },
-      series: [
-        {
-          type: 'scatter',
-          symbolSize: (d: number[]) => {
-            const ratio = d[2] / maxSpend
-            return Math.max(12, ratio * 50)
+      series: data.map((d, idx) => {
+        const color = SCATTER_COLORS[idx % SCATTER_COLORS.length]
+        const ratio = d.spend / maxSpend
+        return {
+          name: d.name.length > 20 ? d.name.slice(0, 20) + '…' : d.name,
+          type: 'scatter' as const,
+          symbolSize: Math.max(16, Math.sqrt(ratio) * 60),
+          data: [[d.linkClicks, d.cpc, d.spend]],
+          itemStyle: { color, opacity: 0.75 },
+          label: {
+            show: false,
           },
-          data: data.map((d, idx) => ({
-            value: [d.linkClicks, d.cpc, d.spend, d.name],
-            itemStyle: {
-              color: SCATTER_COLORS[idx % SCATTER_COLORS.length],
-              opacity: 0.75,
+          emphasis: {
+            label: {
+              show: true,
+              formatter: d.name.length > 12 ? d.name.slice(0, 12) + '…' : d.name,
+              position: 'top' as const,
+              fontSize: 12,
+              fontWeight: 700,
+              color: labelColor,
             },
-          })),
-        },
-      ],
+            itemStyle: {
+              opacity: 1,
+              shadowBlur: 8,
+              shadowColor: 'rgba(0,0,0,0.2)',
+            },
+          },
+        }
+      }),
     }
   }, [data, isDark])
 
-  return <EChartWrapper option={option} height={height} />
+  const events = useMemo(() => {
+    if (!onBubbleClick) return undefined
+    return {
+      click: (params: any) => {
+        const idx = params.seriesIndex
+        const item = data[idx]
+        if (item?.id) onBubbleClick(item.id)
+      },
+    }
+  }, [data, onBubbleClick])
+
+  return <EChartWrapper option={option} height={height} onEvents={events} />
 }
