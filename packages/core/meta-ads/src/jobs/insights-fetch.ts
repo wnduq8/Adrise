@@ -88,30 +88,40 @@ async function fetchInsightsForRange(deps: CollectorDeps, accountId: string, sin
   }
 
   let processed = 0
+  const failedChunks: string[] = []
 
   for (const chunk of chunks) {
     const timeRange = JSON.stringify(chunk)
 
-    for (const level of LEVELS) {
-      const rows = await withRetry(
-        () => client.fetchAllPages<Record<string, any>>(
-          `/act_${accountId}/insights`,
-          { fields: INSIGHT_FIELDS, level, time_range: timeRange, time_increment: '1', use_unified_attribution_setting: 'true', filtering: ACTIVE_PAUSED_FILTER, limit: '500' },
-        ),
-        { isRetryable: isRetryableMetaError },
-      )
+    try {
+      for (const level of LEVELS) {
+        const rows = await withRetry(
+          () => client.fetchAllPages<Record<string, any>>(
+            `/act_${accountId}/insights`,
+            { fields: INSIGHT_FIELDS, level, time_range: timeRange, time_increment: '1', use_unified_attribution_setting: 'true', filtering: ACTIVE_PAUSED_FILTER, limit: '500' },
+          ),
+          { maxAttempts: 4, baseDelayMs: 10_000, multiplier: 3, isRetryable: isRetryableMetaError },
+        )
 
-      for (const row of rows) {
-        const values = mapInsightRow(row, level, now)
-        await deps.d1.insert(dailyInsights).values(values).onConflictDoUpdate({
-          target: [dailyInsights.accountId, dailyInsights.campaignId, dailyInsights.adsetId, dailyInsights.adId, dailyInsights.dateStart, dailyInsights.level],
-          set: { ...values, syncedAt: now },
-        })
-        processed++
+        for (const row of rows) {
+          const values = mapInsightRow(row, level, now)
+          await deps.d1.insert(dailyInsights).values(values).onConflictDoUpdate({
+            target: [dailyInsights.accountId, dailyInsights.campaignId, dailyInsights.adsetId, dailyInsights.adId, dailyInsights.dateStart, dailyInsights.level],
+            set: { ...values, syncedAt: now },
+          })
+          processed++
+        }
+
+        // 레벨 간 쿨다운
+        await sleep(LEVEL_DELAY_MS)
       }
-
-      // 레벨 간 쿨다운
-      await sleep(LEVEL_DELAY_MS)
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      console.error(`[insights-fetch] Account ${accountId} chunk ${chunk.since}~${chunk.until} failed: ${msg}`)
+      failedChunks.push(`${chunk.since}~${chunk.until}`)
+      // 실패한 청크는 skip하고 다음 청크로 진행
+      await sleep(CHUNK_DELAY_MS)
+      continue
     }
 
     console.log(`[insights-fetch] Account ${accountId} chunk ${chunk.since}~${chunk.until}: ${processed} records so far`)
@@ -120,6 +130,10 @@ async function fetchInsightsForRange(deps: CollectorDeps, accountId: string, sin
     if (chunk !== chunks[chunks.length - 1]) {
       await sleep(CHUNK_DELAY_MS)
     }
+  }
+
+  if (failedChunks.length > 0) {
+    console.warn(`[insights-fetch] Account ${accountId}: ${failedChunks.length} chunks failed: ${failedChunks.join(', ')}`)
   }
 
   return processed
