@@ -21,14 +21,8 @@ import {
 import MenuIcon from '@mui/icons-material/Menu'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
-import DashboardIcon from '@mui/icons-material/Dashboard'
-import CampaignIcon from '@mui/icons-material/Campaign'
 import VideoLibraryIcon from '@mui/icons-material/VideoLibrary'
-import PaletteIcon from '@mui/icons-material/Palette'
-import BarChartIcon from '@mui/icons-material/BarChart'
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance'
-import AssessmentIcon from '@mui/icons-material/Assessment'
-import SettingsIcon from '@mui/icons-material/Settings'
 import NotificationsIcon from '@mui/icons-material/Notifications'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { ThemeToggle } from '../common/ThemeToggle'
@@ -44,15 +38,9 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: '대시보드', path: '/dashboard', icon: <DashboardIcon sx={{ fontSize: 20 }} /> },
-  { label: '캠페인', path: '/campaigns', icon: <CampaignIcon sx={{ fontSize: 20 }} /> },
-  { label: '영상', path: '/videos', icon: <VideoLibraryIcon sx={{ fontSize: 20 }} /> },
-  { label: '소재', path: '/creatives', icon: <PaletteIcon sx={{ fontSize: 20 }} /> },
-  { label: '타겟분석', path: '/breakdowns', icon: <BarChartIcon sx={{ fontSize: 20 }} /> },
+  { label: '메타 광고', path: '/dashboard', icon: <VideoLibraryIcon sx={{ fontSize: 20 }} /> },
   { label: '예산', path: '/budget', icon: <AccountBalanceIcon sx={{ fontSize: 20 }} /> },
-  { label: '리포트', path: '/reports', icon: <AssessmentIcon sx={{ fontSize: 20 }} /> },
-  { label: '알림', path: '/alerts', icon: <NotificationsIcon sx={{ fontSize: 20 }} /> },
-  { label: '설정', path: '/settings', icon: <SettingsIcon sx={{ fontSize: 20 }} /> },
+  { label: '알림 설정', path: '/alerts', icon: <NotificationsIcon sx={{ fontSize: 20 }} /> },
 ]
 
 interface DashboardLayoutProps {

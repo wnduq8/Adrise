@@ -1,9 +1,9 @@
 import { Card, CardMedia, Typography, Box } from '@mui/material'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
-import { Link } from '@tanstack/react-router'
 
 interface VideoCardProps {
   id: string
+  onClick?: (id: string) => void
   title: string
   thumbnailUrl: string
   duration: string
@@ -34,6 +34,7 @@ export function VideoCard({
   ctr,
   completionRate,
   roas,
+  onClick,
 }: VideoCardProps) {
   return (
     <Card
@@ -47,7 +48,7 @@ export function VideoCard({
         },
       }}
     >
-      <Link to="/videos/$id" params={{ id }} style={{ textDecoration: 'none' }}>
+      <Box onClick={() => onClick?.(id)} sx={{ cursor: 'pointer', textDecoration: 'none' }}>
         <Box sx={{ position: 'relative' }}>
           <CardMedia
             component="img"
@@ -90,7 +91,7 @@ export function VideoCard({
             <PlayArrowIcon sx={{ fontSize: 40, color: '#fff' }} />
           </Box>
         </Box>
-      </Link>
+      </Box>
 
       <Box sx={{ p: 1.25, flex: 1 }}>
         {/* Title */}
