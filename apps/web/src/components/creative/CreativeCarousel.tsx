@@ -205,7 +205,7 @@ function CreativeRankCard({
           videoSourceUrl={creative.videoSourceUrl}
           type={creative.type}
           id={creative.id}
-          height={220}
+          height={360}
         />
         {/* Rank badge */}
         <Box
