@@ -47,6 +47,6 @@ const isAdmin = t.middleware(async ({ ctx, next }) => {
 
 export const router = t.router
 export const publicProcedure = t.procedure
-export const protectedProcedure = t.procedure.use(isAuthed)
-export const adminProcedure = t.procedure.use(isAdmin)
+export const protectedProcedure: typeof t.procedure = t.procedure.use(isAuthed) as typeof t.procedure
+export const adminProcedure: typeof t.procedure = t.procedure.use(isAdmin) as typeof t.procedure
 export const middleware = t.middleware
