@@ -50,9 +50,6 @@ importers:
       '@egnis/core-alerts':
         specifier: workspace:*
         version: link:../../packages/core/alerts
-      '@egnis/core-auth':
-        specifier: workspace:*
-        version: link:../../packages/core/auth
       '@egnis/core-greeting':
         specifier: workspace:*
         version: link:../../packages/core/greeting
@@ -86,9 +83,6 @@ importers:
       '@egnis/trpc-settings':
         specifier: workspace:*
         version: link:../../packages/trpc/settings
-      '@egnis/trpc-users':
-        specifier: workspace:*
-        version: link:../../packages/trpc/users
       '@egnis/ui-greeting':
         specifier: workspace:*
         version: link:../../packages/ui/greeting
