@@ -18,7 +18,12 @@ const IT_WEBHOOK_URL = 'REDACTED_SLACK_WEBHOOK'
 
 /** IT 팀 슬랙 채널로 메시지 전송. */
 export const sendItSlackMessage = async ({ text, attachments }: SlackMessageOptions): Promise<string> => {
-  const res = await fetch(IT_WEBHOOK_URL, {
+  return sendSlackMessage(IT_WEBHOOK_URL, { text, attachments })
+}
+
+/** 지정 Webhook URL로 슬랙 메시지 전송. */
+export const sendSlackMessage = async (webhookUrl: string, { text, attachments }: SlackMessageOptions): Promise<string> => {
+  const res = await fetch(webhookUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text, attachments }),

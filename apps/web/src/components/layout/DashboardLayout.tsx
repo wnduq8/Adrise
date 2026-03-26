@@ -3,6 +3,7 @@ import {
   AppBar,
   Avatar,
   Box,
+  Collapse,
   Drawer,
   IconButton,
   List,
@@ -22,10 +23,14 @@ import {
 import MenuIcon from '@mui/icons-material/Menu'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
+import ExpandLessIcon from '@mui/icons-material/ExpandLess'
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import VideoLibraryIcon from '@mui/icons-material/VideoLibrary'
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance'
 import NotificationsIcon from '@mui/icons-material/Notifications'
+import SettingsIcon from '@mui/icons-material/Settings'
 import PeopleIcon from '@mui/icons-material/People'
+import VpnKeyIcon from '@mui/icons-material/VpnKey'
 import LogoutIcon from '@mui/icons-material/Logout'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { ThemeToggle } from '../common/ThemeToggle'
@@ -63,6 +68,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [userMenuAnchor, setUserMenuAnchor] = useState<HTMLElement | null>(null)
+  const [adminMenuOpen, setAdminMenuOpen] = useState(false)
   const { user, logout } = useAuth()
   const { accountId, accounts, setAccountId } = useActiveAccount()
 
@@ -126,44 +132,48 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
       {/* Nav items */}
       <List component="nav" sx={{ px: 0.5, pt: 1, flex: 1, overflow: 'auto' }}>
-        {[...NAV_ITEMS.filter((item) => item.path !== '/alerts' || user?.role !== 'viewer'), ...(user?.role === 'admin' ? [{ label: '사용자 관리', path: '/admin', icon: <PeopleIcon sx={{ fontSize: 20 }} /> }] : [])].map((item) => (
-          <Link
-            key={item.path}
-            to={item.path}
-            style={{ textDecoration: 'none', color: 'inherit' }}
-            onClick={() => !isDesktop && setMobileOpen(false)}
-          >
-            <Tooltip title={expanded ? '' : item.label} placement="right" arrow>
+        {/* Main nav */}
+        {NAV_ITEMS.filter((item) => item.path !== '/alerts' || user?.role !== 'viewer').map((item) => (
+          <NavLink key={item.path} item={item} expanded={expanded} isActive={isActive(item.path)} onMobileClose={() => !isDesktop && setMobileOpen(false)} />
+        ))}
+
+        {/* Manager+ nav */}
+        {(user?.role === 'admin' || user?.role === 'manager') && (
+          <NavLink item={{ label: '사용자 관리', path: '/user', icon: <PeopleIcon sx={{ fontSize: 20 }} /> }} expanded={expanded} isActive={isActive('/user')} onMobileClose={() => !isDesktop && setMobileOpen(false)} />
+        )}
+
+        {/* Admin-only: 관리 메뉴 (collapsible) */}
+        {user?.role === 'admin' && (
+          <>
+            <Tooltip title={expanded ? '' : '관리'} placement="right" arrow>
               <ListItemButton
-                selected={isActive(item.path)}
-                sx={{
-                  mb: 0.25,
-                  minHeight: 36,
-                  justifyContent: expanded ? 'initial' : 'center',
-                  px: expanded ? 1.5 : 1,
-                }}
+                onClick={() => setAdminMenuOpen((v) => !v)}
+                sx={{ mb: 0.25, minHeight: 36, justifyContent: expanded ? 'initial' : 'center', px: expanded ? 1.5 : 1 }}
               >
-                <ListItemIcon
-                  sx={{
-                    minWidth: expanded ? 32 : 'auto',
-                    justifyContent: 'center',
-                  }}
-                >
-                  {item.icon}
+                <ListItemIcon sx={{ minWidth: expanded ? 32 : 'auto', justifyContent: 'center' }}>
+                  <SettingsIcon sx={{ fontSize: 20 }} />
                 </ListItemIcon>
                 {expanded && (
-                  <ListItemText
-                    primary={item.label}
-                    primaryTypographyProps={{
-                      fontSize: '0.8125rem',
-                      fontWeight: 500,
-                    }}
-                  />
+                  <>
+                    <ListItemText primary="관리" primaryTypographyProps={{ fontSize: '0.8125rem', fontWeight: 500 }} />
+                    {adminMenuOpen ? <ExpandLessIcon sx={{ fontSize: 18 }} /> : <ExpandMoreIcon sx={{ fontSize: 18 }} />}
+                  </>
                 )}
               </ListItemButton>
             </Tooltip>
-          </Link>
-        ))}
+            <Collapse in={adminMenuOpen || !expanded} timeout="auto" unmountOnExit>
+              <List component="div" disablePadding>
+                <NavLink
+                  item={{ label: '슬랙 토큰', path: '/admin/slack', icon: <VpnKeyIcon sx={{ fontSize: 18 }} /> }}
+                  expanded={expanded}
+                  isActive={isActive('/admin/slack')}
+                  onMobileClose={() => !isDesktop && setMobileOpen(false)}
+                  nested
+                />
+              </List>
+            </Collapse>
+          </>
+        )}
       </List>
 
       {/* Collapse toggle — desktop only */}
@@ -376,5 +386,59 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         {children}
       </Box>
     </Box>
+  )
+}
+
+/* ──── Nav link sub-component ──── */
+
+function NavLink({
+  item,
+  expanded,
+  isActive,
+  onMobileClose,
+  nested,
+}: {
+  item: NavItem
+  expanded: boolean
+  isActive: boolean
+  onMobileClose: () => void
+  nested?: boolean
+}) {
+  return (
+    <Link
+      to={item.path}
+      style={{ textDecoration: 'none', color: 'inherit' }}
+      onClick={onMobileClose}
+    >
+      <Tooltip title={expanded ? '' : item.label} placement="right" arrow>
+        <ListItemButton
+          selected={isActive}
+          sx={{
+            mb: 0.25,
+            minHeight: 36,
+            justifyContent: expanded ? 'initial' : 'center',
+            px: expanded ? (nested ? 3 : 1.5) : 1,
+          }}
+        >
+          <ListItemIcon
+            sx={{
+              minWidth: expanded ? 32 : 'auto',
+              justifyContent: 'center',
+            }}
+          >
+            {item.icon}
+          </ListItemIcon>
+          {expanded && (
+            <ListItemText
+              primary={item.label}
+              primaryTypographyProps={{
+                fontSize: nested ? '0.75rem' : '0.8125rem',
+                fontWeight: 500,
+              }}
+            />
+          )}
+        </ListItemButton>
+      </Tooltip>
+    </Link>
   )
 }

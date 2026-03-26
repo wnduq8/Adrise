@@ -200,6 +200,40 @@ app.get('/api/auth/me', async (c) => {
   return c.json({ user })
 })
 
+/* ──── Admin API Routes ──── */
+
+/** Save Slack token for an ad account (admin only) */
+app.post('/api/admin/slack-token', async (c) => {
+  const user = await resolveSessionUser(c.env.KV, c.req.raw)
+  if (!user || user.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
+
+  const body = await c.req.json<{ accountId: string; token: string }>()
+  if (!body.accountId || !body.token) return c.json({ error: 'accountId and token required' }, 400)
+
+  await c.env.KV.put(`slack-token:${body.accountId}`, body.token)
+  return c.json({ success: true })
+})
+
+/** Get Slack token for an ad account (admin only) */
+app.get('/api/admin/slack-token/:accountId', async (c) => {
+  const user = await resolveSessionUser(c.env.KV, c.req.raw)
+  if (!user || user.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
+
+  const accountId = c.req.param('accountId')
+  const token = await c.env.KV.get(`slack-token:${accountId}`)
+  return c.json({ token: token ?? '' })
+})
+
+/** Delete Slack token for an ad account (admin only) */
+app.delete('/api/admin/slack-token/:accountId', async (c) => {
+  const user = await resolveSessionUser(c.env.KV, c.req.raw)
+  if (!user || user.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
+
+  const accountId = c.req.param('accountId')
+  await c.env.KV.delete(`slack-token:${accountId}`)
+  return c.json({ success: true })
+})
+
 /* ──── Share Routes ──── */
 
 /** Create a public share link for an ad (requires login) */

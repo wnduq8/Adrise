@@ -13,6 +13,8 @@
   "dependencies": {
     "@egnis/infra-d1": "workspace:*",
     "@egnis/infra-kv": "workspace:*",
+    "@egnis/infra-slack": "workspace:*",
+    "@egnis/core-alerts": "workspace:*",
     "@egnis/core-collector": "workspace:*",
     "dayjs": "^1.11.0",
     "drizzle-orm": "^0.39.0",

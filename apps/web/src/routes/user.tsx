@@ -32,7 +32,7 @@ import SearchIcon from '@mui/icons-material/Search'
 import { trpc } from '../trpc/client'
 import { useAuth } from '../auth/AuthContext'
 
-export const Route = createFileRoute('/admin')({
+export const Route = createFileRoute('/user')({
   component: AdminPage,
 })
 
@@ -93,10 +93,13 @@ function AdminPage() {
       )
     : allUsers
 
-  if (user?.role !== 'admin') {
+  const isAdmin = user?.role === 'admin'
+  const isManager = user?.role === 'manager'
+
+  if (!isAdmin && !isManager) {
     return (
       <Box sx={{ p: 4, textAlign: 'center' }}>
-        <Typography color="text.secondary">관리자만 접근 가능합니다.</Typography>
+        <Typography color="text.secondary">매니저 이상 권한이 필요합니다.</Typography>
       </Box>
     )
   }
@@ -156,8 +159,8 @@ function AdminPage() {
                     <TableCell>이메일</TableCell>
                     <TableCell>역할</TableCell>
                     <TableCell align="center">광고 계정</TableCell>
-                    <TableCell align="center">상태</TableCell>
-                    <TableCell align="center">관리</TableCell>
+                    {isAdmin && <TableCell align="center">상태</TableCell>}
+                    {isAdmin && <TableCell align="center">관리</TableCell>}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -170,21 +173,31 @@ function AdminPage() {
                         {u.email}
                       </TableCell>
                       <TableCell>
-                        <Select
-                          value={u.role}
-                          size="small"
-                          disabled={u.userId === user?.userId}
-                          onChange={(e) => handleRoleChange(u.userId, e.target.value)}
-                          sx={{
-                            fontSize: '0.6875rem',
-                            height: 28,
-                            '& .MuiSelect-select': { py: 0.25 },
-                          }}
-                        >
-                          <MenuItem value="admin" sx={{ fontSize: '0.6875rem' }}>관리자</MenuItem>
-                          <MenuItem value="manager" sx={{ fontSize: '0.6875rem' }}>매니저</MenuItem>
-                          <MenuItem value="viewer" sx={{ fontSize: '0.6875rem' }}>뷰어</MenuItem>
-                        </Select>
+                        {isAdmin ? (
+                          <Select
+                            value={u.role}
+                            size="small"
+                            disabled={u.userId === user?.userId}
+                            onChange={(e) => handleRoleChange(u.userId, e.target.value)}
+                            sx={{
+                              fontSize: '0.6875rem',
+                              height: 28,
+                              '& .MuiSelect-select': { py: 0.25 },
+                            }}
+                          >
+                            <MenuItem value="admin" sx={{ fontSize: '0.6875rem' }}>관리자</MenuItem>
+                            <MenuItem value="manager" sx={{ fontSize: '0.6875rem' }}>매니저</MenuItem>
+                            <MenuItem value="viewer" sx={{ fontSize: '0.6875rem' }}>뷰어</MenuItem>
+                          </Select>
+                        ) : (
+                          <Chip
+                            label={ROLE_LABELS[u.role] ?? u.role}
+                            size="small"
+                            color={ROLE_COLORS[u.role] ?? 'default'}
+                            variant="outlined"
+                            sx={{ fontSize: '0.625rem' }}
+                          />
+                        )}
                       </TableCell>
                       <TableCell align="center">
                         {u.role === 'admin' ? (
@@ -210,26 +223,30 @@ function AdminPage() {
                           />
                         )}
                       </TableCell>
-                      <TableCell align="center">
-                        <Chip
-                          label={u.isActive ? '활성' : '비활성'}
-                          size="small"
-                          color={u.isActive ? 'success' : 'default'}
-                          variant="outlined"
-                          sx={{ fontSize: '0.625rem' }}
-                        />
-                      </TableCell>
-                      <TableCell align="center">
-                        {u.userId !== user?.userId && u.isActive && (
-                          <IconButton
+                      {isAdmin && (
+                        <TableCell align="center">
+                          <Chip
+                            label={u.isActive ? '활성' : '비활성'}
                             size="small"
-                            onClick={() => handleDeactivate(u.userId)}
-                            title="비활성화"
-                          >
-                            <PersonOffIcon sx={{ fontSize: 16 }} />
-                          </IconButton>
-                        )}
-                      </TableCell>
+                            color={u.isActive ? 'success' : 'default'}
+                            variant="outlined"
+                            sx={{ fontSize: '0.625rem' }}
+                          />
+                        </TableCell>
+                      )}
+                      {isAdmin && (
+                        <TableCell align="center">
+                          {u.userId !== user?.userId && u.isActive && (
+                            <IconButton
+                              size="small"
+                              onClick={() => handleDeactivate(u.userId)}
+                              title="비활성화"
+                            >
+                              <PersonOffIcon sx={{ fontSize: 16 }} />
+                            </IconButton>
+                          )}
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>

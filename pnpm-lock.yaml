@@ -238,6 +238,9 @@ importers:
 
   packages/core/meta-ads:
     dependencies:
+      '@egnis/core-alerts':
+        specifier: workspace:*
+        version: link:../alerts
       '@egnis/core-collector':
         specifier: workspace:*
         version: link:../collector
@@ -247,6 +250,9 @@ importers:
       '@egnis/infra-kv':
         specifier: workspace:*
         version: link:../../infra/kv
+      '@egnis/infra-slack':
+        specifier: workspace:*
+        version: link:../../infra/slack
       dayjs:
         specifier: ^1.11.0
         version: 1.11.20

@@ -10,6 +10,8 @@ import {
   realtimeInsightsFetchJob,
   todaySpendFetchJob,
   todaySpendResetJob,
+  sendDailyReports,
+  sendWeeklyReports,
 } from "@egnis/core-meta-ads";
 
 // Workflow 클래스 export (wrangler가 인식)
@@ -268,6 +270,23 @@ export default {
           ),
         );
         break;
+      }
+
+      case "0 0 * * *": {
+        // KST 09:00 — Daily report + Weekly report (Monday only)
+        const isMonday = dayjs().day() === 1
+        ctx.waitUntil(
+          (async () => {
+            const dailySent = await sendDailyReports({ d1, kv, env: envMap })
+            console.log(`[slack-report] Daily reports sent: ${dailySent}`)
+
+            if (isMonday) {
+              const weeklySent = await sendWeeklyReports({ d1, kv, env: envMap })
+              console.log(`[slack-report] Weekly reports sent: ${weeklySent}`)
+            }
+          })(),
+        )
+        break
       }
 
       default:

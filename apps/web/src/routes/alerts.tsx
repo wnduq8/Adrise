@@ -15,13 +15,8 @@ import {
   Chip,
   CircularProgress,
   Divider,
-  TextField,
-  InputAdornment,
-  Select,
-  MenuItem,
 } from '@mui/material'
 import { useState, useCallback } from 'react'
-import TagIcon from '@mui/icons-material/Tag'
 import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import TrendingDownIcon from '@mui/icons-material/TrendingDown'
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet'
@@ -46,7 +41,7 @@ export const Route = createFileRoute('/alerts')({
 function AlertsPage() {
   const { user } = useAuth()
   const [tab, setTab] = useState(0)
-  const { accountId: activeAccountId, accounts } = useActiveAccount()
+  const { accountId: activeAccountId } = useActiveAccount()
 
   if (user?.role === 'viewer') {
     return (
@@ -105,7 +100,6 @@ function AlertsPage() {
       <Typography variant="h4" sx={{ mb: 2 }}>알림 설정</Typography>
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
-        <Tab label="슬랙 채널" />
         <Tab label="리포트 알림" />
         <Tab label="예산 소진 알림" />
         <Tab label="성과 이상 감지" />
@@ -113,71 +107,8 @@ function AlertsPage() {
       </Tabs>
 
       {/* Tab 0: Slack Channel */}
+      {/* Tab 0: Report Alerts */}
       {tab === 0 && (
-        <Card>
-          <CardContent>
-            <Typography variant="h6" sx={{ mb: 1.5 }}>슬랙 알림 채널</Typography>
-            <Typography variant="body2" sx={{ mb: 2 }}>
-              알림을 받을 슬랙 채널을 설정합니다. 광고 계정별로 다른 채널을 지정할 수 있습니다.
-            </Typography>
-
-            <Box sx={{ mb: 3 }}>
-              <Typography sx={{ fontSize: '0.75rem', fontWeight: 600, mb: 1 }}>
-                현재 계정: {accounts.find((a) => a.accountId === activeAccountId)?.name ?? activeAccountId}
-              </Typography>
-              <TextField
-                fullWidth
-                size="small"
-                placeholder="#meta-ads-alerts"
-                value={(config as any)?.slackChannel ?? ''}
-                onChange={(e) => {
-                  if (!config || !activeAccountId) return
-                  updateMutation.mutate({
-                    accountId: activeAccountId,
-                    config: { ...config, slackChannel: e.target.value } as any,
-                  })
-                }}
-                slotProps={{
-                  input: {
-                    startAdornment: (
-                      <InputAdornment position="start">
-                        <TagIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-                      </InputAdornment>
-                    ),
-                  },
-                }}
-                sx={{ maxWidth: 400, '& .MuiInputBase-input': { fontSize: '0.8125rem' } }}
-              />
-              <Typography sx={{ fontSize: '0.625rem', color: 'text.secondary', mt: 0.5 }}>
-                슬랙 채널명을 입력하세요 (예: #meta-ads-음료, #meta-ads-통합)
-              </Typography>
-            </Box>
-
-            <Divider sx={{ mb: 2 }} />
-
-            <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary', mb: 1 }}>
-              광고 계정별 채널 현황
-            </Typography>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-              {accounts.map((acc) => (
-                <Box key={acc.accountId} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', py: 0.75, px: 1.5, borderRadius: 1, bgcolor: acc.accountId === activeAccountId ? 'rgba(37,99,235,0.04)' : 'transparent', border: '1px solid', borderColor: acc.accountId === activeAccountId ? 'primary.main' : 'divider' }}>
-                  <Typography sx={{ fontSize: '0.75rem', fontWeight: 500 }}>{acc.name}</Typography>
-                  <Chip
-                    label={acc.accountId === activeAccountId && (config as any)?.slackChannel ? (config as any).slackChannel : '미설정'}
-                    size="small"
-                    variant="outlined"
-                    color={acc.accountId === activeAccountId && (config as any)?.slackChannel ? 'primary' : 'default'}
-                    sx={{ fontSize: '0.625rem' }}
-                  />
-                </Box>
-              ))}
-            </Box>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Tab 1: Report Alerts */}
-      {tab === 1 && (
         <Card>
           <CardContent>
             <Typography variant="h6" sx={{ mb: 1.5 }}>자동 리포트 알림</Typography>
@@ -209,26 +140,14 @@ function AlertsPage() {
                     }
                   />
                 </ListItem>
-                <Divider />
-                <ListItem sx={{ px: 0 }}>
-                  <ListItemIcon><ScheduleIcon color="primary" /></ListItemIcon>
-                  <ListItemText primary="월간 리포트" secondary="매월 1일 오전 9시, 월간 성과 요약을 슬랙으로 전송" />
-                  <Switch
-                    size="small"
-                    checked={config?.reportAlerts.monthly ?? false}
-                    onChange={(_, checked) =>
-                      updateConfig((c) => ({ ...c, reportAlerts: { ...c.reportAlerts, monthly: checked } }))
-                    }
-                  />
-                </ListItem>
               </List>
             )}
           </CardContent>
         </Card>
       )}
 
-      {/* Tab 2: Budget Alerts */}
-      {tab === 2 && (
+      {/* Tab 1: Budget Alerts */}
+      {tab === 1 && (
         <Card>
           <CardContent>
             <Typography variant="h6" sx={{ mb: 1.5 }}>예산 소진 알림</Typography>
@@ -278,8 +197,8 @@ function AlertsPage() {
         </Card>
       )}
 
-      {/* Tab 3: Performance Anomaly */}
-      {tab === 3 && (
+      {/* Tab 2: Performance Anomaly */}
+      {tab === 2 && (
         <Card>
           <CardContent>
             <Typography variant="h6" sx={{ mb: 1.5 }}>성과 이상 감지</Typography>
@@ -341,8 +260,8 @@ function AlertsPage() {
         </Card>
       )}
 
-      {/* Tab 4: History */}
-      {tab === 4 && (
+      {/* Tab 3: History */}
+      {tab === 3 && (
         <Card>
           <CardContent>
             <Typography variant="h6" sx={{ mb: 1.5 }}>최근 알림 내역</Typography>

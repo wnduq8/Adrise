@@ -55,8 +55,11 @@ export const usersRouter = router({
     }))
   }),
 
-  /** List all users with their account assignments (admin only) */
-  list: adminProcedure.query(async ({ ctx }) => {
+  /** List all users with their account assignments (admin + manager) */
+  list: protectedProcedure.query(async ({ ctx }) => {
+    if (ctx.user!.role !== 'admin' && ctx.user!.role !== 'manager') {
+      throw new TRPCError({ code: 'FORBIDDEN', message: '매니저 이상 권한이 필요합니다' })
+    }
     const users = await ctx.d1
       .select()
       .from(emaUsers)
@@ -84,8 +87,8 @@ export const usersRouter = router({
     }))
   }),
 
-  /** Assign an ad account to a user (admin only) */
-  assignAccount: adminProcedure
+  /** Assign an ad account to a user (admin + manager) */
+  assignAccount: protectedProcedure
     .input(
       z.object({
         userId: z.string(),
@@ -94,6 +97,9 @@ export const usersRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      if (ctx.user!.role !== 'admin' && ctx.user!.role !== 'manager') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '매니저 이상 권한이 필요합니다' })
+      }
       await ctx.d1
         .insert(emaUserAdAccounts)
         .values({
@@ -109,8 +115,8 @@ export const usersRouter = router({
       return { success: true }
     }),
 
-  /** Remove an ad account from a user (admin only) */
-  removeAccount: adminProcedure
+  /** Remove an ad account from a user (admin + manager) */
+  removeAccount: protectedProcedure
     .input(
       z.object({
         userId: z.string(),
@@ -118,6 +124,9 @@ export const usersRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      if (ctx.user!.role !== 'admin' && ctx.user!.role !== 'manager') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '매니저 이상 권한이 필요합니다' })
+      }
       await ctx.d1
         .delete(emaUserAdAccounts)
         .where(

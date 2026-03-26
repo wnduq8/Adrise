@@ -383,9 +383,23 @@ function BudgetPage() {
       {/* 캠페인 예산 테이블 */}
       <Card>
         <Box sx={{ p: 1.5 }}>
-          <Typography sx={{ fontSize: '0.75rem', fontWeight: 600, mb: 1 }}>
-            캠페인별 예산 현황
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}>
+            <Typography sx={{ fontSize: '0.75rem', fontWeight: 600 }}>
+              캠페인별 예산 현황
+            </Typography>
+            <Tooltip
+              title={
+                <Box sx={{ fontSize: '0.6875rem', lineHeight: 1.6 }}>
+                  <div><strong>캠페인·상태·목표·입찰·일일 예산·지출·소진율</strong>: 현재 시점 기준 (실시간)</div>
+                  <div><strong>ROAS·CPA·전환</strong>: 상단에서 선택한 기간 기준</div>
+                </Box>
+              }
+              arrow
+              placement="top"
+            >
+              <InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.secondary', cursor: 'help' }} />
+            </Tooltip>
+          </Box>
           {overviewQuery.isLoading ? (
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
               <CircularProgress size={24} />
