@@ -55,7 +55,7 @@ export function CreativeCarousel({ items, onCardClick }: CreativeCarouselProps) 
   const isTablet = useMediaQuery(theme.breakpoints.down('lg'))
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
 
-  const visibleCount = isMobile ? 1 : isTablet ? 2 : 4
+  const visibleCount = isMobile ? 1 : isTablet ? 3 : 5
 
   const [tab, setTab] = useState<SortTab>('ctr')
   const [startIdx, setStartIdx] = useState(0)

@@ -537,72 +537,41 @@ function DashboardPage() {
         ]}
       />
 
-      {/* ── Row 1: KPI cards | CTR trend | Creative carousel ── */}
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: { xs: '1fr', md: '180px 1fr 1fr' },
-          gap: 1.5,
-          alignItems: 'stretch',
-        }}
-      >
-        {/* Left: 4 KPI cards stacked */}
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-          <KpiCard
-            label="노출"
-            value={numCompact(TOTAL_IMPRESSIONS)}
-            change={12.5}
-            sparkline={[85, 92, 88, 105, 98, 115, 110]}
-          />
-          <KpiCard
-            label="링크 클릭"
-            value={TOTAL_LINK_CLICKS.toLocaleString('ko-KR')}
-            change={8.6}
-            sparkline={[280, 310, 295, 340, 330, 360, 345]}
-          />
-          <KpiCard
-            label="지출"
-            value={krwCompact(TOTAL_SPEND)}
-            change={3.6}
-            positiveIsGood={false}
-            sparkline={[180, 210, 195, 230, 220, 250, 240]}
-          />
-          <KpiCard
-            label="ROAS"
-            value={`${AVG_ROAS.toFixed(1)}x`}
-            change={5.2}
-            sparkline={[3.2, 3.4, 3.3, 3.5, 3.6, 3.4, 3.6]}
-          />
-        </Box>
-
-        {/* Center: CTR trend line chart */}
-        <ChartCard title="CTR 추이">
-          <EChartWrapper option={ctrTrendOption} height={340} />
-        </ChartCard>
-
-        {/* Right: Creative ranking carousel */}
-        <ChartCard title="소재 랭킹">
-          <CreativeCarousel items={carouselItems} onCardClick={openDetail} />
-        </ChartCard>
+      {/* ── Row 1: KPI cards (6열 가로 배치) ── */}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(3, 1fr)', md: 'repeat(6, 1fr)' }, gap: 1.5 }}>
+        <KpiCard label="노출" value={numCompact(TOTAL_IMPRESSIONS)} change={12.5} sparkline={[85, 92, 88, 105, 98, 115, 110]} />
+        <KpiCard label="링크 클릭" value={TOTAL_LINK_CLICKS.toLocaleString('ko-KR')} change={8.6} sparkline={[280, 310, 295, 340, 330, 360, 345]} />
+        <KpiCard label="지출" value={krwCompact(TOTAL_SPEND)} change={3.6} positiveIsGood={false} sparkline={[180, 210, 195, 230, 220, 250, 240]} />
+        <KpiCard label="ROAS" value={`${AVG_ROAS.toFixed(1)}x`} change={5.2} sparkline={[3.2, 3.4, 3.3, 3.5, 3.6, 3.4, 3.6]} />
+        <KpiCard label="전환수" value={TOTAL_CONVERSIONS.toLocaleString('ko-KR')} change={15.3} sparkline={[120, 135, 128, 145, 152, 160, 155]} />
+        <KpiCard label="CTR" value={`${(TOTAL_LINK_CLICKS / TOTAL_IMPRESSIONS * 100).toFixed(2)}%`} change={4.1} sparkline={[2.5, 2.7, 2.6, 2.8, 2.9, 2.7, 2.8]} />
       </Box>
 
-      {/* ── Row 2: Funnel chart | Scatter chart ── */}
+      {/* ── Row 2: 소재 랭킹 (전체 너비, 핵심 영역) ── */}
+      <ChartCard title="🏆 소재 랭킹 — 영상별 광고 성과">
+        <CreativeCarousel items={carouselItems} onCardClick={openDetail} />
+      </ChartCard>
+
+      {/* ── Row 3: CTR 추이 | 전환 퍼널 | 산점도 (3열) ── */}
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+          gridTemplateColumns: { xs: '1fr', md: '1fr 1fr 1fr' },
           gap: 1.5,
         }}
       >
+        <ChartCard title="CTR 추이">
+          <EChartWrapper option={ctrTrendOption} height={260} />
+        </ChartCard>
         <ChartCard title="전환 퍼널">
-          <EChartWrapper option={funnelChartOption} height={280} />
+          <EChartWrapper option={funnelChartOption} height={260} />
         </ChartCard>
         <ChartCard title="소재별 성과 분석 (산점도)">
-          <ScatterChart data={scatterData} height={280} />
+          <ScatterChart data={scatterData} height={260} />
         </ChartCard>
       </Box>
 
-      {/* ── Row 3: Full creative table ── */}
+      {/* ── Row 4: 전체 소재 성과 테이블 ── */}
       <ChartCard title="전체 광고 소재 성과 분석">
         <CreativeTable rows={tableRows} onRowClick={openDetail} />
       </ChartCard>
