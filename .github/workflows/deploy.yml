@@ -47,6 +47,7 @@ jobs:
       - run: pnpm --filter @egnis/core-meta-ads test
 
   # D1 마이그레이션은 로컬에서 수동 실행:
+
   # cd apps/collector && npx wrangler d1 migrations apply egnis-agent-marketing-db --remote
 
   deploy-collector:
