@@ -1,13 +1,24 @@
 import { z } from 'zod'
 import { eq, and, sql, desc, sum } from 'drizzle-orm'
 import dayjs from 'dayjs'
+import utc from 'dayjs/plugin/utc'
+import timezone from 'dayjs/plugin/timezone'
+dayjs.extend(utc)
+dayjs.extend(timezone)
+import type { D1Client } from '@egnis/infra-d1'
 import {
   todaySpend,
   dailyInsights,
   campaigns,
   ads,
   adCreatives,
+  metaAdAccounts,
 } from '@egnis/infra-d1'
+
+async function getAccountTz(d1: D1Client, accountId: string): Promise<string> {
+  const row = (await d1.select({ tz: metaAdAccounts.timezoneName }).from(metaAdAccounts).where(eq(metaAdAccounts.accountId, accountId)).limit(1))[0]
+  return row?.tz ?? 'Asia/Seoul'
+}
 import { router, protectedProcedure } from '@egnis/trpc-context'
 
 /**
@@ -270,7 +281,8 @@ export const dashboardRouter = router({
       }),
     )
     .query(async ({ ctx, input }) => {
-      const last7 = dayjs().subtract(7, 'day').format('YYYY-MM-DD')
+      const tz = await getAccountTz(ctx.d1, input.accountId)
+      const last7 = dayjs().tz(tz).subtract(7, 'day').format('YYYY-MM-DD')
 
       const rows = await ctx.d1
         .select({
@@ -361,7 +373,8 @@ export const dashboardRouter = router({
       }),
     )
     .query(async ({ ctx, input }) => {
-      const last7 = dayjs().subtract(7, 'day').format('YYYY-MM-DD')
+      const tz = await getAccountTz(ctx.d1, input.accountId)
+      const last7 = dayjs().tz(tz).subtract(7, 'day').format('YYYY-MM-DD')
 
       // Aggregate ad-level insights
       const rows = await ctx.d1
