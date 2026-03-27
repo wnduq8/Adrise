@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { dailyInsights } from '@egnis/infra-d1'
 import { withRetry, type CollectorJob, type CollectorDeps } from '@egnis/core-collector'
 import { isRetryableMetaError } from '../client'
-import { createMetaClientFromDeps, executeJobForAllAccounts } from '../utils'
+import { createMetaClientFromDeps, executeJobForAllAccounts, daysAgoForTz } from '../utils'
 
 const INSIGHT_FIELDS = 'account_id,campaign_id,adset_id,ad_id,impressions,reach,frequency,clicks,inline_link_clicks,outbound_clicks,spend,cpc,cpm,cpp,ctr,inline_link_click_ctr,cost_per_inline_link_click,cost_per_unique_click,actions,action_values,conversions,conversion_values,cost_per_action_type,cost_per_unique_action_type,purchase_roas,website_purchase_roas,video_play_actions,video_p25_watched_actions,video_p50_watched_actions,video_p75_watched_actions,video_p95_watched_actions,video_p100_watched_actions,video_avg_time_watched_actions,cost_per_thruplay,inline_post_engagement,cost_per_outbound_click,results,cost_per_result,objective,optimization_goal'
 
@@ -140,9 +140,9 @@ async function fetchInsightsForRange(deps: CollectorDeps, accountId: string, sin
 }
 
 /** 계정 추가 시 1회 백필 (D-30~D-1). */
-export async function fetchBackfillInsightsForAccount(deps: CollectorDeps, accountId: string): Promise<number> {
-  const since = dayjs().subtract(30, 'day').format('YYYY-MM-DD')
-  const until = dayjs().subtract(1, 'day').format('YYYY-MM-DD')
+export async function fetchBackfillInsightsForAccount(deps: CollectorDeps, accountId: string, tz: string = 'Asia/Seoul'): Promise<number> {
+  const since = daysAgoForTz(tz, 30)
+  const until = daysAgoForTz(tz, 1)
   return fetchInsightsForRange(deps, accountId, since, until)
 }
 
@@ -178,10 +178,10 @@ export async function fetchInsightsChunk(deps: CollectorDeps, accountId: string,
 }
 
 /** Backfill용 7일 청크 목록 생성. */
-export function buildBackfillChunks(days: number = 30): { since: string; until: string }[] {
+export function buildBackfillChunks(tz: string = 'Asia/Seoul', days: number = 30): { since: string; until: string }[] {
   const chunks: { since: string; until: string }[] = []
-  let cursor = dayjs().subtract(days, 'day')
-  const end = dayjs().subtract(1, 'day')
+  let cursor = dayjs(daysAgoForTz(tz, days))
+  const end = dayjs(daysAgoForTz(tz, 1))
 
   while (cursor.isBefore(end) || cursor.isSame(end)) {
     const chunkEnd = cursor.add(MAX_DAYS_PER_CHUNK - 1, 'day')
@@ -194,9 +194,9 @@ export function buildBackfillChunks(days: number = 30): { since: string; until: 
 }
 
 /** 매일 어트리뷰션 보정 (D-5~D-1) — daily workflow Step에서 호출. */
-export async function fetchDailyInsightsForAccount(deps: CollectorDeps, accountId: string): Promise<number> {
-  const since = dayjs().subtract(5, 'day').format('YYYY-MM-DD')
-  const until = dayjs().subtract(1, 'day').format('YYYY-MM-DD')
+export async function fetchDailyInsightsForAccount(deps: CollectorDeps, accountId: string, tz: string = 'Asia/Seoul'): Promise<number> {
+  const since = daysAgoForTz(tz, 5)
+  const until = daysAgoForTz(tz, 1)
   return fetchInsightsForRange(deps, accountId, since, until)
 }
 

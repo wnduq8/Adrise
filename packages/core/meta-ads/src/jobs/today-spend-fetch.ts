@@ -1,8 +1,8 @@
-import dayjs from 'dayjs'
 import { eq, sql, inArray } from 'drizzle-orm'
 import { metaAdAccounts, todaySpend, campaigns } from '@egnis/infra-d1'
 import { withRetry, type CollectorJob, type AccountResult } from '@egnis/core-collector'
 import { MetaClient, isRetryableMetaError } from '../client'
+import { todayForTz } from '../utils'
 
 const TODAY_FIELDS = 'campaign_id,campaign_name,spend,impressions,clicks'
 
@@ -24,18 +24,18 @@ export const todaySpendFetchJob: CollectorJob = {
     await client.verifyToken()
 
     const activeAccounts = await deps.d1
-      .select({ accountId: metaAdAccounts.accountId, name: metaAdAccounts.name })
+      .select({ accountId: metaAdAccounts.accountId, name: metaAdAccounts.name, timezoneName: metaAdAccounts.timezoneName })
       .from(metaAdAccounts)
       .where(eq(metaAdAccounts.isActive, true))
 
-    const today = dayjs().format('YYYY-MM-DD')
-    const timeRange = JSON.stringify({ since: today, until: today })
     const now = sql`datetime('now')`
 
     let processed = 0
     const accountResults: AccountResult[] = []
 
-    for (const { accountId, name } of activeAccounts) {
+    for (const { accountId, name, timezoneName } of activeAccounts) {
+      const today = todayForTz(timezoneName ?? 'Asia/Seoul')
+      const timeRange = JSON.stringify({ since: today, until: today })
       const accountName = name ?? undefined
       try {
         const rows = await withRetry(

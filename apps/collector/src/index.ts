@@ -1,4 +1,9 @@
 import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc";
+import tz from "dayjs/plugin/timezone";
+
+dayjs.extend(utc);
+dayjs.extend(tz);
 import {eq} from "drizzle-orm";
 import {envSchema} from "./env";
 import {createD1Client, metaAdAccounts} from "@egnis/infra-d1";
@@ -36,7 +41,7 @@ export default {
 
       const env = envSchema.parse(rawEnv);
       const d1 = createD1Client(env.DB);
-      const id = `backfill-${accountId}-${dayjs().format("YYYY-MM-DD-HHmmss")}`;
+      const id = `backfill-${accountId}-${dayjs().tz("Asia/Seoul").format("YYYY-MM-DD-HHmmss")}`;
 
       // 계정 이름 조회
       const accountRow = await d1
@@ -63,7 +68,7 @@ export default {
                 {title: "계정", value: accountLabel, short: true},
                 {title: "Workflow ID", value: id, short: false},
               ],
-              footer: `egnis-collector | ${dayjs().format("YYYY-MM-DD HH:mm:ss")}`,
+              footer: `egnis-collector | ${dayjs().tz("Asia/Seoul").format("YYYY-MM-DD HH:mm:ss")}`,
             },
           ],
         });
@@ -81,7 +86,7 @@ export default {
                 {title: "계정", value: accountLabel, short: true},
                 {title: "Error", value: msg, short: false},
               ],
-              footer: `egnis-collector | ${dayjs().format("YYYY-MM-DD HH:mm:ss")}`,
+              footer: `egnis-collector | ${dayjs().tz("Asia/Seoul").format("YYYY-MM-DD HH:mm:ss")}`,
             },
           ],
         });
@@ -164,7 +169,7 @@ export default {
                   ? [{title: "계정별 결과", value: formatAccounts(result.accounts), short: false}]
                   : []),
               ],
-              footer: `egnis-collector | ${dayjs().format("YYYY-MM-DD HH:mm:ss")}`,
+              footer: `egnis-collector | ${dayjs().tz("Asia/Seoul").format("YYYY-MM-DD HH:mm:ss")}`,
             },
           ],
         });
@@ -181,7 +186,7 @@ export default {
                 {title: "Error", value: msg, short: false},
                 {title: "Duration", value: `${elapsed}s`, short: true},
               ],
-              footer: `egnis-collector | ${dayjs().format("YYYY-MM-DD HH:mm:ss")}`,
+              footer: `egnis-collector | ${dayjs().tz("Asia/Seoul").format("YYYY-MM-DD HH:mm:ss")}`,
             },
           ],
         });
@@ -200,7 +205,7 @@ export default {
           .from(metaAdAccounts)
           .where(eq(metaAdAccounts.isActive, true));
 
-        const today = dayjs().format("YYYY-MM-DD");
+        const today = dayjs().tz("Asia/Seoul").format("YYYY-MM-DD");
         const created: string[] = [];
         const failed: string[] = [];
 
@@ -239,7 +244,7 @@ export default {
                   ? [{title: "실패 계정", value: failed.join("\n"), short: false}]
                   : []),
               ],
-              footer: `egnis-collector | ${dayjs().format("YYYY-MM-DD HH:mm:ss")}`,
+              footer: `egnis-collector | ${dayjs().tz("Asia/Seoul").format("YYYY-MM-DD HH:mm:ss")}`,
             },
           ],
         });
@@ -275,7 +280,7 @@ export default {
 
       case "0 0 * * *": {
         // KST 09:00 — Daily report + Weekly report (Monday only)
-        const isMonday = dayjs().day() === 1
+        const isMonday = dayjs().tz("Asia/Seoul").day() === 1
         ctx.waitUntil(
           (async () => {
             const dailySent = await sendDailyReports({ d1, kv, env: envMap })

@@ -1,9 +1,8 @@
-import dayjs from 'dayjs'
 import { sql } from 'drizzle-orm'
 import { dailyInsightsBreakdowns } from '@egnis/infra-d1'
 import { withRetry, type CollectorJob, type CollectorDeps } from '@egnis/core-collector'
 import { isRetryableMetaError } from '../client'
-import { createMetaClientFromDeps, executeJobForAllAccounts } from '../utils'
+import { createMetaClientFromDeps, executeJobForAllAccounts, daysAgoForTz } from '../utils'
 
 const BREAKDOWN_FIELDS = 'account_id,campaign_id,adset_id,ad_id,impressions,reach,clicks,spend,cpc,cpm,ctr,actions,action_values'
 
@@ -17,10 +16,10 @@ const BREAKDOWN_CONFIGS = [
 const ACTIVE_CAMPAIGN_FILTER = JSON.stringify([{ field: 'campaign.effective_status', operator: 'IN', value: ['ACTIVE', 'PAUSED'] }])
 
 /** 단일 계정 Breakdown 수집 — Workflow Step에서 호출. */
-export async function fetchBreakdownsForAccount(deps: CollectorDeps, accountId: string): Promise<number> {
+export async function fetchBreakdownsForAccount(deps: CollectorDeps, accountId: string, tz: string = 'Asia/Seoul'): Promise<number> {
   const client = createMetaClientFromDeps(deps.env)
 
-  const yesterday = dayjs().subtract(1, 'day').format('YYYY-MM-DD')
+  const yesterday = daysAgoForTz(tz, 1)
   const timeRange = JSON.stringify({ since: yesterday, until: yesterday })
   const now = sql`datetime('now')`
 

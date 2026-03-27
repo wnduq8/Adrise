@@ -47,12 +47,13 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
       },
     }
 
-    // 계정 이름 조회
+    // 계정 이름 + 타임존 조회
     const accountRow = await deps.d1
-      .select({ name: metaAdAccounts.name })
+      .select({ name: metaAdAccounts.name, timezoneName: metaAdAccounts.timezoneName })
       .from(metaAdAccounts)
       .where(eq(metaAdAccounts.accountId, accountId))
       .limit(1)
+    const tz = accountRow[0]?.timezoneName ?? 'Asia/Seoul'
     const accountLabel = accountRow[0]?.name
       ? `${accountRow[0].name}(\`${accountId}\`)`
       : `\`${accountId}\``
@@ -112,7 +113,7 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
       // Step 4: 인사이트 수집
       if (isBackfill) {
         // Backfill: 7일 청크별로 별도 step 실행 (timeout 방지)
-        const chunks = buildBackfillChunks(30)
+        const chunks = buildBackfillChunks(tz, 30)
         let totalInsights = 0
 
         for (let i = 0; i < chunks.length; i++) {
@@ -136,7 +137,7 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
           'insights-fetch',
           { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
           async () => {
-            const result = await fetchDailyInsightsForAccount(deps, accountId)
+            const result = await fetchDailyInsightsForAccount(deps, accountId, tz)
             console.log(`[workflow:${accountId}] daily-insights(D-5): ${result} records`)
             return result
           },
@@ -149,7 +150,7 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
         'breakdowns-fetch',
         { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
         async () => {
-          const result = await fetchBreakdownsForAccount(deps, accountId)
+          const result = await fetchBreakdownsForAccount(deps, accountId, tz)
           console.log(`[workflow:${accountId}] breakdowns-fetch: ${result} records`)
           return result
         },

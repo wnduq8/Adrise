@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { dailyInsights } from '@egnis/infra-d1'
 import { withRetry, type CollectorJob, type CollectorDeps, type AccountResult } from '@egnis/core-collector'
 import { isRetryableMetaError } from '../client'
-import { createMetaClientFromDeps, getActiveAccounts } from '../utils'
+import { createMetaClientFromDeps, getActiveAccounts, todayForTz } from '../utils'
 
 /**
  * 실시간 수집용 핵심 필드 21개.
@@ -60,10 +60,10 @@ function mapRealtimeInsightRow(row: Record<string, any>, now: ReturnType<typeof 
 }
 
 /** 단일 계정 실시간 인사이트 수집 (오늘, ad 레벨). */
-export async function fetchRealtimeInsightsForAccount(deps: CollectorDeps, accountId: string): Promise<number> {
+export async function fetchRealtimeInsightsForAccount(deps: CollectorDeps, accountId: string, tz: string = 'Asia/Seoul'): Promise<number> {
   const client = createMetaClientFromDeps(deps.env)
 
-  const today = dayjs().format('YYYY-MM-DD')
+  const today = todayForTz(tz)
   const timeRange = JSON.stringify({ since: today, until: today })
   const now = sql`datetime('now')`
 
@@ -130,7 +130,7 @@ export const realtimeInsightsFetchJob: CollectorJob = {
     let totalProcessed = 0
     const accounts: AccountResult[] = []
 
-    for (const { accountId, name } of activeAccounts) {
+    for (const { accountId, name, timezoneName } of activeAccounts) {
       const accountName = name ?? undefined
 
       // KV dedup: 25분 이내 수집 완료 → skip
@@ -142,7 +142,7 @@ export const realtimeInsightsFetchJob: CollectorJob = {
       }
 
       try {
-        const processed = await fetchRealtimeInsightsForAccount(deps, accountId)
+        const processed = await fetchRealtimeInsightsForAccount(deps, accountId, timezoneName)
         totalProcessed += processed
 
         // KV에 마지막 수집 시간 기록 (TTL 1시간 자동 정리)
