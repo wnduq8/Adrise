@@ -22,3 +22,6 @@ export * from './sync-logs'
 
 // 알림
 export * from './alert-history'
+
+// 슬랙
+export * from './slack-config'

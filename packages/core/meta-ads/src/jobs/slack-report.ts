@@ -1,6 +1,6 @@
 import dayjs from 'dayjs'
 import { eq, and, sql } from 'drizzle-orm'
-import { metaAdAccounts, dailyInsights, todaySpend, ads, adCreatives } from '@egnis/infra-d1'
+import { metaAdAccounts, dailyInsights, todaySpend, ads, adCreatives, slackConfig, decrypt } from '@egnis/infra-d1'
 import { sendSlackBotMessage, formatSlackReport, type ReportData, type TopCreative, type AlertCampaign } from '@egnis/infra-slack'
 import { z } from 'zod'
 import { alertConfigSchema } from '@egnis/core-alerts'
@@ -121,25 +121,40 @@ const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
  * Called by collector cron at KST 09:00.
  */
 export async function sendDailyReports(deps: CollectorDeps): Promise<number> {
-  // Bot token is shared across all accounts
-  const botToken = await deps.kv.get('slack-bot-token', stringSchema)
-  if (!botToken) {
+  // Bot token from D1 (encrypted)
+  const encSecret = deps.env.ENCRYPTION_SECRET
+  if (!encSecret) {
+    console.log('[slack-report] No ENCRYPTION_SECRET, skipping')
+    return 0
+  }
+
+  const tokenRow = (await deps.d1.select().from(slackConfig).where(and(eq(slackConfig.type, 'bot_token'), eq(slackConfig.accountId, '_global'))).limit(1))[0]
+  if (!tokenRow || !tokenRow.iv) {
     console.log('[slack-report] No bot token configured, skipping all daily reports')
     return 0
   }
+
+  const botToken = await decrypt(tokenRow.value, tokenRow.iv, encSecret)
+
+  // Channel IDs from D1
+  const channelRows = await deps.d1.select().from(slackConfig).where(eq(slackConfig.type, 'channel'))
+  const channelMap = new Map<string, string>()
+  for (const r of channelRows) channelMap.set(r.accountId, r.value)
 
   const accounts = await deps.d1.select().from(metaAdAccounts).where(eq(metaAdAccounts.isActive, true))
   let sent = 0
 
   for (const account of accounts) {
     try {
-      // Check alert config
+      // Check alert config (KV — 알림 활성화 여부)
       const configRaw = await deps.kv.get(`alert-config:${account.accountId}`, stringSchema)
       if (!configRaw) continue
       const config = alertConfigSchema.parse(JSON.parse(configRaw))
-      if (!config.reportAlerts.daily || !config.slackChannel) continue
+      if (!config.reportAlerts.daily) continue
 
-      const channelId = config.slackChannel
+      // Channel ID from D1
+      const channelId = channelMap.get(account.accountId)
+      if (!channelId) continue
 
       // Aggregate data
       const yesterday = dayjs().subtract(1, 'day').format('YYYY-MM-DD')
@@ -182,11 +197,20 @@ export async function sendDailyReports(deps: CollectorDeps): Promise<number> {
  * Called by collector cron on Monday KST 09:00.
  */
 export async function sendWeeklyReports(deps: CollectorDeps): Promise<number> {
-  const botToken = await deps.kv.get('slack-bot-token', stringSchema)
-  if (!botToken) {
+  const encSecret = deps.env.ENCRYPTION_SECRET
+  if (!encSecret) return 0
+
+  const tokenRow = (await deps.d1.select().from(slackConfig).where(and(eq(slackConfig.type, 'bot_token'), eq(slackConfig.accountId, '_global'))).limit(1))[0]
+  if (!tokenRow || !tokenRow.iv) {
     console.log('[slack-report] No bot token configured, skipping all weekly reports')
     return 0
   }
+
+  const botToken = await decrypt(tokenRow.value, tokenRow.iv, encSecret)
+
+  const channelRows = await deps.d1.select().from(slackConfig).where(eq(slackConfig.type, 'channel'))
+  const channelMap = new Map<string, string>()
+  for (const r of channelRows) channelMap.set(r.accountId, r.value)
 
   const accounts = await deps.d1.select().from(metaAdAccounts).where(eq(metaAdAccounts.isActive, true))
   let sent = 0
@@ -196,9 +220,10 @@ export async function sendWeeklyReports(deps: CollectorDeps): Promise<number> {
       const configRaw = await deps.kv.get(`alert-config:${account.accountId}`, stringSchema)
       if (!configRaw) continue
       const config = alertConfigSchema.parse(JSON.parse(configRaw))
-      if (!config.reportAlerts.weekly || !config.slackChannel) continue
+      if (!config.reportAlerts.weekly) continue
 
-      const channelId = config.slackChannel
+      const channelId = channelMap.get(account.accountId)
+      if (!channelId) continue
 
       // This week = last Monday to Sunday
       const lastSunday = dayjs().subtract(1, 'day')

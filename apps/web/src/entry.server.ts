@@ -5,7 +5,7 @@ import {
   defaultStreamHandler,
 } from '@tanstack/react-start/server'
 import { eq, and, sql } from 'drizzle-orm'
-import { createD1Client, emaUsers, ads, adsets, adCreatives, adVideos, campaigns as campaignsTable, dailyInsights } from '@egnis/infra-d1'
+import { createD1Client, emaUsers, ads, adsets, adCreatives, adVideos, campaigns as campaignsTable, dailyInsights, slackConfig, encrypt, decrypt } from '@egnis/infra-d1'
 import {
   isAllowedDomain,
   computeSessionExpiry,
@@ -32,6 +32,7 @@ type Bindings = {
   KV: KVNamespace
   GOOGLE_CLIENT_ID: string
   GOOGLE_CLIENT_SECRET: string
+  ENCRYPTION_SECRET: string
 }
 
 const app = new Hono<{ Bindings: Bindings }>()
@@ -202,7 +203,7 @@ app.get('/api/auth/me', async (c) => {
 
 /* ──── Admin API Routes ──── */
 
-/** Save Slack Bot Token — 워크스페이스 전체 1개 (admin only) */
+/** Save Slack Bot Token — 워크스페이스 전체 1개, AES-GCM 암호화 (admin only) */
 app.post('/api/admin/slack-bot-token', async (c) => {
   const user = await resolveSessionUser(c.env.KV, c.req.raw)
   if (!user || user.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
@@ -210,17 +211,38 @@ app.post('/api/admin/slack-bot-token', async (c) => {
   const body = await c.req.json<{ token: string }>()
   if (!body.token) return c.json({ error: 'token required' }, 400)
 
-  await c.env.KV.put('slack-bot-token', body.token)
+  const d1 = createD1Client(c.env.DB)
+  const { encrypted, iv } = await encrypt(body.token, c.env.ENCRYPTION_SECRET)
+
+  await d1.delete(slackConfig).where(and(eq(slackConfig.type, 'bot_token'), eq(slackConfig.accountId, '_global')))
+  await d1.insert(slackConfig).values({
+    type: 'bot_token',
+    accountId: '_global',
+    value: encrypted,
+    iv,
+    updatedAt: new Date().toISOString(),
+  })
   return c.json({ success: true })
 })
 
-/** Get Slack Bot Token (admin only) */
+/** Get Slack Bot Token 존재 여부 (admin only, 토큰 값은 마스킹) */
 app.get('/api/admin/slack-bot-token', async (c) => {
   const user = await resolveSessionUser(c.env.KV, c.req.raw)
   if (!user || user.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
 
-  const token = await c.env.KV.get('slack-bot-token')
-  return c.json({ token: token ?? '' })
+  const d1 = createD1Client(c.env.DB)
+  const row = (await d1.select().from(slackConfig).where(and(eq(slackConfig.type, 'bot_token'), eq(slackConfig.accountId, '_global'))).limit(1))[0]
+
+  if (!row) return c.json({ exists: false, maskedToken: '' })
+
+  // Decrypt to show masked version
+  try {
+    const token = await decrypt(row.value, row.iv!, c.env.ENCRYPTION_SECRET)
+    const masked = token.slice(0, 10) + '...' + token.slice(-4)
+    return c.json({ exists: true, maskedToken: masked })
+  } catch {
+    return c.json({ exists: true, maskedToken: 'xoxb-***' })
+  }
 })
 
 /** Delete Slack Bot Token (admin only) */
@@ -228,8 +250,40 @@ app.delete('/api/admin/slack-bot-token', async (c) => {
   const user = await resolveSessionUser(c.env.KV, c.req.raw)
   if (!user || user.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
 
-  await c.env.KV.delete('slack-bot-token')
+  const d1 = createD1Client(c.env.DB)
+  await d1.delete(slackConfig).where(and(eq(slackConfig.type, 'bot_token'), eq(slackConfig.accountId, '_global')))
   return c.json({ success: true })
+})
+
+/** Save channel ID for an account (admin only) */
+app.post('/api/admin/slack-channel', async (c) => {
+  const user = await resolveSessionUser(c.env.KV, c.req.raw)
+  if (!user || user.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
+
+  const body = await c.req.json<{ accountId: string; channelId: string }>()
+  if (!body.accountId || !body.channelId) return c.json({ error: 'accountId and channelId required' }, 400)
+
+  const d1 = createD1Client(c.env.DB)
+  await d1.delete(slackConfig).where(and(eq(slackConfig.type, 'channel'), eq(slackConfig.accountId, body.accountId)))
+  await d1.insert(slackConfig).values({
+    type: 'channel',
+    accountId: body.accountId,
+    value: body.channelId,
+    updatedAt: new Date().toISOString(),
+  })
+  return c.json({ success: true })
+})
+
+/** Get channel IDs for all accounts (admin only) */
+app.get('/api/admin/slack-channels', async (c) => {
+  const user = await resolveSessionUser(c.env.KV, c.req.raw)
+  if (!user || user.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
+
+  const d1 = createD1Client(c.env.DB)
+  const rows = await d1.select().from(slackConfig).where(eq(slackConfig.type, 'channel'))
+  const channels: Record<string, string> = {}
+  for (const r of rows) channels[r.accountId] = r.value
+  return c.json({ channels })
 })
 
 /* ──── Share Routes ──── */

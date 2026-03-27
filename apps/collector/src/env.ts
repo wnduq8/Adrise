@@ -17,6 +17,8 @@ export const envSchema = z.object({
   META_API_VERSION: z.string().default('v25.0'),
   /** Meta Graph API base URL. */
   META_API_BASE_URL: z.string().default('https://graph.facebook.com/v25.0'),
+  /** Encryption secret for sensitive data (Slack bot token). */
+  ENCRYPTION_SECRET: z.string().default(''),
 })
 
 export type Env = z.infer<typeof envSchema>

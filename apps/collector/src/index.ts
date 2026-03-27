@@ -123,6 +123,7 @@ export default {
       META_ACCESS_TOKEN: env.META_ACCESS_TOKEN,
       META_API_VERSION: env.META_API_VERSION,
       META_API_BASE_URL: env.META_API_BASE_URL,
+      ENCRYPTION_SECRET: env.ENCRYPTION_SECRET,
     };
 
     /** 계정별 결과를 Slack 필드 문자열로 변환. */
