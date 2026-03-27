@@ -2,12 +2,7 @@ import { router, protectedProcedure } from '@egnis/trpc-context'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { eq, and, sql, desc, sum } from 'drizzle-orm'
-import dayjs from 'dayjs'
-import utc from 'dayjs/plugin/utc'
-import timezone from 'dayjs/plugin/timezone'
-dayjs.extend(utc)
-dayjs.extend(timezone)
-import type { D1Client } from '@egnis/infra-d1'
+import { getAccountTimezone, tzNow } from '@egnis/core-datetime'
 import {
   adVideos,
   adCreatives,
@@ -15,13 +10,7 @@ import {
   adsets,
   campaigns,
   dailyInsights,
-  metaAdAccounts,
 } from '@egnis/infra-d1'
-
-async function getAccountTz(d1: D1Client, accountId: string): Promise<string> {
-  const row = (await d1.select({ tz: metaAdAccounts.timezoneName }).from(metaAdAccounts).where(eq(metaAdAccounts.accountId, accountId)).limit(1))[0]
-  return row?.tz ?? 'Asia/Seoul'
-}
 
 /**
  * tRPC router for creative/video management and performance analysis.
@@ -113,10 +102,10 @@ export const creativesRouter = router({
       }),
     )
     .query(async ({ ctx, input }) => {
-      const tz = await getAccountTz(ctx.d1, input.accountId)
+      const tz = await getAccountTimezone(ctx.d1, input.accountId)
       const dateStart =
-        input.dateStart ?? dayjs().tz(tz).subtract(30, 'day').format('YYYY-MM-DD')
-      const dateEnd = input.dateEnd ?? dayjs().tz(tz).format('YYYY-MM-DD')
+        input.dateStart ?? tzNow(tz).subtract(30, 'day').format('YYYY-MM-DD')
+      const dateEnd = input.dateEnd ?? tzNow(tz).format('YYYY-MM-DD')
 
       // Get all videos for this account
       const videoRows = await ctx.d1
@@ -296,8 +285,8 @@ export const creativesRouter = router({
     .query(async ({ ctx, input }) => {
       const tz = "Asia/Seoul"
       const dateStart =
-        input.dateStart ?? dayjs().tz(tz).subtract(30, 'day').format('YYYY-MM-DD')
-      const dateEnd = input.dateEnd ?? dayjs().tz(tz).format('YYYY-MM-DD')
+        input.dateStart ?? tzNow(tz).subtract(30, 'day').format('YYYY-MM-DD')
+      const dateEnd = input.dateEnd ?? tzNow(tz).format('YYYY-MM-DD')
 
       // Video metadata
       const videoRows = await ctx.d1
@@ -451,8 +440,8 @@ export const creativesRouter = router({
     .query(async ({ ctx, input }) => {
       const tz = "Asia/Seoul"
       const dateStart =
-        input.dateStart ?? dayjs().tz(tz).subtract(30, 'day').format('YYYY-MM-DD')
-      const dateEnd = input.dateEnd ?? dayjs().tz(tz).format('YYYY-MM-DD')
+        input.dateStart ?? tzNow(tz).subtract(30, 'day').format('YYYY-MM-DD')
+      const dateEnd = input.dateEnd ?? tzNow(tz).format('YYYY-MM-DD')
 
       // Resolve video -> ads
       const creativeRows = await ctx.d1
@@ -527,7 +516,7 @@ export const creativesRouter = router({
     .input(z.object({ videoId: z.string() }))
     .query(async ({ ctx, input }) => {
       const tz = "Asia/Seoul"
-      const last30 = dayjs().tz(tz).subtract(30, 'day').format('YYYY-MM-DD')
+      const last30 = tzNow(tz).subtract(30, 'day').format('YYYY-MM-DD')
 
       // Find ads via creatives
       const creativeRows = await ctx.d1
@@ -631,10 +620,10 @@ export const creativesRouter = router({
       }),
     )
     .query(async ({ ctx, input }) => {
-      const tz = await getAccountTz(ctx.d1, input.accountId)
+      const tz = await getAccountTimezone(ctx.d1, input.accountId)
       const dateStart =
-        input.dateStart ?? dayjs().tz(tz).subtract(7, 'day').format('YYYY-MM-DD')
-      const dateEnd = input.dateEnd ?? dayjs().tz(tz).format('YYYY-MM-DD')
+        input.dateStart ?? tzNow(tz).subtract(7, 'day').format('YYYY-MM-DD')
+      const dateEnd = input.dateEnd ?? tzNow(tz).format('YYYY-MM-DD')
 
       // 1. Start from insights — only ads with actual data
       const insightRows = await ctx.d1
@@ -772,9 +761,9 @@ export const creativesRouter = router({
     .query(async ({ ctx, input }) => {
       const tz = "Asia/Seoul"
       const dateStart =
-        input.dateStart ?? dayjs().tz(tz).subtract(30, 'day').format('YYYY-MM-DD')
-      const dateEnd = input.dateEnd ?? dayjs().tz(tz).format('YYYY-MM-DD')
-      const trendStart = dayjs().tz(tz).subtract(7, 'day').format('YYYY-MM-DD')
+        input.dateStart ?? tzNow(tz).subtract(30, 'day').format('YYYY-MM-DD')
+      const dateEnd = input.dateEnd ?? tzNow(tz).format('YYYY-MM-DD')
+      const trendStart = tzNow(tz).subtract(7, 'day').format('YYYY-MM-DD')
 
       // Ad metadata
       const adRow = (await ctx.d1

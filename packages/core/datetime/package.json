@@ -1,0 +1,21 @@
+{
+  "name": "@egnis/core-datetime",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@egnis/infra-d1": "workspace:*",
+    "dayjs": "^1.11.0",
+    "drizzle-orm": "^0.39.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.0.0",
+    "typescript": "^5.7.0"
+  }
+}

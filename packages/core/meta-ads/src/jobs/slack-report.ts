@@ -1,9 +1,4 @@
-import dayjs from "dayjs";
-import utc from "dayjs/plugin/utc";
-import timezone from "dayjs/plugin/timezone";
-
-dayjs.extend(utc);
-dayjs.extend(timezone);
+import {dayjs, tzNow} from "@egnis/core-datetime";
 import {eq, and, sql} from "drizzle-orm";
 import {
   metaAdAccounts,
@@ -249,7 +244,7 @@ export async function sendDailyReports(deps: CollectorDeps): Promise<number> {
 
       // Aggregate data — 광고 계정의 timezone 기준
       const accountTz = account.timezoneName ?? "Asia/Seoul";
-      const now = dayjs().tz(accountTz);
+      const now = tzNow(accountTz);
       const yesterday = now.subtract(1, "day").format("YYYY-MM-DD");
       const dayBefore = now.subtract(2, "day").format("YYYY-MM-DD");
 
@@ -368,7 +363,7 @@ export async function sendWeeklyReports(deps: CollectorDeps): Promise<number> {
 
       // This week = last Monday to Sunday — 광고 계정 timezone 기준
       const accountTz = account.timezoneName ?? "Asia/Seoul";
-      const lastSunday = dayjs().tz(accountTz).subtract(1, "day");
+      const lastSunday = tzNow(accountTz).subtract(1, "day");
       const lastMonday = lastSunday.subtract(6, "day");
       const prevSunday = lastMonday.subtract(1, "day");
       const prevMonday = prevSunday.subtract(6, "day");

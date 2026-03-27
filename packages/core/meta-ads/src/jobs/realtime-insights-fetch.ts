@@ -1,4 +1,3 @@
-import dayjs from 'dayjs'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { dailyInsights } from '@egnis/infra-d1'

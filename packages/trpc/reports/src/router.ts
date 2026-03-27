@@ -1,24 +1,13 @@
 import { router, protectedProcedure } from '@egnis/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, sum } from 'drizzle-orm'
-import dayjs from 'dayjs'
-import utc from 'dayjs/plugin/utc'
-import timezone from 'dayjs/plugin/timezone'
-dayjs.extend(utc)
-dayjs.extend(timezone)
+import { getAccountTimezone, tzNow } from '@egnis/core-datetime'
 import type { D1Client } from '@egnis/infra-d1'
 import {
   dailyInsights,
   todaySpend,
   campaigns,
-  metaAdAccounts,
 } from '@egnis/infra-d1'
-
-/** Get account timezone from D1, fallback to Asia/Seoul */
-async function getAccountTz(d1: D1Client, accountId: string): Promise<string> {
-  const row = (await d1.select({ tz: metaAdAccounts.timezoneName }).from(metaAdAccounts).where(eq(metaAdAccounts.accountId, accountId)).limit(1))[0]
-  return row?.tz ?? 'Asia/Seoul'
-}
 
 /**
  * tRPC router for periodic reports (daily, weekly, monthly).
@@ -248,9 +237,9 @@ export const reportsRouter = router({
   getDaily: protectedProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
-      const tz = await getAccountTz(ctx.d1, input.accountId)
-      const today = dayjs().tz(tz).format('YYYY-MM-DD')
-      const yesterday = dayjs().tz(tz).subtract(1, 'day').format('YYYY-MM-DD')
+      const tz = await getAccountTimezone(ctx.d1, input.accountId)
+      const today = tzNow(tz).format('YYYY-MM-DD')
+      const yesterday = tzNow(tz).subtract(1, 'day').format('YYYY-MM-DD')
 
       // Today from today_spend (real-time)
       const todayRows = await ctx.d1
@@ -320,9 +309,9 @@ export const reportsRouter = router({
   getDailyDetail: protectedProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
-      const tz = await getAccountTz(ctx.d1, input.accountId)
-      const today = dayjs().tz(tz).format('YYYY-MM-DD')
-      const yesterday = dayjs().tz(tz).subtract(1, 'day').format('YYYY-MM-DD')
+      const tz = await getAccountTimezone(ctx.d1, input.accountId)
+      const today = tzNow(tz).format('YYYY-MM-DD')
+      const yesterday = tzNow(tz).subtract(1, 'day').format('YYYY-MM-DD')
 
       const currentKpis = await aggregateAccountKpis(
         ctx.d1,
@@ -368,8 +357,8 @@ export const reportsRouter = router({
   getWeekly: protectedProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
-      const tz = await getAccountTz(ctx.d1, input.accountId)
-      const now = dayjs().tz(tz)
+      const tz = await getAccountTimezone(ctx.d1, input.accountId)
+      const now = tzNow(tz)
       const thisWeekStart = now.startOf('week').add(1, 'day').format('YYYY-MM-DD')
       const thisWeekEnd = now.format('YYYY-MM-DD')
       const lastWeekStart = now.startOf('week').add(1, 'day').subtract(7, 'day').format('YYYY-MM-DD')
@@ -414,8 +403,8 @@ export const reportsRouter = router({
   getMonthly: protectedProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
-      const tz = await getAccountTz(ctx.d1, input.accountId)
-      const now = dayjs().tz(tz)
+      const tz = await getAccountTimezone(ctx.d1, input.accountId)
+      const now = tzNow(tz)
       const thisMonthStart = now.startOf('month').format('YYYY-MM-DD')
       const thisMonthEnd = now.format('YYYY-MM-DD')
       const lastMonthStart = now.subtract(1, 'month').startOf('month').format('YYYY-MM-DD')
@@ -468,8 +457,8 @@ export const reportsRouter = router({
       }),
     )
     .query(async ({ ctx, input }) => {
-      const tz = await getAccountTz(ctx.d1, input.accountId)
-      const now = dayjs().tz(tz)
+      const tz = await getAccountTimezone(ctx.d1, input.accountId)
+      const now = tzNow(tz)
       const startDate = input.dateStart ?? now.subtract(input.days, 'day').format('YYYY-MM-DD')
       const endDate = input.dateEnd ?? now.format('YYYY-MM-DD')
 

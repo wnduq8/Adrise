@@ -1,5 +1,5 @@
 export { getActiveAccountIds, getActiveAccounts, getAccountTimezone } from './account-queries'
-export { todayForTz, daysAgoForTz, nowForTz } from './date-helpers'
+export { todayForTz, daysAgoForTz } from './date-helpers'
 export { createMetaClientFromDeps } from './client-factory'
 export { executeJobForAllAccounts } from './job-executor'
 export { batchFetchByIds } from './batch-fetch'

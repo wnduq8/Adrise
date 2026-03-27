@@ -22,12 +22,4 @@ export async function getActiveAccounts(d1: D1Client): Promise<{ accountId: stri
   return rows.map((r) => ({ ...r, timezoneName: r.timezoneName ?? 'Asia/Seoul' }))
 }
 
-/** 단일 계정 timezone 조회. */
-export async function getAccountTimezone(d1: D1Client, accountId: string): Promise<string> {
-  const rows = await d1
-    .select({ timezoneName: metaAdAccounts.timezoneName })
-    .from(metaAdAccounts)
-    .where(eq(metaAdAccounts.accountId, accountId))
-    .limit(1)
-  return rows[0]?.timezoneName ?? 'Asia/Seoul'
-}
+export {getAccountTimezone} from "@egnis/core-datetime";

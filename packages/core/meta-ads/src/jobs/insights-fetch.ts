@@ -1,4 +1,4 @@
-import dayjs from 'dayjs'
+import {dayjs} from '@egnis/core-datetime'
 import { sql } from 'drizzle-orm'
 import { dailyInsights } from '@egnis/infra-d1'
 import { withRetry, type CollectorJob, type CollectorDeps } from '@egnis/core-collector'

@@ -1,4 +1,5 @@
 import { WorkflowEntrypoint, type WorkflowStep, type WorkflowEvent } from 'cloudflare:workers'
+import { getAccountTimezone, kstNow } from '@egnis/core-datetime'
 import { createD1Client, metaAdAccounts } from '@egnis/infra-d1'
 import { createKVClient } from '@egnis/infra-kv'
 import { sendItSlackMessage } from '@egnis/infra-slack'
@@ -47,13 +48,15 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
       },
     }
 
-    // 계정 이름 + 타임존 조회
+    // 계정 타임존 조회 (5분 캐시)
+    const tz = await getAccountTimezone(deps.d1, accountId)
+
+    // 계정 이름 조회 (Slack 알림용)
     const accountRow = await deps.d1
-      .select({ name: metaAdAccounts.name, timezoneName: metaAdAccounts.timezoneName })
+      .select({ name: metaAdAccounts.name })
       .from(metaAdAccounts)
       .where(eq(metaAdAccounts.accountId, accountId))
       .limit(1)
-    const tz = accountRow[0]?.timezoneName ?? 'Asia/Seoul'
     const accountLabel = accountRow[0]?.name
       ? `${accountRow[0].name}(\`${accountId}\`)`
       : `\`${accountId}\``
@@ -176,7 +179,7 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
                 { title: 'Total Records', value: `${totalRecords}`, short: true },
                 { title: 'Step별 결과', value: stepSummary, short: false },
               ],
-              footer: `egnis-collector | ${new Date().toISOString().replace('T', ' ').slice(0, 19)}`,
+              footer: `egnis-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,
             }],
           })
           return 0
@@ -202,7 +205,7 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
                 { title: 'Error', value: msg, short: false },
                 { title: '완료된 Step', value: completedSteps, short: false },
               ],
-              footer: `egnis-collector | ${new Date().toISOString().replace('T', ' ').slice(0, 19)}`,
+              footer: `egnis-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,
             }],
           })
           return 0

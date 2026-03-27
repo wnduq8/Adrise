@@ -13,6 +13,9 @@ importers:
       '@egnis/core-collector':
         specifier: workspace:*
         version: link:../../packages/core/collector
+      '@egnis/core-datetime':
+        specifier: workspace:*
+        version: link:../../packages/core/datetime
       '@egnis/core-meta-ads':
         specifier: workspace:*
         version: link:../../packages/core/meta-ads
@@ -25,9 +28,6 @@ importers:
       '@egnis/infra-slack':
         specifier: workspace:*
         version: link:../../packages/infra/slack
-      dayjs:
-        specifier: ^1.11.0
-        version: 1.11.20
       drizzle-orm:
         specifier: ^0.39.0
         version: 0.39.3(@cloudflare/workers-types@4.20260317.1)(better-sqlite3@12.8.0)
@@ -226,6 +226,25 @@ importers:
         specifier: ^5.7.0
         version: 5.9.3
 
+  packages/core/datetime:
+    dependencies:
+      '@egnis/infra-d1':
+        specifier: workspace:*
+        version: link:../../infra/d1
+      dayjs:
+        specifier: ^1.11.0
+        version: 1.11.20
+      drizzle-orm:
+        specifier: ^0.39.0
+        version: 0.39.3(@cloudflare/workers-types@4.20260317.1)(better-sqlite3@12.8.0)
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: ^4.0.0
+        version: 4.20260317.1
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
   packages/core/greeting:
     dependencies:
       zod:
@@ -244,6 +263,9 @@ importers:
       '@egnis/core-collector':
         specifier: workspace:*
         version: link:../collector
+      '@egnis/core-datetime':
+        specifier: workspace:*
+        version: link:../datetime
       '@egnis/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
@@ -253,9 +275,6 @@ importers:
       '@egnis/infra-slack':
         specifier: workspace:*
         version: link:../../infra/slack
-      dayjs:
-        specifier: ^1.11.0
-        version: 1.11.20
       drizzle-orm:
         specifier: ^0.39.0
         version: 0.39.3(@cloudflare/workers-types@4.20260317.1)(better-sqlite3@12.8.0)
@@ -422,6 +441,9 @@ importers:
 
   packages/trpc/creatives:
     dependencies:
+      '@egnis/core-datetime':
+        specifier: workspace:*
+        version: link:../../core/datetime
       '@egnis/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
@@ -431,9 +453,6 @@ importers:
       '@trpc/server':
         specifier: ^11.0.0
         version: 11.15.0(typescript@5.9.3)
-      dayjs:
-        specifier: ^1.11.0
-        version: 1.11.20
       drizzle-orm:
         specifier: ^0.39.0
         version: 0.39.3(@cloudflare/workers-types@4.20260317.1)(better-sqlite3@12.8.0)
@@ -450,6 +469,9 @@ importers:
 
   packages/trpc/dashboard:
     dependencies:
+      '@egnis/core-datetime':
+        specifier: workspace:*
+        version: link:../../core/datetime
       '@egnis/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
@@ -459,9 +481,6 @@ importers:
       '@trpc/server':
         specifier: ^11.0.0
         version: 11.15.0(typescript@5.9.3)
-      dayjs:
-        specifier: ^1.11.0
-        version: 1.11.20
       drizzle-orm:
         specifier: ^0.39.0
         version: 0.39.3(@cloudflare/workers-types@4.20260317.1)(better-sqlite3@12.8.0)
@@ -500,6 +519,9 @@ importers:
 
   packages/trpc/reports:
     dependencies:
+      '@egnis/core-datetime':
+        specifier: workspace:*
+        version: link:../../core/datetime
       '@egnis/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
@@ -509,9 +531,6 @@ importers:
       '@trpc/server':
         specifier: ^11.0.0
         version: 11.15.0(typescript@5.9.3)
-      dayjs:
-        specifier: ^1.11.0
-        version: 1.11.20
       drizzle-orm:
         specifier: ^0.39.0
         version: 0.39.3(@cloudflare/workers-types@4.20260317.1)(better-sqlite3@12.8.0)
