@@ -5,6 +5,8 @@ import { MetaClient, isRetryableMetaError } from '../client'
 import { todayForTz } from '../utils'
 
 const TODAY_FIELDS = 'campaign_id,campaign_name,spend,impressions,clicks'
+const INTER_ACCOUNT_DELAY_MS = 1_000
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /**
  * 15분 단위 실시간 당일 지출 수집
@@ -118,6 +120,9 @@ export const todaySpendFetchJob: CollectorJob = {
         console.error(`[meta-today-spend] Account ${accountId} failed: ${msg}`)
         accountResults.push({ accountId, accountName, status: 'failed', records: 0, error: msg })
       }
+
+      // 계정 간 쿨다운 (rate limit 보호)
+      await sleep(INTER_ACCOUNT_DELAY_MS)
     }
 
     return { success: true, recordsProcessed: processed, accounts: accountResults }
