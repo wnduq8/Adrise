@@ -19,6 +19,7 @@ import {
   type AlertCampaign,
   type CampaignPerformance,
   type Verdict,
+  type DailyTrendPoint,
 } from "@egnis/infra-slack";
 import {alertConfigSchema} from "@egnis/core-alerts";
 import type {CollectorDeps} from "@egnis/core-collector";
@@ -306,6 +307,45 @@ function determineVerdict(
   return {verdict: "mixed", summary: phrases.join(", ")};
 }
 
+/** Get daily spend & ROAS trend for chart. */
+async function getDailyTrend(
+  d1: CollectorDeps["d1"],
+  accountId: string,
+  dateStart: string,
+  dateEnd: string,
+): Promise<DailyTrendPoint[]> {
+  const rows = await d1
+    .select()
+    .from(dailyInsights)
+    .where(
+      and(
+        eq(dailyInsights.accountId, accountId),
+        eq(dailyInsights.level, "ad"),
+        sql`${dailyInsights.dateStart} >= ${dateStart}`,
+        sql`${dailyInsights.dateStart} <= ${dateEnd}`,
+      ),
+    );
+
+  // Group by date
+  const dateMap = new Map<string, {spend: number; revenue: number}>();
+  for (const row of rows) {
+    const date = row.dateStart ?? "";
+    if (!date) continue;
+    const existing = dateMap.get(date) ?? {spend: 0, revenue: 0};
+    existing.spend += row.spend ?? 0;
+    existing.revenue += extractActionValue(row.actionValues, "omni_purchase");
+    dateMap.set(date, existing);
+  }
+
+  return [...dateMap.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, v]) => ({
+      date,
+      spend: v.spend,
+      roas: v.spend > 0 ? v.revenue / v.spend : 0,
+    }));
+}
+
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 /** Build full report for an account. */
@@ -318,6 +358,8 @@ async function buildReport(
   currentDateEnd: string,
   previousDateStart: string,
   previousDateEnd: string,
+  trendDateStart: string,
+  trendDateEnd: string,
   period: string,
   periodLabel: string,
 ): Promise<ReportData> {
@@ -327,6 +369,7 @@ async function buildReport(
   const topCreatives = await getTopCreatives(deps.d1, accountId, currentDateStart, currentDateEnd);
   const alertCampaigns = await getAlertCampaigns(deps.d1, accountId, campaignPerformance);
   const verdict = determineVerdict(current, previous);
+  const dailyTrend = await getDailyTrend(deps.d1, accountId, trendDateStart, trendDateEnd);
 
   return {
     accountName,
@@ -338,6 +381,7 @@ async function buildReport(
     alertCampaigns,
     campaignPerformance,
     verdict,
+    dailyTrend,
   };
 }
 
@@ -400,6 +444,7 @@ export async function sendDailyReports(deps: CollectorDeps): Promise<number> {
       const now = tzNow(accountTz);
       const yesterday = now.subtract(1, "day").format("YYYY-MM-DD");
       const dayBefore = now.subtract(2, "day").format("YYYY-MM-DD");
+      const trend7dAgo = now.subtract(7, "day").format("YYYY-MM-DD");
 
       const d = dayjs(yesterday);
       const reportData = await buildReport(
@@ -411,6 +456,8 @@ export async function sendDailyReports(deps: CollectorDeps): Promise<number> {
         yesterday,
         dayBefore,
         dayBefore,
+        trend7dAgo,
+        yesterday,
         `${d.format("YYYY.MM.DD")} (${WEEKDAYS[d.day()]})`,
         "일일 성과 리포트",
       );
@@ -495,6 +542,7 @@ export async function sendWeeklyReports(deps: CollectorDeps): Promise<number> {
       const lastMonday = lastSunday.subtract(6, "day");
       const prevSunday = lastMonday.subtract(1, "day");
       const prevMonday = prevSunday.subtract(6, "day");
+      const trend4wAgo = lastSunday.subtract(27, "day");
 
       const reportData = await buildReport(
         deps,
@@ -505,6 +553,8 @@ export async function sendWeeklyReports(deps: CollectorDeps): Promise<number> {
         lastSunday.format("YYYY-MM-DD"),
         prevMonday.format("YYYY-MM-DD"),
         prevSunday.format("YYYY-MM-DD"),
+        trend4wAgo.format("YYYY-MM-DD"),
+        lastSunday.format("YYYY-MM-DD"),
         `${lastMonday.format("YYYY.MM.DD")} ~ ${lastSunday.format("YYYY.MM.DD")}`,
         "주간 성과 리포트",
       );

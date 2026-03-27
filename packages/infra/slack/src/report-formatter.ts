@@ -31,6 +31,12 @@ interface CampaignPerformance {
   roas: number;
 }
 
+interface DailyTrendPoint {
+  date: string;
+  spend: number;
+  roas: number;
+}
+
 type Verdict = "good" | "mixed" | "bad";
 
 interface ReportData {
@@ -43,6 +49,7 @@ interface ReportData {
   alertCampaigns: AlertCampaign[];
   campaignPerformance: CampaignPerformance[];
   verdict: {verdict: Verdict; summary: string};
+  dailyTrend: DailyTrendPoint[];
 }
 
 function krwCompact(v: number): string {
@@ -52,7 +59,7 @@ function krwCompact(v: number): string {
 }
 
 function pctChange(current: number, previous: number): string {
-  if (previous === 0) return current > 0 ? "+∞" : "0%";
+  if (previous === 0) return current > 0 ? "+∞" : "-";
   const pct = ((current - previous) / previous) * 100;
   const sign = pct >= 0 ? "+" : "";
   return `${sign}${pct.toFixed(1)}%`;
@@ -70,14 +77,73 @@ const VERDICT_COLOR: Record<Verdict, string> = {
   bad: "#e01e5a",
 };
 
+/** Build QuickChart URL for spend & ROAS trend (Chart.js v2). */
+function buildTrendChartUrl(trend: DailyTrendPoint[]): string {
+  if (trend.length === 0) return "";
+
+  const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+  const labels = trend.map((t) => {
+    const d = new Date(t.date);
+    return `${t.date.slice(5)}(${DAYS[d.getDay()]})`;
+  });
+  const spendData = trend.map((t) => Math.round(t.spend / 10000));
+  const roasData = trend.map((t) => parseFloat(t.roas.toFixed(1)));
+
+  const config = {
+    type: "bar",
+    data: {
+      labels,
+      datasets: [
+        {
+          label: "지출 (만원)",
+          data: spendData,
+          backgroundColor: "rgba(54,162,235,0.6)",
+          yAxisID: "y-spend",
+        },
+        {
+          label: "ROAS",
+          data: roasData,
+          type: "line",
+          borderColor: "rgba(255,99,132,1)",
+          backgroundColor: "rgba(255,99,132,0.1)",
+          fill: false,
+          yAxisID: "y-roas",
+          pointRadius: 4,
+          borderWidth: 2,
+        },
+      ],
+    },
+    options: {
+      title: {display: true, text: "지출 & ROAS 추이"},
+      scales: {
+        yAxes: [
+          {id: "y-spend", position: "left", scaleLabel: {display: true, labelString: "지출 (만원)"}},
+          {id: "y-roas", position: "right", scaleLabel: {display: true, labelString: "ROAS"}, gridLines: {drawOnChartArea: false}},
+        ],
+      },
+    },
+  };
+
+  const json = encodeURIComponent(JSON.stringify(config));
+  return `https://quickchart.io/chart?w=600&h=300&bkg=white&c=${json}`;
+}
+
 /**
  * Format a performance report as Slack message with attachments.
- * Sections: header+verdict, KPIs, campaigns, top creatives, action items.
+ *
+ * 구조:
+ * A. 판정 + 헤더
+ * B. 비용 & 매출 (지출, 매출, 광고비율, ROAS)
+ * C. 전환 퍼널 (노출 → 클릭 → 전환, CPM, CPC, CTR, CVR, CPA)
+ * D. 추이 차트
+ * E. 캠페인별 성과
+ * F. 조치 필요 (조건부)
  */
 export function formatSlackReport(data: ReportData): SlackMessageOptions {
   const {current: c, previous: p, verdict} = data;
   const emoji = VERDICT_EMOJI[verdict.verdict];
   const color = VERDICT_COLOR[verdict.verdict];
+  const compareLabel = data.periodLabel.includes("주간") ? "전주대비" : "전일대비";
 
   // Section A: Header + Verdict
   const text = [
@@ -88,22 +154,55 @@ export function formatSlackReport(data: ReportData): SlackMessageOptions {
 
   const attachments: SlackAttachment[] = [];
 
-  // Section B: Core KPIs (2-column fields)
-  const compareLabel = data.periodLabel.includes("주간") ? "전주대비" : "전일대비";
+  // Section B: 비용 & 매출
+  const adCostRatio = c.revenue > 0 ? (c.spend / c.revenue) * 100 : 0;
+  const prevAdCostRatio = p.revenue > 0 ? (p.spend / p.revenue) * 100 : 0;
   attachments.push({
     color,
-    title: `📈 핵심 지표 (${compareLabel})`,
+    title: `💰 비용 & 매출 (${compareLabel})`,
     fields: [
-      {title: "💰 지출", value: `${krwCompact(c.spend)}  (${compareLabel} ${pctChange(c.spend, p.spend)})`, short: true},
-      {title: "💵 매출", value: `${krwCompact(c.revenue)}  (${compareLabel} ${pctChange(c.revenue, p.revenue)})`, short: true},
-      {title: "💎 ROAS", value: `${c.roas.toFixed(1)}x  (${compareLabel} ${pctChange(c.roas, p.roas)})`, short: true},
-      {title: "🛒 전환", value: `${c.conversions.toLocaleString("ko-KR")}건  (${compareLabel} ${pctChange(c.conversions, p.conversions)})`, short: true},
-      {title: "💵 CPA", value: `${krwCompact(c.cpa)}  (${compareLabel} ${pctChange(c.cpa, p.cpa)})`, short: true},
-      {title: "📈 CTR", value: `${c.ctr.toFixed(2)}%  (${compareLabel} ${pctChange(c.ctr, p.ctr)})`, short: true},
+      {title: "지출", value: `${krwCompact(c.spend)}  (${pctChange(c.spend, p.spend)})`, short: true},
+      {title: "매출", value: `${krwCompact(c.revenue)}  (${pctChange(c.revenue, p.revenue)})`, short: true},
+      {title: "광고비율", value: `${adCostRatio.toFixed(1)}%  (${pctChange(adCostRatio, prevAdCostRatio)})`, short: true},
+      {title: "ROAS", value: `${c.roas.toFixed(1)}x  (${pctChange(c.roas, p.roas)})`, short: true},
     ],
   });
 
-  // Section C: Campaign Scoreboard (Top 5)
+  // Section C: 전환 퍼널
+  const cpm = c.impressions > 0 ? (c.spend / c.impressions) * 1000 : 0;
+  const prevCpm = p.impressions > 0 ? (p.spend / p.impressions) * 1000 : 0;
+  const cpc = c.clicks > 0 ? c.spend / c.clicks : 0;
+  const prevCpc = p.clicks > 0 ? p.spend / p.clicks : 0;
+  const cvr = c.clicks > 0 ? (c.conversions / c.clicks) * 100 : 0;
+  const prevCvr = p.clicks > 0 ? (p.conversions / p.clicks) * 100 : 0;
+
+  const funnelText = [
+    `👀 노출 ${c.impressions.toLocaleString("ko-KR")}  →  🖱️ 클릭 ${c.clicks.toLocaleString("ko-KR")}  →  🛒 전환 ${c.conversions.toLocaleString("ko-KR")}건`,
+  ].join("\n");
+
+  attachments.push({
+    color: "#439FE0",
+    title: "📊 전환 퍼널",
+    text: funnelText,
+    fields: [
+      {title: "CPM", value: `${krwCompact(cpm)}  (${pctChange(cpm, prevCpm)})`, short: true},
+      {title: "CPC", value: `${krwCompact(cpc)}  (${pctChange(cpc, prevCpc)})`, short: true},
+      {title: "CTR", value: `${c.ctr.toFixed(2)}%  (${pctChange(c.ctr, p.ctr)})`, short: true},
+      {title: "CVR", value: `${cvr.toFixed(2)}%  (${pctChange(cvr, prevCvr)})`, short: true},
+      {title: "CPA", value: `${krwCompact(c.cpa)}  (${pctChange(c.cpa, p.cpa)})`, short: true},
+    ],
+  });
+
+  // Section D: Trend Chart
+  const trendUrl = buildTrendChartUrl(data.dailyTrend);
+  if (trendUrl) {
+    attachments.push({
+      title: "📈 지출 & ROAS 추이",
+      image_url: trendUrl,
+    });
+  }
+
+  // Section E: Campaign Scoreboard (Top 5)
   if (data.campaignPerformance.length > 0) {
     const lines = data.campaignPerformance.map((cp, i) => {
       const warn = cp.roas < 1 ? " ⚠️" : "";
@@ -116,19 +215,7 @@ export function formatSlackReport(data: ReportData): SlackMessageOptions {
     });
   }
 
-  // Section D: Top Creatives (ROAS 기준)
-  if (data.topCreatives.length > 0) {
-    const lines = data.topCreatives.map((cr, i) => {
-      return `${i + 1}. ${cr.name} — ROAS ${cr.roas.toFixed(1)}x | CTR ${cr.ctr.toFixed(2)}% | 전환 ${cr.conversions}건`;
-    });
-    attachments.push({
-      color: "#36a64f",
-      title: "🏆 Top 소재 (ROAS 기준)",
-      text: lines.join("\n"),
-    });
-  }
-
-  // Section E: Action Items (conditional)
+  // Section F: Action Items (conditional)
   if (data.alertCampaigns.length > 0) {
     const lines = data.alertCampaigns.map((a) => `• ${a.name} — ${a.reason}`);
     attachments.push({
@@ -138,7 +225,6 @@ export function formatSlackReport(data: ReportData): SlackMessageOptions {
       footer: "🔗 <https://ads.egnis.net/dashboard|자세히 보기 → ads.egnis.net>",
     });
   } else {
-    // No alerts — add footer to last attachment
     const last = attachments[attachments.length - 1];
     if (last) {
       last.footer = "🔗 <https://ads.egnis.net/dashboard|자세히 보기 → ads.egnis.net>";
@@ -155,4 +241,5 @@ export type {
   AlertCampaign,
   CampaignPerformance,
   Verdict,
+  DailyTrendPoint,
 };

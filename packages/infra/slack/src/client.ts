@@ -5,6 +5,7 @@ export interface SlackAttachment {
   text?: string
   fields?: { title: string; value: string; short?: boolean }[]
   footer?: string
+  image_url?: string
   ts?: number
 }
 
