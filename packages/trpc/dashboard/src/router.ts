@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { eq, and, sql, desc, sum } from 'drizzle-orm'
 import { getAccountTimezone, tzNow } from '@egnis/core-datetime'
+import { extractActionValue } from '@egnis/core-meta-ads'
 import {
   todaySpend,
   dailyInsights,
@@ -15,43 +16,6 @@ import { router, protectedProcedure } from '@egnis/trpc-context'
  * Provides KPI cards, daily trends, campaign share, and top performers.
  * @see docs/api.md
  */
-
-/** @see docs/api.md — extract numeric value from Meta actions JSON array */
-function extractActionValue(
-  actionsJson: string | null,
-  actionType: string,
-): number {
-  if (!actionsJson) return 0
-  try {
-    const actions = JSON.parse(actionsJson) as Array<{
-      action_type: string
-      value: string
-    }>
-    const found = actions.find((a) => a.action_type === actionType)
-    return found ? parseFloat(found.value) : 0
-  } catch {
-    return 0
-  }
-}
-
-/** @see docs/api.md — extract ROAS from purchase_roas JSON array */
-function extractRoas(roasJson: string | null): number {
-  if (!roasJson) return 0
-  try {
-    const entries = JSON.parse(roasJson) as Array<{
-      action_type: string
-      value: string
-    }>
-    const found = entries.find(
-      (e) =>
-        e.action_type === 'omni_purchase' ||
-        e.action_type === 'offsite_conversion.fb_pixel_purchase',
-    )
-    return found ? parseFloat(found.value) : 0
-  } catch {
-    return 0
-  }
-}
 
 /** D1 has a 100 bound parameter limit. Batch IN queries. */
 const BATCH_SIZE = 90
@@ -184,6 +148,7 @@ export const dashboardRouter = router({
               impressions: stats.impressions,
               clicks: stats.clicks,
               conversions: stats.conversions,
+              revenue: stats.revenue,
               roas: stats.spend > 0 ? stats.revenue / stats.spend : 0,
             }))
         }
@@ -191,14 +156,19 @@ export const dashboardRouter = router({
         return []
       }
 
-      return rows.map((row) => ({
-        date: row.dateStart,
-        spend: row.spend ?? 0,
-        impressions: row.impressions ?? 0,
-        clicks: row.clicks ?? 0,
-        conversions: extractActionValue(row.actions, 'omni_purchase'),
-        roas: extractRoas(row.purchaseRoas),
-      }))
+      return rows.map((row) => {
+        const spend = row.spend ?? 0
+        const revenue = extractActionValue(row.actionValues, 'omni_purchase')
+        return {
+          date: row.dateStart,
+          spend,
+          impressions: row.impressions ?? 0,
+          clicks: row.clicks ?? 0,
+          conversions: extractActionValue(row.actions, 'omni_purchase'),
+          revenue,
+          roas: spend > 0 ? revenue / spend : 0,
+        }
+      })
     }),
 
   /**

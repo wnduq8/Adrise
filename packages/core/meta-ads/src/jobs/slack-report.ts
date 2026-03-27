@@ -23,18 +23,7 @@ import {
 } from "@egnis/infra-slack";
 import {alertConfigSchema} from "@egnis/core-alerts";
 import type {CollectorDeps} from "@egnis/core-collector";
-
-/** Parse value from Meta actions/actionValues JSON. */
-function extractActionValue(json: string | null, actionType: string): number {
-  if (!json) return 0;
-  try {
-    const actions = JSON.parse(json) as {action_type: string; value: string}[];
-    const found = actions.find((a) => a.action_type === actionType);
-    return found ? parseFloat(found.value) : 0;
-  } catch {
-    return 0;
-  }
-}
+import {extractActionValue} from "../utils/kpi-helpers";
 
 /** Aggregate insights for a date range at ad level. */
 async function aggregateKpis(

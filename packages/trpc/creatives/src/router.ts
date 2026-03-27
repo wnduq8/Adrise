@@ -3,6 +3,7 @@ import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { eq, and, sql, desc, sum } from 'drizzle-orm'
 import { getAccountTimezone, tzNow } from '@egnis/core-datetime'
+import { extractActionValue } from '@egnis/core-meta-ads'
 import {
   adVideos,
   adCreatives,
@@ -49,24 +50,6 @@ async function batchQuery<T>(
     results.push(...rows)
   }
   return results
-}
-
-/** @see docs/api.md — extract action value from Meta JSON array */
-function extractActionValue(
-  actionsJson: string | null,
-  actionType: string,
-): number {
-  if (!actionsJson) return 0
-  try {
-    const actions = JSON.parse(actionsJson) as Array<{
-      action_type: string
-      value: string
-    }>
-    const found = actions.find((a) => a.action_type === actionType)
-    return found ? parseFloat(found.value) : 0
-  } catch {
-    return 0
-  }
 }
 
 /** @see docs/api.md — extract first value from Meta video metric JSON */

@@ -5,6 +5,7 @@ import {
   defaultStreamHandler,
 } from '@tanstack/react-start/server'
 import { eq, and, sql } from 'drizzle-orm'
+import { extractActionValue } from '@egnis/core-meta-ads'
 import { createD1Client, emaUsers, ads, adsets, adCreatives, adVideos, campaigns as campaignsTable, dailyInsights, slackConfig, encrypt, decrypt } from '@egnis/infra-d1'
 import {
   isAllowedDomain,
@@ -415,14 +416,6 @@ app.get('/api/share/:token/data', async (c) => {
     ),
   )
 
-  const parseAction = (json: string | null, type: string): number => {
-    if (!json) return 0
-    try {
-      const arr = JSON.parse(json) as { action_type: string; value: string }[]
-      const found = arr.find((a) => a.action_type === type)
-      return found ? parseFloat(found.value) : 0
-    } catch { return 0 }
-  }
   const parseVideoMetric = (json: string | null): number => {
     if (!json) return 0
     try {
@@ -441,8 +434,8 @@ app.get('/api/share/:token/data', async (c) => {
     totalImp += row.impressions ?? 0
     totalClicks += row.clicks ?? 0
     totalReach += row.reach ?? 0
-    totalConv += parseAction(row.actions, 'omni_purchase')
-    totalRevenue += parseAction(row.actionValues, 'omni_purchase')
+    totalConv += extractActionValue(row.actions, 'omni_purchase')
+    totalRevenue += extractActionValue(row.actionValues, 'omni_purchase')
     totalEngagement += row.inlinePostEngagement ?? 0
     totalPlays += parseVideoMetric(row.videoPlayActions)
     totalP25 += parseVideoMetric(row.videoP25WatchedActions)

@@ -1,7 +1,8 @@
 import { router, protectedProcedure } from '@egnis/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, desc, asc, sum } from 'drizzle-orm'
-import dayjs from 'dayjs'
+import { dayjs } from '@egnis/core-datetime'
+import { extractActionValue, extractRoas } from '@egnis/core-meta-ads'
 import {
   campaigns,
   adsets,
@@ -15,43 +16,6 @@ import {
  * Provides campaign listing, detail views, and performance trends.
  * @see docs/api.md
  */
-
-/** @see docs/api.md — extract action value from Meta JSON array */
-function extractActionValue(
-  actionsJson: string | null,
-  actionType: string,
-): number {
-  if (!actionsJson) return 0
-  try {
-    const actions = JSON.parse(actionsJson) as Array<{
-      action_type: string
-      value: string
-    }>
-    const found = actions.find((a) => a.action_type === actionType)
-    return found ? parseFloat(found.value) : 0
-  } catch {
-    return 0
-  }
-}
-
-/** @see docs/api.md — extract ROAS from purchase_roas JSON */
-function extractRoas(roasJson: string | null): number {
-  if (!roasJson) return 0
-  try {
-    const entries = JSON.parse(roasJson) as Array<{
-      action_type: string
-      value: string
-    }>
-    const found = entries.find(
-      (e) =>
-        e.action_type === 'omni_purchase' ||
-        e.action_type === 'offsite_conversion.fb_pixel_purchase',
-    )
-    return found ? parseFloat(found.value) : 0
-  } catch {
-    return 0
-  }
-}
 
 const sortBySchema = z
   .enum(['spend', 'impressions', 'clicks', 'ctr', 'roas', 'name'])

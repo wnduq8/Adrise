@@ -10,10 +10,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@egnis/core-meta-ads": "workspace:*",
     "@egnis/infra-d1": "workspace:*",
     "@egnis/trpc-context": "workspace:*",
     "@trpc/server": "^11.0.0",
-    "dayjs": "^1.11.0",
     "drizzle-orm": "^0.39.0",
     "zod": "^3.24.0"
   },

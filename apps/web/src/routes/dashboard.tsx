@@ -109,14 +109,16 @@ function DashboardPage() {
     const clicks = trend.reduce((s, d) => s + d.clicks, 0);
     const spend = trend.reduce((s, d) => s + d.spend, 0);
     const conversions = trend.reduce((s, d) => s + d.conversions, 0);
-    const revenue = trend.reduce((s, d) => s + d.spend * d.roas, 0);
+    const revenue = trend.reduce((s, d) => s + (d.revenue ?? d.spend * d.roas), 0);
     return {
       impressions,
       clicks,
       spend,
       conversions,
+      revenue,
       roas: spend > 0 ? revenue / spend : 0,
       ctr: impressions > 0 ? (clicks / impressions) * 100 : 0,
+      adCostRatio: revenue > 0 ? (spend / revenue) * 100 : 0,
     };
   }, [trend]);
 
@@ -388,33 +390,43 @@ function DashboardPage() {
         ]}
       />
 
-      {/* ── KPI cards (6열) ── */}
+      {/* ── KPI cards (4열 × 2행) ── */}
       <Box
         sx={{
           display: "grid",
           gridTemplateColumns: {
             xs: "repeat(2, 1fr)",
-            sm: "repeat(3, 1fr)",
-            md: "repeat(6, 1fr)",
+            sm: "repeat(4, 1fr)",
+            md: "repeat(4, 1fr)",
           },
           gap: 1.5,
         }}
       >
-        <KpiCard
-          label="노출"
-          value={numCompact(periodTotals.impressions)}
-        />
-        <KpiCard
-          label="링크 클릭"
-          value={periodTotals.clicks.toLocaleString("ko-KR")}
-        />
+        {/* 1행: 비용 & 매출 */}
         <KpiCard
           label="지출"
           value={krwCompact(periodTotals.spend)}
         />
         <KpiCard
+          label="매출"
+          value={krwCompact(periodTotals.revenue)}
+        />
+        <KpiCard
           label="ROAS"
           value={`${periodTotals.roas.toFixed(1)}x`}
+        />
+        <KpiCard
+          label="광고비율"
+          value={`${periodTotals.adCostRatio.toFixed(1)}%`}
+        />
+        {/* 2행: 전환 퍼널 */}
+        <KpiCard
+          label="노출"
+          value={numCompact(periodTotals.impressions)}
+        />
+        <KpiCard
+          label="클릭"
+          value={periodTotals.clicks.toLocaleString("ko-KR")}
         />
         <KpiCard
           label="전환수"

@@ -2,6 +2,7 @@ import { router, protectedProcedure } from '@egnis/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, sum } from 'drizzle-orm'
 import { getAccountTimezone, tzNow } from '@egnis/core-datetime'
+import { extractActionValue, extractRoas } from '@egnis/core-meta-ads'
 import type { D1Client } from '@egnis/infra-d1'
 import {
   dailyInsights,
@@ -14,43 +15,6 @@ import {
  * Compares current vs previous period KPIs with campaign-level breakdown.
  * @see docs/api.md
  */
-
-/** @see docs/api.md — extract action value from Meta JSON array */
-function extractActionValue(
-  actionsJson: string | null,
-  actionType: string,
-): number {
-  if (!actionsJson) return 0
-  try {
-    const actions = JSON.parse(actionsJson) as Array<{
-      action_type: string
-      value: string
-    }>
-    const found = actions.find((a) => a.action_type === actionType)
-    return found ? parseFloat(found.value) : 0
-  } catch {
-    return 0
-  }
-}
-
-/** @see docs/api.md — extract ROAS from purchase_roas JSON */
-function extractRoas(roasJson: string | null): number {
-  if (!roasJson) return 0
-  try {
-    const entries = JSON.parse(roasJson) as Array<{
-      action_type: string
-      value: string
-    }>
-    const found = entries.find(
-      (e) =>
-        e.action_type === 'omni_purchase' ||
-        e.action_type === 'offsite_conversion.fb_pixel_purchase',
-    )
-    return found ? parseFloat(found.value) : 0
-  } catch {
-    return 0
-  }
-}
 
 export interface PeriodKpis {
   spend: number

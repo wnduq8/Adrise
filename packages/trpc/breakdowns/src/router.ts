@@ -1,6 +1,7 @@
 import { router, protectedProcedure } from '@egnis/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, sum } from 'drizzle-orm'
+import { extractActionValue } from '@egnis/core-meta-ads'
 import { dailyInsightsBreakdowns } from '@egnis/infra-d1'
 
 /**
@@ -8,24 +9,6 @@ import { dailyInsightsBreakdowns } from '@egnis/infra-d1'
  * Provides demographic, platform, placement, and geographic breakdowns.
  * @see docs/api.md
  */
-
-/** @see docs/api.md — extract action value from Meta JSON array */
-function extractActionValue(
-  actionsJson: string | null,
-  actionType: string,
-): number {
-  if (!actionsJson) return 0
-  try {
-    const actions = JSON.parse(actionsJson) as Array<{
-      action_type: string
-      value: string
-    }>
-    const found = actions.find((a) => a.action_type === actionType)
-    return found ? parseFloat(found.value) : 0
-  } catch {
-    return 0
-  }
-}
 
 const breakdownTypeSchema = z.enum([
   'age_gender',
