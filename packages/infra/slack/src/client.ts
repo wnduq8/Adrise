@@ -21,7 +21,7 @@ export const sendItSlackMessage = async ({ text, attachments }: SlackMessageOpti
   return sendSlackMessage(IT_WEBHOOK_URL, { text, attachments })
 }
 
-/** 지정 Webhook URL로 슬랙 메시지 전송. */
+/** 지정 Webhook URL로 슬랙 메시지 전송 (Incoming Webhook 방식). */
 export const sendSlackMessage = async (webhookUrl: string, { text, attachments }: SlackMessageOptions): Promise<string> => {
   const res = await fetch(webhookUrl, {
     method: 'POST',
@@ -29,4 +29,21 @@ export const sendSlackMessage = async (webhookUrl: string, { text, attachments }
     body: JSON.stringify({ text, attachments }),
   })
   return await res.text()
+}
+
+/** Bot Token으로 특정 채널에 슬랙 메시지 전송 (Slack Web API 방식). */
+export const sendSlackBotMessage = async (
+  botToken: string,
+  channelId: string,
+  { text, attachments }: SlackMessageOptions,
+): Promise<{ ok: boolean; error?: string }> => {
+  const res = await fetch('https://slack.com/api/chat.postMessage', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${botToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ channel: channelId, text, attachments, mrkdwn: true }),
+  })
+  return await res.json() as { ok: boolean; error?: string }
 }

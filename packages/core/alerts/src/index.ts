@@ -6,6 +6,7 @@ import { z } from 'zod'
  * @see docs/constraints.md
  */
 export const alertConfigSchema = z.object({
+  /** 슬랙 채널 ID (예: C05XXXXXX). Bot Token으로 이 채널에 메시지 발송. */
   slackChannel: z.string().default(''),
   reportAlerts: z.object({
     daily: z.boolean().default(false),

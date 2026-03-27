@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 import { eq, and, sql } from 'drizzle-orm'
 import { metaAdAccounts, dailyInsights, todaySpend, ads, adCreatives } from '@egnis/infra-d1'
-import { sendSlackMessage, formatSlackReport, type ReportData, type TopCreative, type AlertCampaign } from '@egnis/infra-slack'
+import { sendSlackBotMessage, formatSlackReport, type ReportData, type TopCreative, type AlertCampaign } from '@egnis/infra-slack'
 import { z } from 'zod'
 import { alertConfigSchema } from '@egnis/core-alerts'
 import type { CollectorDeps } from '@egnis/core-collector'
@@ -121,6 +121,13 @@ const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
  * Called by collector cron at KST 09:00.
  */
 export async function sendDailyReports(deps: CollectorDeps): Promise<number> {
+  // Bot token is shared across all accounts
+  const botToken = await deps.kv.get('slack-bot-token', stringSchema)
+  if (!botToken) {
+    console.log('[slack-report] No bot token configured, skipping all daily reports')
+    return 0
+  }
+
   const accounts = await deps.d1.select().from(metaAdAccounts).where(eq(metaAdAccounts.isActive, true))
   let sent = 0
 
@@ -132,9 +139,7 @@ export async function sendDailyReports(deps: CollectorDeps): Promise<number> {
       const config = alertConfigSchema.parse(JSON.parse(configRaw))
       if (!config.reportAlerts.daily || !config.slackChannel) continue
 
-      // Check slack token
-      const webhookUrl = await deps.kv.get(`slack-token:${account.accountId}`, stringSchema)
-      if (!webhookUrl) continue
+      const channelId = config.slackChannel
 
       // Aggregate data
       const yesterday = dayjs().subtract(1, 'day').format('YYYY-MM-DD')
@@ -157,7 +162,7 @@ export async function sendDailyReports(deps: CollectorDeps): Promise<number> {
       }
 
       const message = formatSlackReport(reportData)
-      await sendSlackMessage(webhookUrl, message)
+      await sendSlackBotMessage(botToken, channelId, message)
       sent++
 
       console.log(`[slack-report] Daily report sent for ${account.name}`)
@@ -177,6 +182,12 @@ export async function sendDailyReports(deps: CollectorDeps): Promise<number> {
  * Called by collector cron on Monday KST 09:00.
  */
 export async function sendWeeklyReports(deps: CollectorDeps): Promise<number> {
+  const botToken = await deps.kv.get('slack-bot-token', stringSchema)
+  if (!botToken) {
+    console.log('[slack-report] No bot token configured, skipping all weekly reports')
+    return 0
+  }
+
   const accounts = await deps.d1.select().from(metaAdAccounts).where(eq(metaAdAccounts.isActive, true))
   let sent = 0
 
@@ -187,8 +198,7 @@ export async function sendWeeklyReports(deps: CollectorDeps): Promise<number> {
       const config = alertConfigSchema.parse(JSON.parse(configRaw))
       if (!config.reportAlerts.weekly || !config.slackChannel) continue
 
-      const webhookUrl = await deps.kv.get(`slack-token:${account.accountId}`, stringSchema)
-      if (!webhookUrl) continue
+      const channelId = config.slackChannel
 
       // This week = last Monday to Sunday
       const lastSunday = dayjs().subtract(1, 'day')
@@ -212,7 +222,7 @@ export async function sendWeeklyReports(deps: CollectorDeps): Promise<number> {
       }
 
       const message = formatSlackReport(reportData)
-      await sendSlackMessage(webhookUrl, message)
+      await sendSlackBotMessage(botToken, channelId, message)
       sent++
 
       console.log(`[slack-report] Weekly report sent for ${account.name}`)
