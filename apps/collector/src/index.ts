@@ -12,6 +12,8 @@ import {
   todaySpendResetJob,
   sendDailyReports,
   sendWeeklyReports,
+  checkBudgetAlerts,
+  checkPerformanceAlerts,
 } from "@egnis/core-meta-ads";
 
 // Workflow 클래스 export (wrangler가 인식)
@@ -257,9 +259,16 @@ export default {
 
       case "*/15 * * * *": {
         ctx.waitUntil(
-          runWithSlack("Today Spend", () =>
-            todaySpendFetchJob.execute({d1, kv, env: envMap}),
-          ),
+          (async () => {
+            await runWithSlack("Today Spend", () =>
+              todaySpendFetchJob.execute({d1, kv, env: envMap}),
+            );
+            // Budget alerts: today_spend 갱신 후 소진율 체크
+            const budgetSent = await checkBudgetAlerts({d1, kv, env: envMap});
+            if (budgetSent > 0) {
+              console.log(`[budget-alerts] ${budgetSent} alerts sent`);
+            }
+          })(),
         );
         break;
       }
@@ -284,6 +293,19 @@ export default {
             if (isMonday) {
               const weeklySent = await sendWeeklyReports({ d1, kv, env: envMap })
               console.log(`[slack-report] Weekly reports sent: ${weeklySent}`)
+            }
+          })(),
+        )
+        break
+      }
+
+      case "0 * * * *": {
+        // 매 정시 — 성과 이상감지 (전일 대비)
+        ctx.waitUntil(
+          (async () => {
+            const perfSent = await checkPerformanceAlerts({ d1, kv, env: envMap })
+            if (perfSent > 0) {
+              console.log(`[perf-alerts] ${perfSent} alerts sent`)
             }
           })(),
         )

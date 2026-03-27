@@ -209,7 +209,7 @@ function AlertsPage() {
               <List disablePadding>
                 <ListItem sx={{ px: 0 }}>
                   <ListItemIcon><TrendingDownIcon color="error" /></ListItemIcon>
-                  <ListItemText primary="ROAS 급락 감지" secondary="전일 대비 ROAS가 30% 이상 하락 시 슬랙 알림" />
+                  <ListItemText primary="ROAS 급락 감지" secondary="전일 대비 ROAS가 30% 이상 하락 시 슬랙 알림 (전환 데이터는 Meta 집계 특성상 최대 24시간 지연될 수 있어, 실제보다 낮게 감지될 수 있습니다)" />
                   <Switch
                     size="small"
                     checked={config?.performanceAlerts.roasDrop30 ?? false}

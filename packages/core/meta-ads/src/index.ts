@@ -11,6 +11,8 @@ export { realtimeInsightsFetchJob } from './jobs/realtime-insights-fetch'
 export { breakdownsFetchJob } from './jobs/breakdowns-fetch'
 export { todaySpendFetchJob, todaySpendResetJob } from './jobs/today-spend-fetch'
 export { sendDailyReports, sendWeeklyReports } from './jobs/slack-report'
+export { checkBudgetAlerts } from './jobs/budget-alerts'
+export { checkPerformanceAlerts } from './jobs/performance-alerts'
 
 // 단일 계정용 함수 (Workflow Step에서 호출)
 export { syncAccount } from './jobs/account-sync'

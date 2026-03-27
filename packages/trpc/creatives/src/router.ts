@@ -266,7 +266,7 @@ export const creativesRouter = router({
       }),
     )
     .query(async ({ ctx, input }) => {
-      const tz = "Asia/Seoul"
+      const tz = "Asia/Seoul" // TODO: accountId 추가 시 getAccountTimezone으로 교체
       const dateStart =
         input.dateStart ?? tzNow(tz).subtract(30, 'day').format('YYYY-MM-DD')
       const dateEnd = input.dateEnd ?? tzNow(tz).format('YYYY-MM-DD')
@@ -421,7 +421,7 @@ export const creativesRouter = router({
       }),
     )
     .query(async ({ ctx, input }) => {
-      const tz = "Asia/Seoul"
+      const tz = "Asia/Seoul" // TODO: accountId 추가 시 getAccountTimezone으로 교체
       const dateStart =
         input.dateStart ?? tzNow(tz).subtract(30, 'day').format('YYYY-MM-DD')
       const dateEnd = input.dateEnd ?? tzNow(tz).format('YYYY-MM-DD')
@@ -498,7 +498,7 @@ export const creativesRouter = router({
   getVideoAds: protectedProcedure
     .input(z.object({ videoId: z.string() }))
     .query(async ({ ctx, input }) => {
-      const tz = "Asia/Seoul"
+      const tz = "Asia/Seoul" // TODO: accountId 추가 시 getAccountTimezone으로 교체
       const last30 = tzNow(tz).subtract(30, 'day').format('YYYY-MM-DD')
 
       // Find ads via creatives
@@ -742,7 +742,7 @@ export const creativesRouter = router({
       }),
     )
     .query(async ({ ctx, input }) => {
-      const tz = "Asia/Seoul"
+      const tz = "Asia/Seoul" // TODO: accountId 추가 시 getAccountTimezone으로 교체
       const dateStart =
         input.dateStart ?? tzNow(tz).subtract(30, 'day').format('YYYY-MM-DD')
       const dateEnd = input.dateEnd ?? tzNow(tz).format('YYYY-MM-DD')
