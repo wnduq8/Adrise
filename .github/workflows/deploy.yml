@@ -22,22 +22,16 @@ jobs:
           filters: |
             collector:
               - 'apps/collector/**'
-              - 'packages/core/collector/**'
-              - 'packages/core/meta-ads/**'
-              - 'packages/infra/d1/**'
-              - 'packages/infra/kv/**'
-              - 'packages/infra/slack/**'
+              - 'packages/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
+              - '.github/workflows/**'
             web:
               - 'apps/web/**'
-              - 'packages/core/**'
-              - 'packages/trpc/**'
-              - 'packages/ui/**'
-              - 'packages/infra/d1/**'
-              - 'packages/infra/kv/**'
+              - 'packages/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
+              - '.github/workflows/**'
 
   check:
     runs-on: ubuntu-latest
