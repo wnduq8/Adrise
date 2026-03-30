@@ -172,6 +172,7 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
 
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
+      const stack = error instanceof Error ? error.stack?.slice(0, 500) ?? '' : ''
       const elapsed = ((Date.now() - start) / 1000).toFixed(1)
       const completedSteps = stepResults.map((s) => `${s.step}: ${s.records}건`).join('\n') || '없음'
 
@@ -187,6 +188,7 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
                 { title: '계정', value: accountLabel, short: true },
                 { title: 'Duration', value: `${elapsed}s`, short: true },
                 { title: 'Error', value: msg, short: false },
+                ...(stack ? [{ title: 'Stack Trace', value: `\`\`\`${stack}\`\`\``, short: false }] : []),
                 { title: '완료된 Step', value: completedSteps, short: false },
               ],
               footer: `egnis-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,

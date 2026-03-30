@@ -71,6 +71,7 @@ export default {
         return Response.json({status: "started", workflowId: id, r2CacheWorkflowId: r2Id, accountId});
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
+        const stack = error instanceof Error ? error.stack?.slice(0, 500) ?? '' : '';
 
         await sendItSlackMessage({
           text: `[Collector] *Backfill Workflow* 생성 실패`,
@@ -80,6 +81,7 @@ export default {
               fields: [
                 {title: "계정", value: accountLabel, short: true},
                 {title: "Error", value: msg, short: false},
+                ...(stack ? [{title: "Stack Trace", value: `\`\`\`${stack}\`\`\``, short: false}] : []),
               ],
               footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
             },
@@ -193,6 +195,7 @@ export default {
         return result;
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
+        const stack = error instanceof Error ? error.stack?.slice(0, 500) ?? '' : '';
         const elapsed = ((Date.now() - start) / 1000).toFixed(1);
         await sendItSlackMessage({
           text: `[Collector] *${jobName}* 실패`,
@@ -201,6 +204,7 @@ export default {
               color: "#e01e5a",
               fields: [
                 {title: "Error", value: msg, short: false},
+                ...(stack ? [{title: "Stack Trace", value: `\`\`\`${stack}\`\`\``, short: false}] : []),
                 {title: "Duration", value: `${elapsed}s`, short: true},
               ],
               footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
@@ -234,6 +238,7 @@ export default {
           console.log(`[orchestrator] Daily Workflow created for ${accountIds.length} accounts`);
         } catch (error) {
           const msg = error instanceof Error ? error.message : String(error);
+          const stack = error instanceof Error ? error.stack?.slice(0, 500) ?? '' : '';
           console.error(`[orchestrator] Daily Workflow creation failed: ${msg}`);
           await sendItSlackMessage({
             text: `[Collector] *Daily Workflow* 생성 실패`,
@@ -242,6 +247,7 @@ export default {
               fields: [
                 {title: "Accounts", value: `${accountIds.length}`, short: true},
                 {title: "Error", value: msg, short: false},
+                ...(stack ? [{title: "Stack Trace", value: `\`\`\`${stack}\`\`\``, short: false}] : []),
               ],
               footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
             }],

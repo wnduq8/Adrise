@@ -157,6 +157,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
 
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
+      const stack = error instanceof Error ? error.stack?.slice(0, 500) ?? '' : ''
       console.error(`[r2-cache:${accountId}] Failed: ${msg}`)
 
       await step.do(
@@ -170,6 +171,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
               fields: [
                 { title: '계정', value: `\`${accountId}\``, short: true },
                 { title: 'Error', value: msg, short: false },
+                ...(stack ? [{ title: 'Stack Trace', value: `\`\`\`${stack}\`\`\``, short: false }] : []),
               ],
               footer: `egnis-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,
             }],
