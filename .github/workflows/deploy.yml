@@ -111,7 +111,7 @@ jobs:
           fi
           FAILED_JOBS="${FAILED_JOBS%, }"
 
-          curl -s -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
+          curl -s -X POST "REDACTED_SLACK_WEBHOOK" \
             -H 'Content-Type: application/json' \
             -d "{
               \"text\": \"[Deploy] *배포 실패*\",
