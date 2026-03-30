@@ -32,11 +32,12 @@ interface Env {
 }
 
 /**
- * 배치 사이즈. Workers CPU 시간 제한(30초)을 고려.
- * 10개씩 처리하면 CPU 30초 내 안전.
+ * 배치 사이즈. step 수를 최소화하여 Workflow timeout(5분) 방지.
+ * 에셋당 I/O(Meta API + R2 put)는 CPU를 거의 소비하지 않으므로 50개도 안전.
+ * 50개 × ~1초/개 = ~50초 wall-clock per step.
  */
-const BATCH_SIZE = 10
-const VIDEO_BATCH_SIZE = 10
+const BATCH_SIZE = 50
+const VIDEO_BATCH_SIZE = 25
 
 /**
  * R2 미디어 캐싱 Workflow.
