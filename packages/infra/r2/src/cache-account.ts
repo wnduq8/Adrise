@@ -1,13 +1,14 @@
-import { eq, and, isNull, isNotNull, sql } from 'drizzle-orm'
+import { eq, and, isNull, isNotNull } from 'drizzle-orm'
 import { type D1Client, adCreatives, adVideos } from '@egnis/infra-d1'
-import { type AssetType } from './r2-keys'
-import { cacheAssetToR2 } from './cache-asset'
+import { cacheAssetToR2, type FreshUrlFetcher } from './cache-asset'
 
 export interface CacheAccountOpts {
   bucket: R2Bucket
   d1: D1Client
   r2PublicBase: string
   accountId: string
+  /** Optional: fetch fresh URL from Meta API when stored URL is expired. */
+  fetchFreshUrl?: FreshUrlFetcher
 }
 
 export interface CacheResult {
@@ -21,10 +22,9 @@ export interface CacheResult {
 
 /**
  * Cache all uncached image assets (ad_creatives.imageUrl) for an account.
- * Returns number of newly cached assets.
  */
 export async function cacheImages(opts: CacheAccountOpts): Promise<{ cached: number; skipped: number }> {
-  const { bucket, d1, r2PublicBase, accountId } = opts
+  const { bucket, d1, r2PublicBase, accountId, fetchFreshUrl } = opts
 
   const rows = await d1
     .select({ creativeId: adCreatives.creativeId, imageUrl: adCreatives.imageUrl })
@@ -46,6 +46,7 @@ export async function cacheImages(opts: CacheAccountOpts): Promise<{ cached: num
       assetType: 'image',
       assetId: row.creativeId,
       originalUrl: row.imageUrl!,
+      fetchFreshUrl,
     })
 
     if (result.skipped) {
@@ -67,7 +68,7 @@ export async function cacheImages(opts: CacheAccountOpts): Promise<{ cached: num
  * Cache all uncached thumbnail assets (ad_creatives.thumbnailUrl) for an account.
  */
 export async function cacheThumbnails(opts: CacheAccountOpts): Promise<{ cached: number; skipped: number }> {
-  const { bucket, d1, r2PublicBase, accountId } = opts
+  const { bucket, d1, r2PublicBase, accountId, fetchFreshUrl } = opts
 
   const rows = await d1
     .select({ creativeId: adCreatives.creativeId, thumbnailUrl: adCreatives.thumbnailUrl })
@@ -89,6 +90,7 @@ export async function cacheThumbnails(opts: CacheAccountOpts): Promise<{ cached:
       assetType: 'thumbnail',
       assetId: row.creativeId,
       originalUrl: row.thumbnailUrl!,
+      fetchFreshUrl,
     })
 
     if (result.skipped) {
@@ -110,7 +112,7 @@ export async function cacheThumbnails(opts: CacheAccountOpts): Promise<{ cached:
  * Cache all uncached poster images (ad_videos.pictureUrl) for an account.
  */
 export async function cachePosters(opts: CacheAccountOpts): Promise<{ cached: number; skipped: number }> {
-  const { bucket, d1, r2PublicBase, accountId } = opts
+  const { bucket, d1, r2PublicBase, accountId, fetchFreshUrl } = opts
 
   const rows = await d1
     .select({ videoId: adVideos.videoId, pictureUrl: adVideos.pictureUrl })
@@ -132,6 +134,7 @@ export async function cachePosters(opts: CacheAccountOpts): Promise<{ cached: nu
       assetType: 'poster',
       assetId: row.videoId,
       originalUrl: row.pictureUrl!,
+      fetchFreshUrl,
     })
 
     if (result.skipped) {
@@ -151,7 +154,6 @@ export async function cachePosters(opts: CacheAccountOpts): Promise<{ cached: nu
 
 /**
  * Query uncached video IDs and source URLs for an account.
- * Used by the workflow to chunk video caching into multiple steps.
  */
 export async function queryUncachedVideos(opts: Pick<CacheAccountOpts, 'd1' | 'accountId'>): Promise<{ videoId: string; sourceUrl: string }[]> {
   const { d1, accountId } = opts
@@ -178,7 +180,7 @@ export async function cacheVideoBatch(
   opts: CacheAccountOpts,
   videos: { videoId: string; sourceUrl: string }[],
 ): Promise<{ cached: number; skipped: number }> {
-  const { bucket, d1, r2PublicBase, accountId } = opts
+  const { bucket, d1, r2PublicBase, accountId, fetchFreshUrl } = opts
 
   let cached = 0
   let skipped = 0
@@ -189,6 +191,7 @@ export async function cacheVideoBatch(
       assetType: 'video',
       assetId: v.videoId,
       originalUrl: v.sourceUrl,
+      fetchFreshUrl,
     })
 
     if (result.skipped) {

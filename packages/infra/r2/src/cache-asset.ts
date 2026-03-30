@@ -1,5 +1,11 @@
 import { type AssetType, buildR2Key, buildR2PublicUrl, extFromContentType } from './r2-keys'
 
+/**
+ * Callback to fetch a fresh URL from Meta API when the stored URL has expired.
+ * Returns the new URL, or null if unavailable.
+ */
+export type FreshUrlFetcher = (assetId: string, assetType: AssetType) => Promise<string | null>
+
 export interface CacheAssetOpts {
   bucket: R2Bucket
   r2PublicBase: string
@@ -7,6 +13,8 @@ export interface CacheAssetOpts {
   assetType: AssetType
   assetId: string
   originalUrl: string
+  /** Optional: fetch fresh URL from Meta API when originalUrl is expired. */
+  fetchFreshUrl?: FreshUrlFetcher
 }
 
 export type CacheAssetResult =
@@ -20,26 +28,40 @@ export type CacheAssetResult =
  * Returns the R2 public URL on success, or a skip reason on failure.
  */
 export async function cacheAssetToR2(opts: CacheAssetOpts): Promise<CacheAssetResult> {
-  const { bucket, r2PublicBase, accountId, assetType, assetId, originalUrl } = opts
+  const { bucket, r2PublicBase, accountId, assetType, assetId, originalUrl, fetchFreshUrl } = opts
 
   if (!originalUrl) {
     return { skipped: true, reason: 'no-url' }
   }
 
-  // Fetch from Meta CDN
-  let response: Response
+  // Try fetching from stored Meta CDN URL
+  let response: Response | null = null
   try {
-    response = await fetch(originalUrl)
+    const res = await fetch(originalUrl)
+    if (res.ok && res.body) {
+      response = res
+    }
   } catch {
-    return { skipped: true, reason: 'fetch-error' }
+    // stored URL failed — will try fresh URL below
   }
 
-  if (!response.ok) {
-    return { skipped: true, reason: `http-${response.status}` }
+  // If stored URL expired/failed, try fetching fresh URL from Meta API
+  if (!response && fetchFreshUrl) {
+    const freshUrl = await fetchFreshUrl(assetId, assetType)
+    if (freshUrl) {
+      try {
+        const res = await fetch(freshUrl)
+        if (res.ok && res.body) {
+          response = res
+        }
+      } catch {
+        // fresh URL also failed
+      }
+    }
   }
 
-  if (!response.body) {
-    return { skipped: true, reason: 'no-body' }
+  if (!response || !response.body) {
+    return { skipped: true, reason: 'expired' }
   }
 
   const contentType = response.headers.get('content-type')

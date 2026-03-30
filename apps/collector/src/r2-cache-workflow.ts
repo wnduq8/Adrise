@@ -9,6 +9,7 @@ import {
   cachePosters,
   queryUncachedVideos,
   cacheVideoBatch,
+  type FreshUrlFetcher,
 } from '@egnis/infra-r2'
 
 interface R2CacheParams {
@@ -21,6 +22,8 @@ interface Env {
   DB: D1Database
   MEDIA_BUCKET: R2Bucket
   R2_PUBLIC_URL: string
+  META_ACCESS_TOKEN: string
+  META_API_VERSION: string
 }
 
 const VIDEO_CHUNK_SIZE = 25
@@ -38,8 +41,33 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
     const d1 = createD1Client(this.env.DB)
     const bucket = this.env.MEDIA_BUCKET
     const r2PublicBase = this.env.R2_PUBLIC_URL || 'https://marketing-cdn.egnis.net'
+    const metaApiBase = `https://graph.facebook.com/${this.env.META_API_VERSION || 'v25.0'}`
+    const metaToken = this.env.META_ACCESS_TOKEN
 
-    const cacheOpts = { bucket, d1, r2PublicBase, accountId }
+    /**
+     * Meta API로 fresh URL을 가져오는 콜백.
+     * 저장된 CDN URL이 만료(403)됐을 때 호출됨.
+     */
+    const fetchFreshUrl: FreshUrlFetcher = async (assetId, assetType) => {
+      try {
+        // creative → image_url/thumbnail_url, video → source/picture
+        const fields = assetType === 'video' ? 'source'
+          : assetType === 'poster' ? 'picture'
+          : assetType === 'image' ? 'image_url'
+          : 'thumbnail_url'
+
+        const url = `${metaApiBase}/${assetId}?fields=${fields}&access_token=${metaToken}`
+        const res = await fetch(url)
+        if (!res.ok) return null
+
+        const data = await res.json() as Record<string, string>
+        return data[fields] ?? null
+      } catch {
+        return null
+      }
+    }
+
+    const cacheOpts = { bucket, d1, r2PublicBase, accountId, fetchFreshUrl }
 
     // 계정 이름 조회 (Slack 알림용)
     const accountRow = await d1
