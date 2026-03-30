@@ -1,5 +1,6 @@
 import { WorkflowEntrypoint, type WorkflowStep, type WorkflowEvent } from 'cloudflare:workers'
 import { kstNow } from '@egnis/core-datetime'
+import { createMetaClientFromDeps } from '@egnis/core-meta-ads'
 import { createD1Client, metaAdAccounts } from '@egnis/infra-d1'
 import { sendItSlackMessage } from '@egnis/infra-slack'
 import { eq } from 'drizzle-orm'
@@ -41,26 +42,28 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
     const d1 = createD1Client(this.env.DB)
     const bucket = this.env.MEDIA_BUCKET
     const r2PublicBase = this.env.R2_PUBLIC_URL || 'https://marketing-cdn.egnis.net'
-    const metaApiBase = `https://graph.facebook.com/${this.env.META_API_VERSION || 'v25.0'}`
-    const metaToken = this.env.META_ACCESS_TOKEN
+    // MetaClient 사용 — X-App-Usage 헤더 기반 rate limit throttle 적용
+    const metaClient = createMetaClientFromDeps({
+      META_ACCESS_TOKEN: this.env.META_ACCESS_TOKEN,
+      META_API_VERSION: this.env.META_API_VERSION || 'v25.0',
+    })
 
     /**
      * Meta API로 fresh URL을 가져오는 콜백.
      * 저장된 CDN URL이 만료(403)됐을 때 호출됨.
+     * MetaClient.fetchJson()을 사용하여 rate limit throttle 자동 적용.
      */
     const fetchFreshUrl: FreshUrlFetcher = async (assetId, assetType) => {
       try {
-        // creative → image_url/thumbnail_url, video → source/picture
         const fields = assetType === 'video' ? 'source'
           : assetType === 'poster' ? 'picture'
           : assetType === 'image' ? 'image_url'
           : 'thumbnail_url'
 
-        const url = `${metaApiBase}/${assetId}?fields=${fields}&access_token=${metaToken}`
-        const res = await fetch(url)
-        if (!res.ok) return null
-
-        const data = await res.json() as Record<string, string>
+        const data = await metaClient.fetchJson<Record<string, string>>(
+          `/${assetId}`,
+          { fields },
+        )
         return data[fields] ?? null
       } catch {
         return null
