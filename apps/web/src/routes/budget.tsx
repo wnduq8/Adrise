@@ -180,6 +180,15 @@ function BudgetPage() {
     return copy
   }, [campaignRowsRaw, sortBy, sortOrder])
 
+  // Gauge: always top 4 by today spend (independent of table sort)
+  const gaugeRows = useMemo(() =>
+    [...campaignRowsRaw]
+      .filter((r) => r.dailyBudget > 0)
+      .sort((a, b) => b.todaySpend - a.todaySpend)
+      .slice(0, 4),
+    [campaignRowsRaw],
+  )
+
   // Spend + ROAS + Conversions chart
   const spendRoasChart = useMemo<EChartsOption>(() => ({
     tooltip: { trigger: 'axis', textStyle: { fontSize: 12 } },
@@ -276,11 +285,11 @@ function BudgetPage() {
         <DateRangePicker value="7d" availableDates={availableDatesQuery.data} onChange={handleDateChange} />
       </Box>
 
-      {/* KPI 6종 */}
+      {/* KPI */}
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(3, 1fr)', md: 'repeat(6, 1fr)' },
+          gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(4, 1fr)', md: 'repeat(7, 1fr)' },
           gap: 1.5,
         }}
       >
@@ -288,20 +297,21 @@ function BudgetPage() {
         <KpiCard label="금일 지출 (실시간)" value={krwCompact(totals?.todaySpend ?? 0)} />
         <KpiCard label="잔여 예산" value={krwCompact(totals?.remaining ?? 0)} />
         <KpiCard label="소진율" value={`${(totals?.utilizationPct ?? 0).toFixed(1)}%`} />
+        <KpiCard label="기간 총 지출" value={krwCompact(totals?.periodSpend ?? 0)} />
         <KpiCard label="기간 ROAS" value={`${(totals?.avgRoas7d ?? 0).toFixed(1)}x`} />
         <KpiCard label="기간 CPA" value={krwCompact(totals?.avgCpa7d ?? 0)} />
       </Box>
 
       {/* 게이지 차트 — 상위 캠페인 소진율 */}
-      {campaignRows.length > 0 && (
+      {gaugeRows.length > 0 && (
         <Box
           sx={{
             display: 'grid',
-            gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: `repeat(${Math.min(campaignRows.length, 4)}, 1fr)` },
+            gridTemplateColumns: { xs: 'repeat(2, 1fr)', md: `repeat(${Math.min(gaugeRows.length, 4)}, 1fr)` },
             gap: 1.5,
           }}
         >
-          {campaignRows.filter((r) => r.dailyBudget > 0).slice(0, 4).map((row) => {
+          {gaugeRows.map((row) => {
             const util = row.spendRatio * 100
             return (
               <Card key={row.campaignId}>

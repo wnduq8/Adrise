@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react'
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { Box, Button, Chip, Popover, Tooltip, Typography } from '@mui/material'
 import CalendarTodayIcon from '@mui/icons-material/CalendarToday'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
@@ -16,9 +16,16 @@ export interface DateRange {
   dateEnd: string
 }
 
-/** Compute YYYY-MM-DD date range from a preset */
-export function presetToDateRange(preset: DatePreset): DateRange {
+/**
+ * Compute YYYY-MM-DD date range from a preset.
+ * `referenceDate` shifts range-based presets (7d/30d/90d/custom) to end at that date
+ * instead of today. 'today' and 'yesterday' always use the real current date.
+ */
+export function presetToDateRange(preset: DatePreset, referenceDate?: string): DateRange {
   const today = dayjs().format('YYYY-MM-DD')
+  const ref = referenceDate ? dayjs(referenceDate) : dayjs()
+  const refStr = ref.format('YYYY-MM-DD')
+
   switch (preset) {
     case 'today':
       return { dateStart: today, dateEnd: today }
@@ -27,13 +34,13 @@ export function presetToDateRange(preset: DatePreset): DateRange {
       return { dateStart: yd, dateEnd: yd }
     }
     case '7d':
-      return { dateStart: dayjs().subtract(6, 'day').format('YYYY-MM-DD'), dateEnd: today }
+      return { dateStart: ref.subtract(6, 'day').format('YYYY-MM-DD'), dateEnd: refStr }
     case '30d':
-      return { dateStart: dayjs().subtract(29, 'day').format('YYYY-MM-DD'), dateEnd: today }
+      return { dateStart: ref.subtract(29, 'day').format('YYYY-MM-DD'), dateEnd: refStr }
     case '90d':
-      return { dateStart: dayjs().subtract(89, 'day').format('YYYY-MM-DD'), dateEnd: today }
+      return { dateStart: ref.subtract(89, 'day').format('YYYY-MM-DD'), dateEnd: refStr }
     case 'custom':
-      return { dateStart: dayjs().subtract(6, 'day').format('YYYY-MM-DD'), dateEnd: today }
+      return { dateStart: ref.subtract(6, 'day').format('YYYY-MM-DD'), dateEnd: refStr }
   }
 }
 
@@ -97,6 +104,7 @@ function HighlightedDay(
 /**
  * Date range selector with preset chips, date display, and custom date panel.
  * Highlights dates that have collected data in the calendar.
+ * Disables dates without collected data to prevent empty queries.
  */
 export function DateRangePicker({ value, availableDates, onChange }: DateRangePickerProps) {
   const [selected, setSelected] = useState<DatePreset>(value ?? '7d')
@@ -110,14 +118,50 @@ export function DateRangePicker({ value, availableDates, onChange }: DateRangePi
     [availableDates],
   )
 
+  const latestAvailable = useMemo(
+    () => availableDates?.length ? dayjs(availableDates[availableDates.length - 1]) : dayjs(),
+    [availableDates],
+  )
+
+  const earliestAvailable = useMemo(
+    () => availableDates?.length ? dayjs(availableDates[0]) : undefined,
+    [availableDates],
+  )
+
+  /** Returns the latest available date string, or undefined if not loaded */
+  const latestDateStr = availableDates?.length ? availableDates[availableDates.length - 1] : undefined
+
+  // Clamp initial range once when availableDates first loads
+  const hasClampedRef = useRef(false)
+  useEffect(() => {
+    if (hasClampedRef.current) return
+    if (!availableDates || availableDates.length === 0) return
+    hasClampedRef.current = true
+    const clampedRange = presetToDateRange(selected, availableDates[availableDates.length - 1])
+    setRange(clampedRange)
+    setCustomStart(dayjs(clampedRange.dateStart))
+    setCustomEnd(dayjs(clampedRange.dateEnd))
+    onChange?.(selected, clampedRange)
+  }, [availableDates]) // eslint-disable-line react-hooks/exhaustive-deps
+
+/** Check if enough collected data exists to cover the preset's span */
+  const presetHasData = useCallback((preset: Exclude<DatePreset, 'custom'>): boolean => {
+    if (!availableDates || availableDates.length === 0) return true
+    if (preset === 'today' || preset === 'yesterday') return true
+    const span = dayjs(availableDates[availableDates.length - 1])
+      .diff(dayjs(availableDates[0]), 'day') + 1
+    const required: Record<string, number> = { '7d': 7, '30d': 30, '90d': 90 }
+    return span >= (required[preset] ?? 0)
+  }, [availableDates])
+
   const handlePresetClick = useCallback((preset: Exclude<DatePreset, 'custom'>) => {
-    const newRange = presetToDateRange(preset)
+    const newRange = presetToDateRange(preset, latestDateStr)
     setSelected(preset)
     setRange(newRange)
     setCustomStart(dayjs(newRange.dateStart))
     setCustomEnd(dayjs(newRange.dateEnd))
     onChange?.(preset, newRange)
-  }, [onChange])
+  }, [onChange, latestDateStr])
 
   const openCustomPanel = useCallback((e: React.MouseEvent<HTMLElement>) => {
     setAnchorEl(e.currentTarget)
@@ -145,29 +189,36 @@ export function DateRangePicker({ value, availableDates, onChange }: DateRangePi
     ? `수집 기간: ${dayjs(availableDates[0]).format('YYYY.M.D')} ~ ${dayjs(availableDates[availableDates.length - 1]).format('YYYY.M.D')} (${availableDates.length}일)`
     : null
 
+  /** true once availableDates has loaded (even if empty) */
+  const hasLoaded = availableDates !== undefined
+  const hasData = !!availableDates?.length
+  const noData = hasLoaded && !hasData
+
   return (
     <LocalizationProvider dateAdapter={AdapterDayjs} adapterLocale="ko">
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        {/* Date display — click to open custom panel */}
+        {/* Date display — disabled when no data */}
         <Box
-          onClick={openCustomPanel}
+          onClick={hasData ? openCustomPanel : undefined}
           sx={{
             display: 'flex',
             alignItems: 'center',
             gap: 0.5,
-            cursor: 'pointer',
+            cursor: hasData ? 'pointer' : 'default',
             px: 1,
             py: 0.5,
             borderRadius: 1,
             border: '1px solid',
             borderColor: isCustomOpen ? 'primary.main' : 'divider',
-            '&:hover': { borderColor: 'primary.main' },
+            ...(hasData
+              ? { '&:hover': { borderColor: 'primary.main' } }
+              : { opacity: 0.5 }),
             transition: 'border-color 0.15s',
           }}
         >
           <CalendarTodayIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
           <Typography sx={{ fontSize: '0.75rem', fontWeight: 600, color: 'text.primary', whiteSpace: 'nowrap' }}>
-            {formatDateRange(range)}
+            {noData ? '수집된 데이터 없음' : formatDateRange(range)}
           </Typography>
         </Box>
 
@@ -181,17 +232,20 @@ export function DateRangePicker({ value, availableDates, onChange }: DateRangePi
               variant={selected === key ? 'filled' : 'outlined'}
               color={selected === key ? 'primary' : 'default'}
               onClick={() => handlePresetClick(key)}
+              disabled={noData || !presetHasData(key)}
               sx={{ fontSize: '0.6875rem', height: 26 }}
             />
           ))}
         </Box>
 
         <Tooltip
-          title="선택한 기간 동안 광고가 실제로 노출·클릭·전환을 발생시킨 성과 데이터를 조회합니다."
+          title={noData
+            ? '이 계정에 수집된 광고 데이터가 없습니다. 데이터 수집 후 조회할 수 있습니다.'
+            : '선택한 기간 동안 광고가 실제로 노출·클릭·전환을 발생시킨 성과 데이터를 조회합니다.'}
           arrow
           placement="bottom"
         >
-          <InfoOutlinedIcon sx={{ fontSize: 14, color: 'text.secondary', cursor: 'help' }} />
+          <InfoOutlinedIcon sx={{ fontSize: 14, color: noData ? 'warning.main' : 'text.secondary', cursor: 'help' }} />
         </Tooltip>
 
         {/* Custom date panel */}
@@ -218,7 +272,8 @@ export function DateRangePicker({ value, availableDates, onChange }: DateRangePi
               label="시작일"
               value={customStart}
               onChange={setCustomStart}
-              maxDate={customEnd ?? dayjs()}
+              minDate={earliestAvailable}
+              maxDate={customEnd ?? latestAvailable}
               format="YYYY.MM.DD"
               slots={{ day: HighlightedDay as any }}
               slotProps={{
@@ -231,8 +286,8 @@ export function DateRangePicker({ value, availableDates, onChange }: DateRangePi
               label="종료일"
               value={customEnd}
               onChange={setCustomEnd}
-              minDate={customStart ?? undefined}
-              maxDate={dayjs()}
+              minDate={customStart ?? earliestAvailable}
+              maxDate={latestAvailable}
               format="YYYY.MM.DD"
               slots={{ day: HighlightedDay as any }}
               slotProps={{

@@ -571,6 +571,7 @@ export const reportsRouter = router({
           todaySpend: totalSpentToday,
           remaining: totalBudget - totalSpentToday,
           utilizationPct: totalBudget > 0 ? (totalSpentToday / totalBudget) * 100 : 0,
+          periodSpend: totalSpend7d,
           avgRoas7d: totalSpend7d > 0 ? totalRevenue7d / totalSpend7d : 0,
           avgCpa7d: totalConversions7d > 0 ? totalSpend7d / totalConversions7d : 0,
         },
