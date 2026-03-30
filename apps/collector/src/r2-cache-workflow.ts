@@ -28,9 +28,12 @@ interface Env {
   META_API_VERSION: string
 }
 
-/** 각 step에서 처리할 에셋 수. step timeout(15분) 안에 완료 + Workflow step 수 최소화. */
-const BATCH_SIZE = 500
-const VIDEO_BATCH_SIZE = 50
+/**
+ * 배치 사이즈. 에셋마다 Meta API call + R2 put + 200ms delay ≈ 1~2초.
+ * 50개 × 2초 = ~100초로 step timeout(5분) 안에 안전하게 완료.
+ */
+const BATCH_SIZE = 50
+const VIDEO_BATCH_SIZE = 25
 
 /**
  * R2 미디어 캐싱 Workflow.
@@ -88,7 +91,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
         const batchNum = Math.floor(offset / BATCH_SIZE) + 1
         const result = await step.do(
           `cache-images-${batchNum}`,
-          { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '15 minutes' },
+          { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
           async () => cacheImages(this.buildCacheOpts(accountId, BATCH_SIZE)),
         )
         totalCached += result.cached
@@ -113,7 +116,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
         const batchNum = Math.floor(offset / BATCH_SIZE) + 1
         const result = await step.do(
           `cache-thumbs-${batchNum}`,
-          { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '15 minutes' },
+          { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
           async () => cacheThumbnails(this.buildCacheOpts(accountId, BATCH_SIZE)),
         )
         totalCached += result.cached
@@ -138,7 +141,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
         const batchNum = Math.floor(offset / BATCH_SIZE) + 1
         const result = await step.do(
           `cache-posters-${batchNum}`,
-          { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '15 minutes' },
+          { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
           async () => cachePosters(this.buildCacheOpts(accountId, BATCH_SIZE)),
         )
         totalCached += result.cached
@@ -165,7 +168,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
           const chunk = chunks[i]
           const chunkResult = await step.do(
             `cache-videos-${i + 1}`,
-            { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '15 minutes' },
+            { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
             async () => cacheVideoBatch(this.buildCacheOpts(accountId), chunk),
           )
           totalCached += chunkResult.cached
