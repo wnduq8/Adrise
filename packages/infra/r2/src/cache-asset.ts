@@ -75,13 +75,40 @@ export async function cacheAssetToR2(opts: CacheAssetOpts): Promise<CacheAssetRe
   }
 
   // Stream directly to R2 — never buffers in memory
-  await bucket.put(key, response.body, {
-    httpMetadata: { contentType: contentType ?? undefined },
-  })
+  // Retry on R2 concurrent request rate limit (error 10058)
+  let currentResponse: Response = response
+  let lastError: unknown
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      if (attempt > 0) {
+        // Re-fetch on retry since previous response.body is consumed
+        const retryRes = await fetch(currentResponse.url)
+        if (!retryRes.ok || !retryRes.body) {
+          return { skipped: true, reason: `retry-fetch-${retryRes.status}` }
+        }
+        currentResponse = retryRes
+      }
 
-  return {
-    r2Url: buildR2PublicUrl(r2PublicBase, key),
-    key,
-    skipped: false,
+      await bucket.put(key, currentResponse.body!, {
+        httpMetadata: { contentType: contentType ?? undefined },
+      })
+
+      return {
+        r2Url: buildR2PublicUrl(r2PublicBase, key),
+        key,
+        skipped: false,
+      }
+    } catch (e) {
+      lastError = e
+      const msg = e instanceof Error ? e.message : String(e)
+      if (msg.includes('10058') || msg.includes('concurrent')) {
+        // R2 concurrent rate limit — wait and retry
+        await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)))
+        continue
+      }
+      throw e // non-retryable error
+    }
   }
+
+  throw lastError
 }

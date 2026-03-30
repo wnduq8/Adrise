@@ -2,6 +2,10 @@ import { eq, and, isNull, isNotNull } from 'drizzle-orm'
 import { type D1Client, adCreatives, adVideos } from '@egnis/infra-d1'
 import { cacheAssetToR2, type FreshUrlFetcher } from './cache-asset'
 
+/** Small delay between R2 puts to avoid concurrent request rate limit (error 10058). */
+const R2_PUT_DELAY_MS = 200
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
 export interface CacheAccountOpts {
   bucket: R2Bucket
   d1: D1Client
@@ -9,6 +13,8 @@ export interface CacheAccountOpts {
   accountId: string
   /** Optional: fetch fresh URL from Meta API when stored URL is expired. */
   fetchFreshUrl?: FreshUrlFetcher
+  /** Max assets to process per call. Defaults to all. */
+  batchSize?: number
 }
 
 export interface CacheResult {
@@ -21,12 +27,12 @@ export interface CacheResult {
 }
 
 /**
- * Cache all uncached image assets (ad_creatives.imageUrl) for an account.
+ * Cache uncached image assets (ad_creatives.imageUrl) for an account.
  */
 export async function cacheImages(opts: CacheAccountOpts): Promise<{ cached: number; skipped: number }> {
-  const { bucket, d1, r2PublicBase, accountId, fetchFreshUrl } = opts
+  const { bucket, d1, r2PublicBase, accountId, fetchFreshUrl, batchSize } = opts
 
-  const rows = await d1
+  let query = d1
     .select({ creativeId: adCreatives.creativeId, imageUrl: adCreatives.imageUrl })
     .from(adCreatives)
     .where(
@@ -36,6 +42,8 @@ export async function cacheImages(opts: CacheAccountOpts): Promise<{ cached: num
         isNull(adCreatives.r2ImageUrl),
       ),
     )
+
+  const rows = batchSize ? await query.limit(batchSize) : await query
 
   let cached = 0
   let skipped = 0
@@ -59,18 +67,19 @@ export async function cacheImages(opts: CacheAccountOpts): Promise<{ cached: num
       .set({ r2ImageUrl: result.r2Url })
       .where(eq(adCreatives.creativeId, row.creativeId))
     cached++
+    await delay(R2_PUT_DELAY_MS)
   }
 
   return { cached, skipped }
 }
 
 /**
- * Cache all uncached thumbnail assets (ad_creatives.thumbnailUrl) for an account.
+ * Cache uncached thumbnail assets (ad_creatives.thumbnailUrl) for an account.
  */
 export async function cacheThumbnails(opts: CacheAccountOpts): Promise<{ cached: number; skipped: number }> {
-  const { bucket, d1, r2PublicBase, accountId, fetchFreshUrl } = opts
+  const { bucket, d1, r2PublicBase, accountId, fetchFreshUrl, batchSize } = opts
 
-  const rows = await d1
+  let query = d1
     .select({ creativeId: adCreatives.creativeId, thumbnailUrl: adCreatives.thumbnailUrl })
     .from(adCreatives)
     .where(
@@ -80,6 +89,8 @@ export async function cacheThumbnails(opts: CacheAccountOpts): Promise<{ cached:
         isNull(adCreatives.r2ThumbnailUrl),
       ),
     )
+
+  const rows = batchSize ? await query.limit(batchSize) : await query
 
   let cached = 0
   let skipped = 0
@@ -103,18 +114,19 @@ export async function cacheThumbnails(opts: CacheAccountOpts): Promise<{ cached:
       .set({ r2ThumbnailUrl: result.r2Url })
       .where(eq(adCreatives.creativeId, row.creativeId))
     cached++
+    await delay(R2_PUT_DELAY_MS)
   }
 
   return { cached, skipped }
 }
 
 /**
- * Cache all uncached poster images (ad_videos.pictureUrl) for an account.
+ * Cache uncached poster images (ad_videos.pictureUrl) for an account.
  */
 export async function cachePosters(opts: CacheAccountOpts): Promise<{ cached: number; skipped: number }> {
-  const { bucket, d1, r2PublicBase, accountId, fetchFreshUrl } = opts
+  const { bucket, d1, r2PublicBase, accountId, fetchFreshUrl, batchSize } = opts
 
-  const rows = await d1
+  let query = d1
     .select({ videoId: adVideos.videoId, pictureUrl: adVideos.pictureUrl })
     .from(adVideos)
     .where(
@@ -124,6 +136,8 @@ export async function cachePosters(opts: CacheAccountOpts): Promise<{ cached: nu
         isNull(adVideos.r2PictureUrl),
       ),
     )
+
+  const rows = batchSize ? await query.limit(batchSize) : await query
 
   let cached = 0
   let skipped = 0
@@ -147,6 +161,7 @@ export async function cachePosters(opts: CacheAccountOpts): Promise<{ cached: nu
       .set({ r2PictureUrl: result.r2Url })
       .where(eq(adVideos.videoId, row.videoId))
     cached++
+    await delay(R2_PUT_DELAY_MS)
   }
 
   return { cached, skipped }
@@ -204,6 +219,7 @@ export async function cacheVideoBatch(
       .set({ r2SourceUrl: result.r2Url })
       .where(eq(adVideos.videoId, v.videoId))
     cached++
+    await delay(R2_PUT_DELAY_MS)
   }
 
   return { cached, skipped }

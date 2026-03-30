@@ -1,9 +1,9 @@
 import { WorkflowEntrypoint, type WorkflowStep, type WorkflowEvent } from 'cloudflare:workers'
 import { kstNow } from '@egnis/core-datetime'
 import { createMetaClientFromDeps } from '@egnis/core-meta-ads'
-import { createD1Client, metaAdAccounts } from '@egnis/infra-d1'
+import { createD1Client, metaAdAccounts, adCreatives, adVideos } from '@egnis/infra-d1'
 import { sendItSlackMessage } from '@egnis/infra-slack'
-import { eq } from 'drizzle-orm'
+import { eq, and, isNull, isNotNull } from 'drizzle-orm'
 import {
   cacheImages,
   cacheThumbnails,
@@ -11,6 +11,7 @@ import {
   queryUncachedVideos,
   cacheVideoBatch,
   type FreshUrlFetcher,
+  type CacheAccountOpts,
 } from '@egnis/infra-r2'
 
 interface R2CacheParams {
@@ -27,15 +28,14 @@ interface Env {
   META_API_VERSION: string
 }
 
-const VIDEO_CHUNK_SIZE = 25
+/** 각 step에서 처리할 에셋 수. step timeout(15분) 안에 완료 + Workflow step 수 최소화. */
+const BATCH_SIZE = 500
+const VIDEO_BATCH_SIZE = 50
 
 /**
  * R2 미디어 캐싱 Workflow.
- * 계정별 독립 실행. Daily Workflow 완료 후 미캐싱 에셋을 R2에 업로드.
- * MetaAccountWorkflow와 완전히 독립 — 기존 수집 속도에 영향 없음.
- *
- * 주의: Cloudflare Workflow에서 step.do() 바깥의 I/O는 보장되지 않으므로,
- * 모든 D1/R2/fetch 호출은 step.do() 안에서 실행.
+ * 계정별 독립 실행. 모든 I/O는 step.do() 안에서 실행.
+ * 대량 에셋은 배치 분할하여 step timeout 방지.
  */
 export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
   async run(event: WorkflowEvent<R2CacheParams>, step: WorkflowStep) {
@@ -48,7 +48,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
     let accountLabel = `\`${accountId}\``
 
     try {
-      // Step 0: 계정 이름 조회 (step.do 안에서 D1 쿼리)
+      // Step 0: 계정 이름 조회
       accountLabel = await step.do(
         'resolve-account',
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
@@ -70,32 +70,80 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
         await step.sleep('wait-for-collection', '30 minutes')
       }
 
-      // Step 2: 썸네일 캐싱
-      const thumbResult = await step.do(
-        'cache-thumbnails',
-        { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
-        async () => cacheThumbnails(this.buildCacheOpts(accountId)),
+      // Step 2: 이미지 캐싱 (배치 분할)
+      const imageCount = await step.do(
+        'count-uncached-images',
+        { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+        async () => {
+          const d1 = createD1Client(this.env.DB)
+          const rows = await d1
+            .select({ creativeId: adCreatives.creativeId })
+            .from(adCreatives)
+            .where(and(eq(adCreatives.accountId, accountId), isNotNull(adCreatives.imageUrl), isNull(adCreatives.r2ImageUrl)))
+          return rows.length
+        },
       )
-      totalCached += thumbResult.cached
-      totalSkipped += thumbResult.skipped
 
-      // Step 3: 이미지 캐싱
-      const imgResult = await step.do(
-        'cache-images',
-        { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
-        async () => cacheImages(this.buildCacheOpts(accountId)),
-      )
-      totalCached += imgResult.cached
-      totalSkipped += imgResult.skipped
+      for (let offset = 0; offset < imageCount; offset += BATCH_SIZE) {
+        const batchNum = Math.floor(offset / BATCH_SIZE) + 1
+        const result = await step.do(
+          `cache-images-${batchNum}`,
+          { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '15 minutes' },
+          async () => cacheImages(this.buildCacheOpts(accountId, BATCH_SIZE)),
+        )
+        totalCached += result.cached
+        totalSkipped += result.skipped
+      }
 
-      // Step 4: 영상 포스터 캐싱
-      const posterResult = await step.do(
-        'cache-posters',
-        { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
-        async () => cachePosters(this.buildCacheOpts(accountId)),
+      // Step 3: 썸네일 캐싱 (배치 분할)
+      const thumbCount = await step.do(
+        'count-uncached-thumbs',
+        { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+        async () => {
+          const d1 = createD1Client(this.env.DB)
+          const rows = await d1
+            .select({ creativeId: adCreatives.creativeId })
+            .from(adCreatives)
+            .where(and(eq(adCreatives.accountId, accountId), isNotNull(adCreatives.thumbnailUrl), isNull(adCreatives.r2ThumbnailUrl)))
+          return rows.length
+        },
       )
-      totalCached += posterResult.cached
-      totalSkipped += posterResult.skipped
+
+      for (let offset = 0; offset < thumbCount; offset += BATCH_SIZE) {
+        const batchNum = Math.floor(offset / BATCH_SIZE) + 1
+        const result = await step.do(
+          `cache-thumbs-${batchNum}`,
+          { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '15 minutes' },
+          async () => cacheThumbnails(this.buildCacheOpts(accountId, BATCH_SIZE)),
+        )
+        totalCached += result.cached
+        totalSkipped += result.skipped
+      }
+
+      // Step 4: 영상 포스터 캐싱 (배치 분할)
+      const posterCount = await step.do(
+        'count-uncached-posters',
+        { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+        async () => {
+          const d1 = createD1Client(this.env.DB)
+          const rows = await d1
+            .select({ videoId: adVideos.videoId })
+            .from(adVideos)
+            .where(and(eq(adVideos.accountId, accountId), isNotNull(adVideos.pictureUrl), isNull(adVideos.r2PictureUrl)))
+          return rows.length
+        },
+      )
+
+      for (let offset = 0; offset < posterCount; offset += BATCH_SIZE) {
+        const batchNum = Math.floor(offset / BATCH_SIZE) + 1
+        const result = await step.do(
+          `cache-posters-${batchNum}`,
+          { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '15 minutes' },
+          async () => cachePosters(this.buildCacheOpts(accountId, BATCH_SIZE)),
+        )
+        totalCached += result.cached
+        totalSkipped += result.skipped
+      }
 
       // Step 5: 영상 파일 캐싱 (청크 분할)
       const uncachedVideos = await step.do(
@@ -109,15 +157,15 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
 
       if (uncachedVideos.length > 0) {
         const chunks: { videoId: string; sourceUrl: string }[][] = []
-        for (let i = 0; i < uncachedVideos.length; i += VIDEO_CHUNK_SIZE) {
-          chunks.push(uncachedVideos.slice(i, i + VIDEO_CHUNK_SIZE))
+        for (let i = 0; i < uncachedVideos.length; i += VIDEO_BATCH_SIZE) {
+          chunks.push(uncachedVideos.slice(i, i + VIDEO_BATCH_SIZE))
         }
 
         for (let i = 0; i < chunks.length; i++) {
           const chunk = chunks[i]
           const chunkResult = await step.do(
             `cache-videos-${i + 1}`,
-            { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
+            { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '15 minutes' },
             async () => cacheVideoBatch(this.buildCacheOpts(accountId), chunk),
           )
           totalCached += chunkResult.cached
@@ -182,8 +230,8 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
     }
   }
 
-  /** step.do() 안에서 호출할 캐시 옵션 빌더. 매번 새 D1 클라이언트 + MetaClient 생성. */
-  private buildCacheOpts(accountId: string) {
+  /** step.do() 안에서 호출할 캐시 옵션 빌더. */
+  private buildCacheOpts(accountId: string, batchSize?: number): CacheAccountOpts {
     const d1 = createD1Client(this.env.DB)
     const bucket = this.env.MEDIA_BUCKET
     const r2PublicBase = this.env.R2_PUBLIC_URL || 'https://marketing-cdn.egnis.net'
@@ -210,6 +258,6 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
       }
     }
 
-    return { bucket, d1, r2PublicBase, accountId, fetchFreshUrl }
+    return { bucket, d1, r2PublicBase, accountId, fetchFreshUrl, batchSize }
   }
 }
