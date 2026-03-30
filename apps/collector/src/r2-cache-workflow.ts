@@ -32,12 +32,12 @@ interface Env {
 }
 
 /**
- * 배치 사이즈. step 수를 최소화하여 Workflow timeout(5분) 방지.
- * 에셋당 I/O(Meta API + R2 put)는 CPU를 거의 소비하지 않으므로 50개도 안전.
- * 50개 × ~1초/개 = ~50초 wall-clock per step.
+ * 배치 사이즈. 만료 URL → Meta API fresh URL + R2 put ≈ 2초/개.
+ * MetaClient throttle(30~60초) 발동 가능성 고려.
+ * 20개 × 2초 = ~40초 + throttle 여유 = step 5분 timeout 내 안전.
  */
-const BATCH_SIZE = 50
-const VIDEO_BATCH_SIZE = 25
+const BATCH_SIZE = 20
+const VIDEO_BATCH_SIZE = 15
 
 /**
  * R2 미디어 캐싱 Workflow.
