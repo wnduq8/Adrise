@@ -80,7 +80,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
         const batchNum = Math.floor(offset / BATCH_SIZE) + 1
         await step.do(
           `images-${batchNum}-${accountId}`,
-          { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
+          { retries: { limit: 5, delay: '30 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
           async () => cacheImages(this.buildCacheOpts(accountId, BATCH_SIZE)),
         )
       }
@@ -103,7 +103,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
         const batchNum = Math.floor(offset / BATCH_SIZE) + 1
         await step.do(
           `thumbs-${batchNum}-${accountId}`,
-          { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
+          { retries: { limit: 5, delay: '30 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
           async () => cacheThumbnails(this.buildCacheOpts(accountId, BATCH_SIZE)),
         )
       }
@@ -126,7 +126,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
         const batchNum = Math.floor(offset / BATCH_SIZE) + 1
         await step.do(
           `posters-${batchNum}-${accountId}`,
-          { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
+          { retries: { limit: 5, delay: '30 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
           async () => cachePosters(this.buildCacheOpts(accountId, BATCH_SIZE)),
         )
       }
@@ -151,7 +151,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
           const chunk = chunks[i]
           await step.do(
             `videos-${i + 1}-${accountId}`,
-            { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
+            { retries: { limit: 5, delay: '30 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
             async () => cacheVideoBatch(this.buildCacheOpts(accountId), chunk),
           )
         }
