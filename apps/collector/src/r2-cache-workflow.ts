@@ -61,13 +61,16 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
   }
 
   private async processAccount(step: WorkflowStep, accountId: string) {
+    // 클라이언트를 1회 생성하여 전체 배치에서 재사용 (객체 생성은 I/O가 아니므로 step 바깥 안전)
+    const cacheOpts = this.buildCacheOpts(accountId, BATCH_SIZE)
+    const d1 = createD1Client(this.env.DB)
+
     try {
       // 이미지 캐싱 (배치 분할)
       const imageCount = await step.do(
         `count-images-${accountId}`,
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
         async () => {
-          const d1 = createD1Client(this.env.DB)
           const rows = await d1
             .select({ creativeId: adCreatives.creativeId })
             .from(adCreatives)
@@ -81,7 +84,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
         await step.do(
           `images-${batchNum}-${accountId}`,
           { retries: { limit: 5, delay: '30 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
-          async () => cacheImages(this.buildCacheOpts(accountId, BATCH_SIZE)),
+          async () => cacheImages(cacheOpts),
         )
       }
 
@@ -90,7 +93,6 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
         `count-thumbs-${accountId}`,
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
         async () => {
-          const d1 = createD1Client(this.env.DB)
           const rows = await d1
             .select({ creativeId: adCreatives.creativeId })
             .from(adCreatives)
@@ -104,7 +106,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
         await step.do(
           `thumbs-${batchNum}-${accountId}`,
           { retries: { limit: 5, delay: '30 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
-          async () => cacheThumbnails(this.buildCacheOpts(accountId, BATCH_SIZE)),
+          async () => cacheThumbnails(cacheOpts),
         )
       }
 
@@ -113,7 +115,6 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
         `count-posters-${accountId}`,
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
         async () => {
-          const d1 = createD1Client(this.env.DB)
           const rows = await d1
             .select({ videoId: adVideos.videoId })
             .from(adVideos)
@@ -127,7 +128,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
         await step.do(
           `posters-${batchNum}-${accountId}`,
           { retries: { limit: 5, delay: '30 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
-          async () => cachePosters(this.buildCacheOpts(accountId, BATCH_SIZE)),
+          async () => cachePosters(cacheOpts),
         )
       }
 
@@ -135,10 +136,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
       const uncachedVideos = await step.do(
         `query-videos-${accountId}`,
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-        async () => {
-          const d1 = createD1Client(this.env.DB)
-          return queryUncachedVideos({ d1, accountId })
-        },
+        async () => queryUncachedVideos({ d1, accountId }),
       )
 
       if (uncachedVideos.length > 0) {
@@ -152,7 +150,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
           await step.do(
             `videos-${i + 1}-${accountId}`,
             { retries: { limit: 5, delay: '30 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
-            async () => cacheVideoBatch(this.buildCacheOpts(accountId), chunk),
+            async () => cacheVideoBatch(cacheOpts, chunk),
           )
         }
       }

@@ -207,7 +207,7 @@ export default {
             },
           ],
         });
-        throw error;
+        // Slack 알림 발송 후 조용히 종료 (ctx.waitUntil 내 unhandled rejection 방지)
       }
     };
 

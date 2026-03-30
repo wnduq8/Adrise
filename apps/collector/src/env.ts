@@ -10,11 +10,11 @@ export const envSchema = z.object({
   /** Cloudflare KV namespace binding. */
   KV: z.custom<KVNamespace>(),
   /** Meta Account Workflow binding. */
-  META_ACCOUNT_WORKFLOW: z.custom<any>().optional(),
+  META_ACCOUNT_WORKFLOW: z.custom<any>(),
   /** R2 Cache Workflow binding. */
-  R2_CACHE_WORKFLOW: z.custom<any>().optional(),
+  R2_CACHE_WORKFLOW: z.custom<any>(),
   /** R2 media bucket binding. */
-  MEDIA_BUCKET: z.custom<R2Bucket>().optional(),
+  MEDIA_BUCKET: z.custom<R2Bucket>(),
   /** R2 public URL base (custom domain). */
   R2_PUBLIC_URL: z.string().default('https://marketing-cdn.egnis.net'),
   /** Meta System User Access Token. */

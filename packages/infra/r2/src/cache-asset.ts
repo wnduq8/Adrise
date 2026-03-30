@@ -26,10 +26,10 @@ export type CacheAssetResult =
  * Streams directly without buffering (safe for large videos).
  *
  * Flow:
- * 1. Determine R2 key (without ext — will refine after fetch)
- * 2. Check R2 dedup FIRST (avoid unnecessary download)
- * 3. Try stored URL → if expired, fetch fresh URL via Meta API
- * 4. Stream to R2 with retry on concurrent rate limit (10058)
+ * 1. Try stored URL → if expired, fetch fresh URL via Meta API
+ * 2. Stream to R2 with retry on concurrent rate limit (10058)
+ *
+ * Dedup is handled by the caller (D1 query: r2_*_url IS NULL).
  */
 export async function cacheAssetToR2(opts: CacheAssetOpts): Promise<CacheAssetResult> {
   const { bucket, r2PublicBase, accountId, assetType, assetId, originalUrl, fetchFreshUrl } = opts
@@ -38,17 +38,7 @@ export async function cacheAssetToR2(opts: CacheAssetOpts): Promise<CacheAssetRe
     return { skipped: true, reason: 'no-url' }
   }
 
-  // Step 1: Check common extensions for dedup BEFORE downloading
-  // Try common exts to avoid unnecessary fetch
-  for (const ext of ['jpg', 'png', 'mp4', 'webp']) {
-    const candidateKey = buildR2Key(accountId, assetType, assetId, ext)
-    const existing = await bucket.head(candidateKey)
-    if (existing) {
-      return { r2Url: buildR2PublicUrl(r2PublicBase, candidateKey), key: candidateKey, skipped: false }
-    }
-  }
-
-  // Step 2: Fetch the asset — try stored URL first, then fresh URL
+  // Step 1: Fetch the asset — try stored URL first, then fresh URL
   let response: Response | null = null
   let fetchedUrl: string = originalUrl
 
@@ -81,12 +71,12 @@ export async function cacheAssetToR2(opts: CacheAssetOpts): Promise<CacheAssetRe
     return { skipped: true, reason: 'expired' }
   }
 
-  // Step 3: Determine key from content-type
+  // Step 2: Determine key from content-type
   const contentType = response.headers.get('content-type')
   const ext = extFromContentType(contentType)
   const key = buildR2Key(accountId, assetType, assetId, ext)
 
-  // Step 4: Stream to R2 with retry on concurrent rate limit
+  // Step 3: Stream to R2 with retry on concurrent rate limit
   let lastError: unknown
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
