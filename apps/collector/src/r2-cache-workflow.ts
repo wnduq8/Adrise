@@ -29,11 +29,12 @@ interface Env {
 }
 
 /**
- * 배치 사이즈. 에셋마다 Meta API call + R2 put + 200ms delay ≈ 1~2초.
- * 50개 × 2초 = ~100초로 step timeout(5분) 안에 안전하게 완료.
+ * 배치 사이즈. Workers CPU 시간 제한(30초)을 고려.
+ * 에셋마다 Meta API call(I/O) + R2 put(I/O) + 약간의 CPU.
+ * 10개씩 처리하면 CPU 30초 내 안전. step 수는 많아지지만 Workflow가 자동 관리.
  */
-const BATCH_SIZE = 50
-const VIDEO_BATCH_SIZE = 25
+const BATCH_SIZE = 10
+const VIDEO_BATCH_SIZE = 10
 
 /**
  * R2 미디어 캐싱 Workflow.
