@@ -57,7 +57,18 @@ export default {
           params: {accountId, backfill: true},
         });
 
-        return Response.json({status: "started", workflowId: id, accountId});
+        // 백필 완료 후 R2 캐싱 자동 트리거 (30분 대기 후 실행)
+        const r2Id = `r2-cache-backfill-${accountId}-${kstNow().format("YYYY-MM-DD-HHmmss")}`;
+        try {
+          await (env as any).R2_CACHE_WORKFLOW.create({
+            id: r2Id,
+            params: {accountId},
+          });
+        } catch {
+          console.error(`[backfill] R2 cache workflow creation failed for ${accountId}`);
+        }
+
+        return Response.json({status: "started", workflowId: id, r2CacheWorkflowId: r2Id, accountId});
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
 
