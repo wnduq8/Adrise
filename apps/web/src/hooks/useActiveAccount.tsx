@@ -2,6 +2,8 @@ import { createContext, useContext, useState, useEffect, useCallback, type React
 import { useQuery } from '@tanstack/react-query'
 import { trpc } from '../trpc/client'
 
+const STORAGE_KEY = 'egnis:activeAccountId'
+
 interface AccountInfo {
   accountId: string
   name: string
@@ -42,18 +44,26 @@ export function ActiveAccountProvider({ children }: { children: ReactNode }) {
   )
 
   const accounts = (data ?? []) as AccountInfo[]
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-
-  // Auto-select first account when loaded
-  useEffect(() => {
-    if (accounts.length > 0 && !selectedId) {
-      const active = accounts.find((a) => a.isActive)
-      setSelectedId(active?.accountId ?? accounts[0].accountId)
+  const [selectedId, setSelectedId] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem(STORAGE_KEY)
     }
+    return null
+  })
+
+  // Auto-select: restore from localStorage if valid, otherwise pick default
+  useEffect(() => {
+    if (accounts.length === 0) return
+    if (selectedId && accounts.some((a) => a.accountId === selectedId)) return
+    const active = accounts.find((a) => a.isActive)
+    const defaultId = active?.accountId ?? accounts[0].accountId
+    setSelectedId(defaultId)
+    localStorage.setItem(STORAGE_KEY, defaultId)
   }, [accounts, selectedId])
 
   const setAccountId = useCallback((id: string) => {
     setSelectedId(id)
+    localStorage.setItem(STORAGE_KEY, id)
   }, [])
 
   const currentAccount = accounts.find((a) => a.accountId === selectedId) ?? null

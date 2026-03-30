@@ -43,25 +43,26 @@ pnpm drizzle-kit migrate    # Apply migrations locally
 
 Egnis is a **Meta Ads analytics SaaS** — two Cloudflare Workers sharing one D1 database and one KV namespace:
 
-- **apps/web** — Full-stack SSR dashboard. Hono serves tRPC API at `/api/trpc/*` and TanStack Start SSR at `/*`. React 19 frontend with MUI + Tailwind + ECharts.
-- **apps/collector** — Headless data sync worker. Cron-triggered workflows fetch data from Meta Graph API (account sync → ad objects → videos → insights → breakdowns). Also runs 15-min today-spend refresh.
+- **apps/web** — Full-stack SSR dashboard. Hono serves auth routes (`/api/auth/*`), tRPC API (`/api/trpc/*`), and TanStack Start SSR (`/*`). Google OAuth + KV session. React 19 frontend with MUI + Tailwind + ECharts.
+- **apps/collector** — Headless data sync worker. Cron-triggered workflows fetch data from Meta Graph API. Three collection modes: Backfill (D-30, 계정 추가 시 1회), Daily (D-5~D-1, 매일 어트리뷰션 보정), Realtime (오늘, 30분 주기). Slack 알림 연동.
 
 ## Data Flow
 
 ```
-Meta Graph API → apps/collector (cron+workflow) → D1 (writes)
+Meta Graph API → apps/collector (cron+workflow) → D1 (writes) + Slack (알림)
 D1 (reads) → packages/trpc/* (procedures) → apps/web (tRPC + SSR) → Browser
-KV stores: alert configs per account
+KV stores: sessions, alert configs, realtime dedup timestamps, OAuth state
+Google OAuth → apps/web /api/auth/* → KV session → cookie
 ```
 
 ## Key Wiring
 
-- **apps/web/src/entry.server.ts** — Hono app: mounts tRPC handler + TanStack Start SSR. Injects D1 + KV into tRPC context.
-- **apps/web/src/trpc/app-router.ts** — Merges all tRPC sub-routers (greeting, dashboard, campaigns, creatives, breakdowns, reports, settings, alerts).
+- **apps/web/src/entry.server.ts** — Hono app: auth routes (`/api/auth/login`, `callback/google`, `logout`, `me`) + tRPC handler + TanStack Start SSR. Google OAuth → KV session → cookie.
+- **apps/web/src/trpc/app-router.ts** — Merges all tRPC sub-routers (greeting, dashboard, campaigns, creatives, breakdowns, reports, settings, alerts, users).
 - **apps/web/src/trpc/client.ts** — Browser-side tRPC client using httpBatchLink + TanStack Query. Usage: `useQuery(trpc.{router}.{procedure}.queryOptions())`.
-- **packages/trpc/context/src/router.ts** — Shared tRPC init. Context type: `{ d1: D1Client, kv?: KVNamespace }`.
-- **apps/collector/src/index.ts** — Cron handler dispatches workflows per active account.
-- **apps/collector/src/workflow.ts** — 5-step `MetaAccountWorkflow` with independent retry per step.
+- **packages/trpc/context/src/index.ts** — Shared tRPC init. Context type: `{ d1: D1Client, kv: KVNamespace, user: SessionUser | null }`. Provides `publicProcedure`, `protectedProcedure`, `adminProcedure`.
+- **apps/collector/src/index.ts** — Cron handler + `POST /backfill/:accountId` API. `runWithSlack` 래퍼로 모든 job에 Slack 알림.
+- **apps/collector/src/workflow.ts** — 5-step `MetaAccountWorkflow` with independent retry per step. Backfill 시 insights를 7일 청크별 step.do()로 분할 (timeout 방지).
 
 ## Workspace Layout
 
@@ -71,25 +72,29 @@ apps/
   collector/    → @egnis/collector (data sync worker)
 packages/
   core/
+    datetime/   → @egnis/core-datetime (timezone dayjs, kstNow, getAccountTimezone with 5min cache)
+    auth/       → @egnis/core-auth (domain whitelist, session TTL, OAuth constants)
     greeting/   → @egnis/core-greeting
     alerts/     → @egnis/core-alerts (config schema, defaults)
-    meta-ads/   → @egnis/core-meta-ads (Meta Graph API client, cron jobs, sync logic)
-    collector/  → @egnis/core-collector (retry, error handling, job dispatch)
+    meta-ads/   → @egnis/core-meta-ads (Meta Graph API client, cron jobs, sync logic, Slack reports)
+    collector/  → @egnis/core-collector (retry, error handling, job dispatch, AccountResult type)
   ui/
     greeting/   → @egnis/ui-greeting
   trpc/
-    context/    → @egnis/trpc-context (shared tRPC init + context type)
+    context/    → @egnis/trpc-context (shared tRPC init + context type + protectedProcedure/adminProcedure)
     greeting/   → @egnis/trpc-greeting
-    dashboard/  → @egnis/trpc-dashboard (8 procedures: KPIs, trends, top campaigns/creatives)
+    dashboard/  → @egnis/trpc-dashboard (KPIs, trends, top campaigns/creatives)
     campaigns/  → @egnis/trpc-campaigns (list, getById, getInsightsTrend)
     creatives/  → @egnis/trpc-creatives (listVideos with batch query for D1 param limit)
     breakdowns/ → @egnis/trpc-breakdowns (age_gender, platform, position, country)
     reports/    → @egnis/trpc-reports (daily/weekly/monthly comparisons, spend pace)
     settings/   → @egnis/trpc-settings (listAccounts, toggleAccount)
     alerts/     → @egnis/trpc-alerts (config CRUD via KV, history via D1)
+    users/      → @egnis/trpc-users (user management, role assignment)
   infra/
     d1/         → @egnis/infra-d1 (Drizzle schema, D1 client, migrations)
     kv/         → @egnis/infra-kv (typed KV client with Zod validation)
+    slack/      → @egnis/infra-slack (sendItSlackMessage, sendSlackMessage, report formatter)
 ```
 
 ## D1 Schema (Key Tables)
@@ -102,20 +107,38 @@ packages/
 - **alert_history** — Alert audit log
 - **sync_logs** — Collector operation audit
 
+## Collector Cron Schedules
+
+| Cron | KST | 용도 |
+| --- | --- | --- |
+| `0 21 * * *` | 06:00 | Daily Workflow: account-sync → ad-objects → videos → insights(D-5) → breakdowns |
+| `*/30 * * * *` | 매 30분 | Realtime insights: 오늘 ad-level, 21개 핵심 필드, KV dedup |
+| `*/15 * * * *` | 매 15분 | Today spend: 캠페인 레벨 5필드 |
+| `5 15 * * *` | 00:05 | today_spend 초기화 |
+| `0 0 * * *` | 09:00 | Slack 일일 리포트 + 주간 리포트(월요일) |
+| `0 * * * *` | 매 시간 | (예비 — 알림 체크 등) |
+
+Backfill은 크론이 아닌 HTTP API: `POST /backfill/:accountId` → D-30 Workflow 트리거.
+
 ## Architectural Patterns to Know
 
+- **Timezone 처리** — `@egnis/core-datetime` 패키지에서 통합. 수집 시 `meta_ad_accounts.timezone_name` 기준 날짜 계산. `kstNow()`, `todayForTz(tz)`, `daysAgoForTz(tz, n)`, `getAccountTimezone(d1, accountId)` (5분 TTL 캐시). **절대 plain `dayjs()` 사용 금지** — Workers는 UTC.
 - **D1 100-param limit** — Creatives router uses `batchQuery()` helper to split large IN clauses.
 - **Today vs Historical** — `today_spend` for real-time KPIs; `daily_insights` for finalized historical data. Dashboard KPI cards use both.
 - **JSON fields** — Meta's complex data (actions, actionValues, purchaseRoas) stored as TEXT in D1. tRPC routers parse with helpers like `extractAction()`, `extractActionValue()`.
+- **Backfill 7일 청크 분할** — D-30 backfill을 1개 step에서 실행하면 10분 timeout 초과. `buildBackfillChunks(tz, 30)` → 5개 청크 → 각각 별도 `step.do()`. Daily(D-5)는 범위가 작아서 1개 step.
 - **Workflow step isolation** — Each collector step retries independently. Cooldown logic (2 min) after large backfills (>100 records).
+- **Slack 알림** — `@egnis/infra-slack`의 `sendItSlackMessage()`. Collector의 모든 job에 `runWithSlack` 래퍼 적용. Workflow 완료/실패도 `step.do('notify-complete')` 안에서 발송 (step 바깥 fetch는 Workflow에서 보장 안 됨).
 - **Alert config in KV** — Per-account toggle configs at `alert-config:{accountId}`. History persisted in D1.
+- **Auth** — Google OAuth (`@egnis.kr` 도메인 한정). KV session (`session:{uuid}`, 7일 TTL). `protectedProcedure` / `adminProcedure` in tRPC context.
 
 ## Cloudflare Bindings
 
 Both workers bind to the same resources:
 - **D1**: `egnis-agent-marketing-db`
 - **KV**: `KV`
-- **Collector-only**: `META_ACCOUNT_WORKFLOW` (Workflow binding), Meta API env vars (`META_ACCESS_TOKEN`, `META_API_VERSION`, `META_API_BASE_URL`)
+- **Collector-only**: `META_ACCOUNT_WORKFLOW` (Workflow binding), `META_ACCESS_TOKEN`, `META_API_VERSION`, `META_API_BASE_URL`, `ENCRYPTION_SECRET`
+- **Web-only**: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (Worker Secrets)
 
 ---
 
