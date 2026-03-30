@@ -345,8 +345,8 @@ app.get('/share/:token', async (c) => {
     : null
 
   const title = creative?.title || ad.name
-  const thumbnailUrl = creative?.imageUrl || video?.pictureUrl || creative?.thumbnailUrl || ''
-  const videoUrl = video?.sourceUrl || ''
+  const thumbnailUrl = creative?.r2ImageUrl ?? creative?.imageUrl ?? video?.r2PictureUrl ?? video?.pictureUrl ?? creative?.r2ThumbnailUrl ?? creative?.thumbnailUrl ?? ''
+  const videoUrl = video?.r2SourceUrl ?? video?.sourceUrl ?? ''
   const campaignName = campaign?.name || ''
 
   // Let TanStack Start handle the actual page rendering
@@ -476,8 +476,8 @@ app.get('/api/share/:token/data', async (c) => {
     id: ad.adId,
     name: ad.name,
     type: isVideo ? 'video' : 'image',
-    thumbnailUrl: creative?.imageUrl ?? video?.pictureUrl ?? creative?.thumbnailUrl ?? '',
-    videoSourceUrl: video?.sourceUrl ?? null,
+    thumbnailUrl: creative?.r2ImageUrl ?? creative?.imageUrl ?? video?.r2PictureUrl ?? video?.pictureUrl ?? creative?.r2ThumbnailUrl ?? creative?.thumbnailUrl ?? '',
+    videoSourceUrl: video?.r2SourceUrl ?? video?.sourceUrl ?? null,
     campaignName: campaign?.name ?? '',
     adsetName: adsetRow?.name ?? '',
     title: creative?.title ?? null,

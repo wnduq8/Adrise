@@ -119,8 +119,8 @@ export const creativesRouter = router({
           videoId: v.videoId,
           title: v.title,
           length: v.length,
-          sourceUrl: v.sourceUrl,
-          pictureUrl: v.pictureUrl,
+          sourceUrl: v.r2SourceUrl ?? v.sourceUrl,
+          pictureUrl: v.r2PictureUrl ?? v.pictureUrl,
           spend: 0,
           impressions: 0,
           ctr: 0,
@@ -158,8 +158,8 @@ export const creativesRouter = router({
           videoId: v.videoId,
           title: v.title,
           length: v.length,
-          sourceUrl: v.sourceUrl,
-          pictureUrl: v.pictureUrl,
+          sourceUrl: v.r2SourceUrl ?? v.sourceUrl,
+          pictureUrl: v.r2PictureUrl ?? v.pictureUrl,
           spend: 0,
           impressions: 0,
           ctr: 0,
@@ -235,8 +235,8 @@ export const creativesRouter = router({
           videoId: v.videoId,
           title: v.title,
           length: v.length,
-          sourceUrl: v.sourceUrl,
-          pictureUrl: v.pictureUrl,
+          sourceUrl: v.r2SourceUrl ?? v.sourceUrl,
+          pictureUrl: v.r2PictureUrl ?? v.pictureUrl,
           spend,
           impressions,
           ctr: impressions > 0 ? (clicks / impressions) * 100 : 0,
@@ -278,10 +278,12 @@ export const creativesRouter = router({
         .where(eq(adVideos.videoId, input.videoId))
         .limit(1)
 
-      const video = videoRows[0]
-      if (!video) {
+      const rawVideo = videoRows[0]
+      if (!rawVideo) {
         throw new TRPCError({ code: 'NOT_FOUND', message: `Video ${input.videoId} not found` })
       }
+      // R2 URL 우선 매핑
+      const video = { ...rawVideo, sourceUrl: rawVideo.r2SourceUrl ?? rawVideo.sourceUrl, pictureUrl: rawVideo.r2PictureUrl ?? rawVideo.pictureUrl }
 
       // Find ads using this video
       const creativeRows = await ctx.d1
@@ -674,22 +676,22 @@ export const creativesRouter = router({
 
       // 6. Fetch creative info
       const creativeIds = [...new Set([...adMap.values()].map((a) => a.creativeId).filter(Boolean))] as string[]
-      const creativeMap = new Map<string, { title: string | null; body: string | null; imageUrl: string | null; thumbnailUrl: string | null; videoId: string | null }>()
+      const creativeMap = new Map<string, { title: string | null; body: string | null; imageUrl: string | null; thumbnailUrl: string | null; r2ImageUrl: string | null; r2ThumbnailUrl: string | null; videoId: string | null }>()
       const creativeResults = await batchQuery(creativeIds, (batch) =>
-        ctx.d1.select({ creativeId: adCreatives.creativeId, title: adCreatives.title, body: adCreatives.body, imageUrl: adCreatives.imageUrl, thumbnailUrl: adCreatives.thumbnailUrl, videoId: adCreatives.videoId }).from(adCreatives).where(sql`${adCreatives.creativeId} IN ${batch}`),
+        ctx.d1.select({ creativeId: adCreatives.creativeId, title: adCreatives.title, body: adCreatives.body, imageUrl: adCreatives.imageUrl, thumbnailUrl: adCreatives.thumbnailUrl, r2ImageUrl: adCreatives.r2ImageUrl, r2ThumbnailUrl: adCreatives.r2ThumbnailUrl, videoId: adCreatives.videoId }).from(adCreatives).where(sql`${adCreatives.creativeId} IN ${batch}`),
       )
       for (const r of creativeResults) {
-        creativeMap.set(r.creativeId, { title: r.title, body: r.body, imageUrl: r.imageUrl, thumbnailUrl: r.thumbnailUrl, videoId: r.videoId })
+        creativeMap.set(r.creativeId, { title: r.title, body: r.body, imageUrl: r.imageUrl, thumbnailUrl: r.thumbnailUrl, r2ImageUrl: r.r2ImageUrl, r2ThumbnailUrl: r.r2ThumbnailUrl, videoId: r.videoId })
       }
 
       // 7. Fetch video source URLs
       const videoIds = [...new Set([...creativeMap.values()].map((c) => c.videoId).filter(Boolean))] as string[]
-      const videoMap = new Map<string, { sourceUrl: string | null; pictureUrl: string | null }>()
+      const videoMap = new Map<string, { sourceUrl: string | null; pictureUrl: string | null; r2SourceUrl: string | null; r2PictureUrl: string | null }>()
       const videoResults = await batchQuery(videoIds, (batch) =>
-        ctx.d1.select({ videoId: adVideos.videoId, sourceUrl: adVideos.sourceUrl, pictureUrl: adVideos.pictureUrl }).from(adVideos).where(sql`${adVideos.videoId} IN ${batch}`),
+        ctx.d1.select({ videoId: adVideos.videoId, sourceUrl: adVideos.sourceUrl, pictureUrl: adVideos.pictureUrl, r2SourceUrl: adVideos.r2SourceUrl, r2PictureUrl: adVideos.r2PictureUrl }).from(adVideos).where(sql`${adVideos.videoId} IN ${batch}`),
       )
       for (const r of videoResults) {
-        videoMap.set(r.videoId, { sourceUrl: r.sourceUrl, pictureUrl: r.pictureUrl })
+        videoMap.set(r.videoId, { sourceUrl: r.sourceUrl, pictureUrl: r.pictureUrl, r2SourceUrl: r.r2SourceUrl, r2PictureUrl: r.r2PictureUrl })
       }
 
       // 8. Build result — only ads with impressions AND existing in ads table
@@ -709,9 +711,9 @@ export const creativesRouter = router({
           adId,
           name: displayName,
           type: isVideo ? 'video' as const : 'image' as const,
-          thumbnailUrl: creative?.imageUrl ?? video?.pictureUrl ?? creative?.thumbnailUrl ?? '',
+          thumbnailUrl: creative?.r2ImageUrl ?? creative?.imageUrl ?? video?.r2PictureUrl ?? video?.pictureUrl ?? creative?.r2ThumbnailUrl ?? creative?.thumbnailUrl ?? '',
           videoId: creative?.videoId ?? null,
-          videoSourceUrl: video?.sourceUrl ?? null,
+          videoSourceUrl: video?.r2SourceUrl ?? video?.sourceUrl ?? null,
           adsetName: ad?.adsetId ? adsetMap.get(ad.adsetId) ?? '' : '',
           campaignId: ad?.campaignId ?? null,
           campaignName: ad?.campaignId ? campaignMap.get(ad.campaignId) ?? '' : '',
@@ -845,8 +847,8 @@ export const creativesRouter = router({
         id: adRow.adId,
         name: adRow.name,
         type: isVideo ? 'video' as const : 'image' as const,
-        thumbnailUrl: creative?.imageUrl ?? video?.pictureUrl ?? creative?.thumbnailUrl ?? '',
-        videoSourceUrl: video?.sourceUrl ?? undefined,
+        thumbnailUrl: creative?.r2ImageUrl ?? creative?.r2ThumbnailUrl ?? video?.r2PictureUrl ?? creative?.imageUrl ?? video?.pictureUrl ?? creative?.thumbnailUrl ?? '',
+        videoSourceUrl: video?.r2SourceUrl ?? video?.sourceUrl ?? undefined,
         campaignName: campaignRow?.name ?? '',
         adsetName: adsetRow?.name ?? '',
         title: creative?.title ?? undefined,

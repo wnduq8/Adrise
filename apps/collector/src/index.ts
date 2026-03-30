@@ -18,6 +18,7 @@ import {
 
 // Workflow 클래스 export (wrangler가 인식)
 export {MetaAccountWorkflow} from "./workflow";
+export {R2CacheWorkflow} from "./r2-cache-workflow";
 
 /**
  * Collector Worker — Orchestrator.
@@ -88,6 +89,28 @@ export default {
           ],
         });
 
+        return Response.json({error: msg}, {status: 500});
+      }
+    }
+
+    // POST /cache-assets/:accountId — 미디어 에셋 R2 캐싱 수동 트리거
+    if (request.method === "POST" && url.pathname.startsWith("/cache-assets/")) {
+      const accountId = url.pathname.split("/cache-assets/")[1];
+      if (!accountId) {
+        return Response.json({error: "Missing accountId"}, {status: 400});
+      }
+
+      const env = envSchema.parse(rawEnv);
+      const id = `r2-cache-${accountId}-${kstNow().format("YYYY-MM-DD-HHmmss")}`;
+
+      try {
+        await (env as any).R2_CACHE_WORKFLOW.create({
+          id,
+          params: {accountId, immediate: true},
+        });
+        return Response.json({status: "started", workflowId: id, accountId});
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
         return Response.json({error: msg}, {status: 500});
       }
     }
@@ -223,6 +246,18 @@ export default {
               `[orchestrator] Failed to create workflow for ${accountId}: ${msg}`,
             );
             failed.push(`${lbl}: ${msg}`);
+          }
+        }
+
+        // 3. R2 캐시 Workflow 생성 (30분 대기 후 미캐싱 에셋 업로드)
+        for (const {accountId} of accounts) {
+          try {
+            await (env as any).R2_CACHE_WORKFLOW.create({
+              id: `r2-cache-${accountId}-${today}`,
+              params: {accountId},
+            });
+          } catch (error) {
+            console.error(`[orchestrator] R2 cache workflow failed for ${accountId}: ${error}`);
           }
         }
 

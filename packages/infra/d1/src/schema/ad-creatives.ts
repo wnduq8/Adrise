@@ -20,6 +20,8 @@ export const adCreatives = sqliteTable('ad_creatives', {
   videoId: text('video_id'),
   assetFeedSpec: text('asset_feed_spec'),
   objectStorySpec: text('object_story_spec'),
+  r2ImageUrl: text('r2_image_url'),
+  r2ThumbnailUrl: text('r2_thumbnail_url'),
   syncedAt: text('synced_at').default(sql`(datetime('now'))`),
 })
 

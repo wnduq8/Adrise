@@ -10,6 +10,8 @@ export const adVideos = sqliteTable('ad_videos', {
   length: real('length'),
   sourceUrl: text('source_url'),
   pictureUrl: text('picture_url'),
+  r2SourceUrl: text('r2_source_url'),
+  r2PictureUrl: text('r2_picture_url'),
   syncedAt: text('synced_at').default(sql`(datetime('now'))`),
 })
 

@@ -25,6 +25,9 @@ importers:
       '@egnis/infra-kv':
         specifier: workspace:*
         version: link:../../packages/infra/kv
+      '@egnis/infra-r2':
+        specifier: workspace:*
+        version: link:../../packages/infra/r2
       '@egnis/infra-slack':
         specifier: workspace:*
         version: link:../../packages/infra/slack
@@ -325,6 +328,22 @@ importers:
       zod:
         specifier: ^3.24.0
         version: 3.25.76
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: ^4.0.0
+        version: 4.20260317.1
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
+  packages/infra/r2:
+    dependencies:
+      '@egnis/infra-d1':
+        specifier: workspace:*
+        version: link:../d1
+      drizzle-orm:
+        specifier: ^0.39.0
+        version: 0.39.3(@cloudflare/workers-types@4.20260317.1)(better-sqlite3@12.8.0)
     devDependencies:
       '@cloudflare/workers-types':
         specifier: ^4.0.0

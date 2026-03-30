@@ -17,6 +17,17 @@
       "binding": "META_ACCOUNT_WORKFLOW",
       "class_name": "MetaAccountWorkflow",
     },
+    {
+      "name": "r2-cache-workflow",
+      "binding": "R2_CACHE_WORKFLOW",
+      "class_name": "R2CacheWorkflow",
+    },
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA_BUCKET",
+      "bucket_name": "egnis-marketing",
+    },
   ],
   "d1_databases": [
     {
