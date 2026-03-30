@@ -15,7 +15,10 @@ import {
 } from '@egnis/infra-r2'
 
 interface R2CacheParams {
-  accountId: string
+  /** 다중 계정 순차 처리 (Daily 크론). */
+  accountIds?: string[]
+  /** 단일 계정 처리 (수동 트리거). */
+  accountId?: string
   /** Skip the 30-min wait (for manual triggers). */
   immediate?: boolean
 }
@@ -30,53 +33,37 @@ interface Env {
 
 /**
  * 배치 사이즈. Workers CPU 시간 제한(30초)을 고려.
- * 에셋마다 Meta API call(I/O) + R2 put(I/O) + 약간의 CPU.
- * 10개씩 처리하면 CPU 30초 내 안전. step 수는 많아지지만 Workflow가 자동 관리.
+ * 10개씩 처리하면 CPU 30초 내 안전.
  */
 const BATCH_SIZE = 10
 const VIDEO_BATCH_SIZE = 10
 
 /**
  * R2 미디어 캐싱 Workflow.
- * 계정별 독립 실행. 모든 I/O는 step.do() 안에서 실행.
- * 대량 에셋은 배치 분할하여 step timeout 방지.
+ * Daily 크론: 전체 활성 계정을 1개 인스턴스에서 순차 처리 (rate limit 방지).
+ * 수동 트리거: 단일 계정 처리.
  */
 export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
   async run(event: WorkflowEvent<R2CacheParams>, step: WorkflowStep) {
-    const { accountId } = event.payload
-    const immediate = event.payload.immediate === true
+    const { accountIds, accountId, immediate } = event.payload
 
-    const start = Date.now()
-    let totalCached = 0
-    let totalSkipped = 0
-    let accountLabel = `\`${accountId}\``
+    if (!immediate) {
+      await step.sleep('wait-for-collection', '30 minutes')
+    }
 
+    // 순차 처리할 계정 목록
+    const targets = accountId ? [accountId] : (accountIds ?? [])
+
+    for (const id of targets) {
+      await this.processAccount(step, id)
+    }
+  }
+
+  private async processAccount(step: WorkflowStep, accountId: string) {
     try {
-      // Step 0: 계정 이름 조회
-      accountLabel = await step.do(
-        'resolve-account',
-        { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-        async () => {
-          const d1 = createD1Client(this.env.DB)
-          const row = await d1
-            .select({ name: metaAdAccounts.name })
-            .from(metaAdAccounts)
-            .where(eq(metaAdAccounts.accountId, accountId))
-            .limit(1)
-          return row[0]?.name
-            ? `${row[0].name}(\`${accountId}\`)`
-            : `\`${accountId}\``
-        },
-      )
-
-      // Step 1: Daily Workflow 완료 대기 (수동 트리거 시 skip)
-      if (!immediate) {
-        await step.sleep('wait-for-collection', '30 minutes')
-      }
-
-      // Step 2: 이미지 캐싱 (배치 분할)
+      // 이미지 캐싱 (배치 분할)
       const imageCount = await step.do(
-        'count-uncached-images',
+        `count-images-${accountId}`,
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
         async () => {
           const d1 = createD1Client(this.env.DB)
@@ -90,18 +77,16 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
 
       for (let offset = 0; offset < imageCount; offset += BATCH_SIZE) {
         const batchNum = Math.floor(offset / BATCH_SIZE) + 1
-        const result = await step.do(
-          `cache-images-${batchNum}`,
+        await step.do(
+          `images-${batchNum}-${accountId}`,
           { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
           async () => cacheImages(this.buildCacheOpts(accountId, BATCH_SIZE)),
         )
-        totalCached += result.cached
-        totalSkipped += result.skipped
       }
 
-      // Step 3: 썸네일 캐싱 (배치 분할)
+      // 썸네일 캐싱
       const thumbCount = await step.do(
-        'count-uncached-thumbs',
+        `count-thumbs-${accountId}`,
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
         async () => {
           const d1 = createD1Client(this.env.DB)
@@ -115,18 +100,16 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
 
       for (let offset = 0; offset < thumbCount; offset += BATCH_SIZE) {
         const batchNum = Math.floor(offset / BATCH_SIZE) + 1
-        const result = await step.do(
-          `cache-thumbs-${batchNum}`,
+        await step.do(
+          `thumbs-${batchNum}-${accountId}`,
           { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
           async () => cacheThumbnails(this.buildCacheOpts(accountId, BATCH_SIZE)),
         )
-        totalCached += result.cached
-        totalSkipped += result.skipped
       }
 
-      // Step 4: 영상 포스터 캐싱 (배치 분할)
+      // 영상 포스터 캐싱
       const posterCount = await step.do(
-        'count-uncached-posters',
+        `count-posters-${accountId}`,
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
         async () => {
           const d1 = createD1Client(this.env.DB)
@@ -140,18 +123,16 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
 
       for (let offset = 0; offset < posterCount; offset += BATCH_SIZE) {
         const batchNum = Math.floor(offset / BATCH_SIZE) + 1
-        const result = await step.do(
-          `cache-posters-${batchNum}`,
+        await step.do(
+          `posters-${batchNum}-${accountId}`,
           { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
           async () => cachePosters(this.buildCacheOpts(accountId, BATCH_SIZE)),
         )
-        totalCached += result.cached
-        totalSkipped += result.skipped
       }
 
-      // Step 5: 영상 파일 캐싱 (청크 분할)
+      // 영상 파일 캐싱
       const uncachedVideos = await step.do(
-        'query-uncached-videos',
+        `query-videos-${accountId}`,
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
         async () => {
           const d1 = createD1Client(this.env.DB)
@@ -167,25 +148,20 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
 
         for (let i = 0; i < chunks.length; i++) {
           const chunk = chunks[i]
-          const chunkResult = await step.do(
-            `cache-videos-${i + 1}`,
+          await step.do(
+            `videos-${i + 1}-${accountId}`,
             { retries: { limit: 2, delay: '10 seconds', backoff: 'exponential' }, timeout: '5 minutes' },
             async () => cacheVideoBatch(this.buildCacheOpts(accountId), chunk),
           )
-          totalCached += chunkResult.cached
-          totalSkipped += chunkResult.skipped
         }
       }
 
-      // 완료 — 알림 없이 종료
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
-      const elapsed = ((Date.now() - start) / 1000).toFixed(1)
-      const failLabel = accountLabel
-      const failCached = totalCached
+      console.error(`[r2-cache:${accountId}] Failed: ${msg}`)
 
       await step.do(
-        'notify-failure',
+        `notify-failure-${accountId}`,
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
         async () => {
           await sendItSlackMessage({
@@ -193,9 +169,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
             attachments: [{
               color: '#e01e5a',
               fields: [
-                { title: '계정', value: failLabel, short: true },
-                { title: 'Duration', value: `${elapsed}s`, short: true },
-                { title: 'Cached so far', value: `${failCached}`, short: true },
+                { title: '계정', value: `\`${accountId}\``, short: true },
                 { title: 'Error', value: msg, short: false },
               ],
               footer: `egnis-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,
@@ -204,11 +178,10 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
           return 0
         },
       )
-      throw error
+      // 다음 계정으로 진행 (throw하지 않음)
     }
   }
 
-  /** step.do() 안에서 호출할 캐시 옵션 빌더. */
   private buildCacheOpts(accountId: string, batchSize?: number): CacheAccountOpts {
     const d1 = createD1Client(this.env.DB)
     const bucket = this.env.MEDIA_BUCKET

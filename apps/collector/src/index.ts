@@ -205,64 +205,46 @@ export default {
         // 1. account-discover: 전체 계정 등록 (Workflow 이전에 실행)
         await accountDiscoverJob.execute({d1, kv, env: envMap});
 
-        // 2. 활성 계정별 Workflow 인스턴스 생성
+        // 2. 활성 계정 조회
         const accounts = await d1
           .select({accountId: metaAdAccounts.accountId, name: metaAdAccounts.name})
           .from(metaAdAccounts)
           .where(eq(metaAdAccounts.isActive, true));
 
         const today = kstNow().format("YYYY-MM-DD");
-        const created: string[] = [];
-        const failed: string[] = [];
+        const accountIds = accounts.map((a) => a.accountId);
 
-        for (const {accountId, name} of accounts) {
-          const lbl = name ? `${name}(${accountId})` : accountId;
-          try {
-            await (env as any).META_ACCOUNT_WORKFLOW.create({
-              id: `${accountId}-${today}`,
-              params: {accountId},
-            });
-            console.log(
-              `[orchestrator] Workflow created for account ${accountId}`,
-            );
-            created.push(lbl);
-          } catch (error) {
-            const msg = error instanceof Error ? error.message : String(error);
-            console.error(
-              `[orchestrator] Failed to create workflow for ${accountId}: ${msg}`,
-            );
-            failed.push(`${lbl}: ${msg}`);
-          }
-        }
-
-        // 3. R2 캐시 Workflow 생성 (30분 대기 후 미캐싱 에셋 업로드)
-        for (const {accountId} of accounts) {
-          try {
-            await (env as any).R2_CACHE_WORKFLOW.create({
-              id: `r2-cache-${accountId}-${today}`,
-              params: {accountId},
-            });
-          } catch (error) {
-            console.error(`[orchestrator] R2 cache workflow failed for ${accountId}: ${error}`);
-          }
-        }
-
-        // 실패 계정이 있을 때만 알림
-        if (failed.length > 0) {
-          await sendItSlackMessage({
-            text: `[Collector] *Daily Workflow* 일부 실패`,
-            attachments: [
-              {
-                color: "#e8a230",
-                fields: [
-                  {title: "Accounts", value: `${accounts.length}`, short: true},
-                  {title: "Failed", value: `${failed.length}`, short: true},
-                  {title: "실패 계정", value: failed.join("\n"), short: false},
-                ],
-                footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
-              },
-            ],
+        // 3. 전체 계정을 1개 Workflow에서 순차 처리 (rate limit 방지)
+        try {
+          await (env as any).META_ACCOUNT_WORKFLOW.create({
+            id: `daily-${today}`,
+            params: {accountIds},
           });
+          console.log(`[orchestrator] Daily Workflow created for ${accountIds.length} accounts`);
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error);
+          console.error(`[orchestrator] Daily Workflow creation failed: ${msg}`);
+          await sendItSlackMessage({
+            text: `[Collector] *Daily Workflow* 생성 실패`,
+            attachments: [{
+              color: "#e01e5a",
+              fields: [
+                {title: "Accounts", value: `${accountIds.length}`, short: true},
+                {title: "Error", value: msg, short: false},
+              ],
+              footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
+            }],
+          });
+        }
+
+        // 4. R2 캐시 Workflow 1개 (30분 대기 후 전체 계정 순차 캐싱)
+        try {
+          await (env as any).R2_CACHE_WORKFLOW.create({
+            id: `r2-cache-${today}`,
+            params: {accountIds},
+          });
+        } catch (error) {
+          console.error(`[orchestrator] R2 cache workflow creation failed: ${error}`);
         }
         break;
       }
