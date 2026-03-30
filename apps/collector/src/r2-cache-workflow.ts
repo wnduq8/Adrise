@@ -173,33 +173,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
         }
       }
 
-      // Step 6: Slack 완료 알림
-      const finalCached = totalCached
-      const finalSkipped = totalSkipped
-      const finalLabel = accountLabel
-      await step.do(
-        'notify-complete',
-        { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-        async () => {
-          if (finalCached === 0 && finalSkipped === 0) return 0
-
-          const elapsed = ((Date.now() - start) / 1000).toFixed(1)
-          await sendItSlackMessage({
-            text: `[Collector] *R2 Media Cache* 완료`,
-            attachments: [{
-              color: '#36a64f',
-              fields: [
-                { title: '계정', value: finalLabel, short: true },
-                { title: 'Duration', value: `${elapsed}s`, short: true },
-                { title: 'Cached', value: `${finalCached}`, short: true },
-                { title: 'Skipped', value: `${finalSkipped}`, short: true },
-              ],
-              footer: `egnis-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,
-            }],
-          })
-          return 0
-        },
-      )
+      // 완료 — 알림 없이 종료
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
       const elapsed = ((Date.now() - start) / 1000).toFixed(1)

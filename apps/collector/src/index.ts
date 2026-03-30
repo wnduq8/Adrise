@@ -57,20 +57,6 @@ export default {
           params: {accountId, backfill: true},
         });
 
-        await sendItSlackMessage({
-          text: `[Collector] *Backfill Workflow* 시작`,
-          attachments: [
-            {
-              color: "#439fe0",
-              fields: [
-                {title: "계정", value: accountLabel, short: true},
-                {title: "Workflow ID", value: id, short: false},
-              ],
-              footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
-            },
-          ],
-        });
-
         return Response.json({status: "started", workflowId: id, accountId});
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
@@ -165,7 +151,7 @@ export default {
         .join("\n");
     };
 
-    /** Job 실행 + 계정별 상세 Slack 알림 래퍼. */
+    /** Job 실행 + 실패 시에만 Slack 알림. */
     const runWithSlack = async (
       jobName: string,
       fn: () => Promise<JobResult>,
@@ -173,26 +159,26 @@ export default {
       const start = Date.now();
       try {
         const result = await fn();
-        const elapsed = ((Date.now() - start) / 1000).toFixed(1);
         const failed = result.accounts?.filter((a) => a.status === "failed") ?? [];
-        const hasFailure = failed.length > 0;
 
-        await sendItSlackMessage({
-          text: `[Collector] *${jobName}* ${hasFailure ? "일부 실패" : "완료"}`,
-          attachments: [
-            {
-              color: hasFailure ? "#e8a230" : "#36a64f",
-              fields: [
-                {title: "Records", value: `${result.recordsProcessed}`, short: true},
-                {title: "Duration", value: `${elapsed}s`, short: true},
-                ...(result.accounts && result.accounts.length > 0
-                  ? [{title: "계정별 결과", value: formatAccounts(result.accounts), short: false}]
-                  : []),
-              ],
-              footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
-            },
-          ],
-        });
+        // 일부 실패 시에만 알림
+        if (failed.length > 0) {
+          const elapsed = ((Date.now() - start) / 1000).toFixed(1);
+          await sendItSlackMessage({
+            text: `[Collector] *${jobName}* 일부 실패`,
+            attachments: [
+              {
+                color: "#e8a230",
+                fields: [
+                  {title: "Records", value: `${result.recordsProcessed}`, short: true},
+                  {title: "Duration", value: `${elapsed}s`, short: true},
+                  {title: "계정별 결과", value: formatAccounts(result.accounts!), short: false},
+                ],
+                footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
+              },
+            ],
+          });
+        }
         return result;
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
@@ -261,25 +247,23 @@ export default {
           }
         }
 
-        await sendItSlackMessage({
-          text: `[Collector] *Daily Workflow* 시작`,
-          attachments: [
-            {
-              color: failed.length > 0 ? "#e8a230" : "#36a64f",
-              fields: [
-                {title: "Accounts", value: `${accounts.length}`, short: true},
-                {title: "Failed", value: `${failed.length}`, short: true},
-                ...(created.length > 0
-                  ? [{title: "시작된 계정", value: created.join("\n"), short: false}]
-                  : []),
-                ...(failed.length > 0
-                  ? [{title: "실패 계정", value: failed.join("\n"), short: false}]
-                  : []),
-              ],
-              footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
-            },
-          ],
-        });
+        // 실패 계정이 있을 때만 알림
+        if (failed.length > 0) {
+          await sendItSlackMessage({
+            text: `[Collector] *Daily Workflow* 일부 실패`,
+            attachments: [
+              {
+                color: "#e8a230",
+                fields: [
+                  {title: "Accounts", value: `${accounts.length}`, short: true},
+                  {title: "Failed", value: `${failed.length}`, short: true},
+                  {title: "실패 계정", value: failed.join("\n"), short: false},
+                ],
+                footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
+              },
+            ],
+          });
+        }
         break;
       }
 
