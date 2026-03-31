@@ -94,6 +94,7 @@ export default {
     }
 
     // POST /competitor-collect/:brandId — 특정 브랜드 1개 즉시 수집
+    // Workflow ID에 날짜만 포함 → 같은 날 중복 실행 방지
     if (request.method === "POST" && url.pathname.startsWith("/competitor-collect/")) {
       const brandId = parseInt(url.pathname.split("/competitor-collect/")[1]);
       if (!brandId || isNaN(brandId)) {
@@ -101,7 +102,7 @@ export default {
       }
 
       const env = envSchema.parse(rawEnv);
-      const id = `competitor-brand-${brandId}-${kstNow().format("YYYY-MM-DD-HHmmss")}`;
+      const id = `competitor-brand-${brandId}-${kstNow().format("YYYY-MM-DD")}`;
 
       try {
         await (env as any).COMPETITOR_AD_WORKFLOW.create({
@@ -111,6 +112,10 @@ export default {
         return Response.json({status: "started", workflowId: id, brandId});
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
+        // Workflow ID 중복 → 이미 수집 중
+        if (msg.includes('already exists') || msg.includes('unique') || msg.includes('409')) {
+          return Response.json({error: "already_running", message: "해당 브랜드가 이미 수집 중입니다."}, {status: 409});
+        }
         return Response.json({error: msg}, {status: 500});
       }
     }
@@ -118,7 +123,7 @@ export default {
     // POST /competitor-backfill — 경쟁사 광고 전체 수집 (백필)
     if (request.method === "POST" && url.pathname === "/competitor-backfill") {
       const env = envSchema.parse(rawEnv);
-      const id = `competitor-backfill-${kstNow().format("YYYY-MM-DD-HHmmss")}`;
+      const id = `competitor-backfill-${kstNow().format("YYYY-MM-DD")}`;
 
       try {
         await (env as any).COMPETITOR_AD_WORKFLOW.create({
@@ -128,6 +133,9 @@ export default {
         return Response.json({status: "started", workflowId: id});
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error);
+        if (msg.includes('already exists') || msg.includes('unique') || msg.includes('409')) {
+          return Response.json({error: "already_running", message: "이미 백필이 진행 중입니다."}, {status: 409});
+        }
         return Response.json({error: msg}, {status: 500});
       }
     }
