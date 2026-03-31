@@ -35,6 +35,8 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import LaunchIcon from "@mui/icons-material/Launch";
 import ShareIcon from "@mui/icons-material/Share";
+import StarIcon from "@mui/icons-material/Star";
+import StarBorderIcon from "@mui/icons-material/StarBorder";
 import SyncIcon from "@mui/icons-material/Sync";
 import LinearProgress from "@mui/material/LinearProgress";
 import dayjs from "dayjs";
@@ -111,9 +113,11 @@ function GalleryTab({accountId}: {accountId: string}) {
   );
   const [mediaType, setMediaType] = useState<MediaFilter>("all");
   const [activeOnly, setActiveOnly] = useState(true);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<SortBy>("newest");
   const [selectedAdId, setSelectedAdId] = useState<number | null>(null);
+  const queryClient = useQueryClient();
 
   // Infinite scroll — single query + accumulate pattern
   const [offset, setOffset] = useState(0);
@@ -122,7 +126,7 @@ function GalleryTab({accountId}: {accountId: string}) {
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   // Build a stable filter key to detect changes
-  const filterKey = `${accountId}-${[...selectedBrandIds].sort().join(",")}-${mediaType}-${activeOnly}-${search}-${sortBy}`;
+  const filterKey = `${accountId}-${[...selectedBrandIds].sort().join(",")}-${mediaType}-${activeOnly}-${favoritesOnly}-${search}-${sortBy}`;
   const prevFilterKey = useRef(filterKey);
 
   // Reset accumulated data when any filter changes
@@ -200,6 +204,32 @@ function GalleryTab({accountId}: {accountId: string}) {
     return () => observer.disconnect();
   }, [hasMore, adsQuery.isFetching, accumulated.length]);
 
+  // Favorites: check which ads are favorited
+  const adIds = useMemo(() => allAds.map((a: any) => a.id), [allAds]);
+  const favCheckQuery = useQuery({
+    ...trpc.competitors.checkFavorites.queryOptions({adIds}),
+    enabled: adIds.length > 0,
+    staleTime: 30_000,
+  });
+  const favoriteSet = useMemo(() => new Set(favCheckQuery.data ?? []), [favCheckQuery.data]);
+
+  const toggleFavMutation = useMutation({
+    ...trpc.competitors.toggleFavorite.mutationOptions(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({queryKey: [["competitors", "checkFavorites"]]});
+      queryClient.invalidateQueries({queryKey: [["competitors", "listFavorites"]]});
+    },
+  });
+
+  // Favorites-only list
+  const favListQuery = useQuery({
+    ...trpc.competitors.listFavorites.queryOptions({accountId, limit: 100, offset: 0}),
+    enabled: favoritesOnly,
+    staleTime: 30_000,
+  });
+
+  const displayAds = favoritesOnly ? (favListQuery.data ?? []) : allAds;
+
   const detailQuery = useQuery({
     ...trpc.competitors.getAd.queryOptions({id: selectedAdId!}),
     enabled: !!selectedAdId,
@@ -222,6 +252,7 @@ function GalleryTab({accountId}: {accountId: string}) {
     setSelectedBrandIds(new Set());
     setMediaType("all");
     setActiveOnly(true);
+    setFavoritesOnly(false);
     setSearch("");
     setSortBy("newest");
   }, []);
@@ -324,6 +355,17 @@ function GalleryTab({accountId}: {accountId: string}) {
           sx={{fontSize: "0.6875rem", height: 26}}
         />
 
+        {/* Favorites */}
+        <Chip
+          icon={<StarIcon sx={{fontSize: 14}} />}
+          label="즐겨찾기"
+          size="small"
+          variant={favoritesOnly ? "filled" : "outlined"}
+          color={favoritesOnly ? "warning" : "default"}
+          onClick={() => setFavoritesOnly(!favoritesOnly)}
+          sx={{fontSize: "0.6875rem", height: 26}}
+        />
+
         {/* Sort */}
         <Select
           value={sortBy}
@@ -359,6 +401,7 @@ function GalleryTab({accountId}: {accountId: string}) {
         {(selectedBrandIds.size > 0 ||
           mediaType !== "all" ||
           !activeOnly ||
+          favoritesOnly ||
           search ||
           sortBy !== "newest") && (
           <Chip
@@ -376,7 +419,7 @@ function GalleryTab({accountId}: {accountId: string}) {
         <Box sx={{display: "flex", justifyContent: "center", py: 10}}>
           <CircularProgress size={32} />
         </Box>
-      ) : allAds.length === 0 && !isInitialLoading ? (
+      ) : displayAds.length === 0 && !isInitialLoading ? (
         <Box sx={{textAlign: "center", py: 10}}>
           <Typography
             sx={{
@@ -385,9 +428,11 @@ function GalleryTab({accountId}: {accountId: string}) {
               fontWeight: 500,
             }}
           >
-            {stats.length === 0
-              ? "브랜드 설정 탭에서 경쟁 브랜드를 먼저 등록하세요."
-              : "조건에 맞는 광고가 없습니다."}
+            {favoritesOnly
+              ? "즐겨찾기한 광고가 없습니다."
+              : stats.length === 0
+                ? "브랜드 설정 탭에서 경쟁 브랜드를 먼저 등록하세요."
+                : "조건에 맞는 광고가 없습니다."}
           </Typography>
         </Box>
       ) : (
@@ -404,10 +449,12 @@ function GalleryTab({accountId}: {accountId: string}) {
               gap: 2,
             }}
           >
-            {allAds.map((ad) => (
+            {displayAds.map((ad: any) => (
               <AdCard
                 key={ad.id}
                 ad={ad}
+                isFavorited={favoriteSet.has(ad.id)}
+                onToggleFavorite={() => toggleFavMutation.mutate({adId: ad.id})}
                 onClick={() => setSelectedAdId(ad.id)}
               />
             ))}
@@ -420,7 +467,7 @@ function GalleryTab({accountId}: {accountId: string}) {
               <CircularProgress size={24} />
             </Box>
           )}
-          {!hasMore && allAds.length > 0 && (
+          {!hasMore && displayAds.length > 0 && !favoritesOnly && (
             <Typography
               sx={{
                 textAlign: "center",
@@ -429,7 +476,7 @@ function GalleryTab({accountId}: {accountId: string}) {
                 py: 2,
               }}
             >
-              모든 광고를 불러왔습니다 ({allAds.length}개)
+              모든 광고를 불러왔습니다 ({displayAds.length}개)
             </Typography>
           )}
         </>
@@ -440,6 +487,8 @@ function GalleryTab({accountId}: {accountId: string}) {
         ad={detailQuery.data ?? null}
         open={!!selectedAdId}
         onClose={() => setSelectedAdId(null)}
+        isFavorited={selectedAdId ? favoriteSet.has(selectedAdId) : false}
+        onToggleFavorite={() => selectedAdId && toggleFavMutation.mutate({adId: selectedAdId})}
       />
     </Box>
   );
@@ -448,6 +497,8 @@ function GalleryTab({accountId}: {accountId: string}) {
 /* ──── Ad Card ──── */
 
 interface AdCardProps {
+  isFavorited?: boolean;
+  onToggleFavorite?: () => void;
   ad: {
     id: number;
     libraryId: string;
@@ -466,7 +517,7 @@ interface AdCardProps {
   onClick: () => void;
 }
 
-function AdCard({ad, onClick}: AdCardProps) {
+function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
   const [skipClick, setSkipClick] = useState(false);
   const [shareLoading, setShareLoading] = useState(false);
   const [snackOpen, setSnackOpen] = useState(false);
@@ -608,6 +659,15 @@ function AdCard({ad, onClick}: AdCardProps) {
           >
             {ad.brandName}
           </Typography>
+          <IconButton
+            size="small"
+            onClick={(e) => { e.stopPropagation(); onToggleFavorite?.(); }}
+            sx={{p: 0.25}}
+          >
+            {isFavorited
+              ? <StarIcon sx={{fontSize: 16, color: "#FBBF24"}} />
+              : <StarBorderIcon sx={{fontSize: 16, color: "text.disabled"}} />}
+          </IconButton>
           <Tooltip title="공유 링크 복사" arrow>
             <IconButton
               size="small"
@@ -687,10 +747,14 @@ function AdDetailDrawer({
   ad,
   open,
   onClose,
+  isFavorited,
+  onToggleFavorite,
 }: {
   ad: any | null;
   open: boolean;
   onClose: () => void;
+  isFavorited?: boolean;
+  onToggleFavorite?: () => void;
 }) {
   const adId = ad?.id;
   const [shareLoading, setShareLoading] = useState(false);
@@ -785,6 +849,13 @@ function AdDetailDrawer({
               </Typography>
             </Box>
             <Box sx={{display: "flex", alignItems: "center", gap: 0.5}}>
+              <Tooltip title={isFavorited ? "즐겨찾기 해제" : "즐겨찾기"} arrow>
+                <IconButton size="small" onClick={onToggleFavorite}>
+                  {isFavorited
+                    ? <StarIcon sx={{fontSize: 20, color: "#FBBF24"}} />
+                    : <StarBorderIcon sx={{fontSize: 20}} />}
+                </IconButton>
+              </Tooltip>
               <Tooltip title="공유 링크 복사" arrow>
                 <IconButton
                   size="small"

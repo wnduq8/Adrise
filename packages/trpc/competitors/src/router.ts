@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { eq, and, sql, desc, inArray } from 'drizzle-orm'
-import { competitorBrands, competitorAds } from '@egnis/infra-d1'
+import { competitorBrands, competitorAds, competitorAdFavorites } from '@egnis/infra-d1'
 import { router, protectedProcedure } from '@egnis/trpc-context'
 
 export const competitorsRouter = router({
@@ -194,5 +194,90 @@ export const competitorsRouter = router({
         .orderBy(sql`DATE(${competitorAds.firstSeenAt})`)
 
       return rows
+    }),
+
+  // ── 즐겨찾기 ──
+
+  toggleFavorite: protectedProcedure
+    .input(z.object({ adId: z.number(), memo: z.string().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const userId = ctx.user!.userId
+      const existing = await ctx.d1
+        .select({ id: competitorAdFavorites.id })
+        .from(competitorAdFavorites)
+        .where(and(eq(competitorAdFavorites.adId, input.adId), eq(competitorAdFavorites.userId, userId)))
+        .limit(1)
+
+      if (existing.length > 0) {
+        await ctx.d1.delete(competitorAdFavorites).where(eq(competitorAdFavorites.id, existing[0].id))
+        return { favorited: false }
+      }
+
+      const ad = await ctx.d1
+        .select({ accountId: competitorAds.accountId })
+        .from(competitorAds)
+        .where(eq(competitorAds.id, input.adId))
+        .limit(1)
+      if (!ad[0]) throw new Error('Ad not found')
+
+      await ctx.d1.insert(competitorAdFavorites).values({
+        userId,
+        adId: input.adId,
+        accountId: ad[0].accountId,
+        memo: input.memo ?? null,
+      })
+      return { favorited: true }
+    }),
+
+  checkFavorites: protectedProcedure
+    .input(z.object({ adIds: z.array(z.number()) }))
+    .query(async ({ ctx, input }) => {
+      if (input.adIds.length === 0) return []
+      const userId = ctx.user!.userId
+      const rows = await ctx.d1
+        .select({ adId: competitorAdFavorites.adId })
+        .from(competitorAdFavorites)
+        .where(and(
+          eq(competitorAdFavorites.userId, userId),
+          inArray(competitorAdFavorites.adId, input.adIds),
+        ))
+      return rows.map((r) => r.adId)
+    }),
+
+  listFavorites: protectedProcedure
+    .input(z.object({
+      accountId: z.string(),
+      limit: z.number().default(30),
+      offset: z.number().default(0),
+    }))
+    .query(async ({ ctx, input }) => {
+      const userId = ctx.user!.userId
+      const favRows = await ctx.d1
+        .select()
+        .from(competitorAdFavorites)
+        .where(and(
+          eq(competitorAdFavorites.userId, userId),
+          eq(competitorAdFavorites.accountId, input.accountId),
+        ))
+        .orderBy(desc(competitorAdFavorites.savedAt))
+        .limit(input.limit)
+        .offset(input.offset)
+
+      if (favRows.length === 0) return []
+
+      const adIds = favRows.map((f) => f.adId)
+      const ads = await ctx.d1
+        .select()
+        .from(competitorAds)
+        .where(inArray(competitorAds.id, adIds))
+
+      const adMap = new Map(ads.map((a) => [a.id, a]))
+      return favRows
+        .map((f) => {
+          const ad = adMap.get(f.adId)
+          if (!ad) return null
+          return { ...ad, memo: f.memo, savedAt: f.savedAt }
+        })
+        .filter(Boolean)
     }),
 })

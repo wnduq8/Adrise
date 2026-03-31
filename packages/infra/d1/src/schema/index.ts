@@ -29,3 +29,4 @@ export * from './slack-config'
 // 경쟁사
 export * from './competitor-brands'
 export * from './competitor-ads'
+export * from './competitor-ad-favorites'
