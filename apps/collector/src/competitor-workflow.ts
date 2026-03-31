@@ -57,30 +57,38 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
 
           if (brands.length === 0) continue
 
-          // 국가별 그룹핑
-          const byCountry = new Map<string, typeof brands>()
+          // 같은 수집 설정(국가+sortBy+mediaType+activeStatus+날짜) 브랜드끼리 그룹핑
+          const groupKey = (b: typeof brands[number]) =>
+            `${b.country}|${b.sortBy}|${b.mediaType}|${b.activeStatus}|${b.startDateMin ?? ''}|${b.startDateMax ?? ''}`
+
+          const byGroup = new Map<string, typeof brands>()
           for (const b of brands) {
-            const list = byCountry.get(b.country) ?? []
+            const key = groupKey(b)
+            const list = byGroup.get(key) ?? []
             list.push(b)
-            byCountry.set(b.country, list)
+            byGroup.set(key, list)
           }
 
-          // 국가별 + 5개씩 청크 → Apify run 생성
-          for (const [country, countryBrands] of byCountry) {
-            for (let i = 0; i < countryBrands.length; i += 5) {
-              const chunk = countryBrands.slice(i, i + 5)
+          // 그룹별 + 5개씩 청크 → Apify run 생성
+          for (const groupBrands of byGroup.values()) {
+            const sample = groupBrands[0]
+            for (let i = 0; i < groupBrands.length; i += 5) {
+              const chunk = groupBrands.slice(i, i + 5)
               const input: ApifyInput = {
                 keywords: chunk.map((b) => b.keyword),
                 pageIds: chunk.map((b) => b.pageId ?? ''),
-                country,
+                country: sample.country,
                 adType: 'all',
-                activeStatus: 'active',
-                mediaType: 'all',
+                activeStatus: sample.activeStatus,
+                mediaType: sample.mediaType,
+                sortBy: sample.sortBy,
                 maxResults: Math.max(...chunk.map((b) => b.maxResults)),
+                ...(sample.startDateMin ? { startDateMin: sample.startDateMin } : {}),
+                ...(sample.startDateMax ? { startDateMax: sample.startDateMax } : {}),
               }
 
               const runId = await startApifyRun(token, input)
-              runs.push({ runId, accountId: account.accountId, brands: chunk, country })
+              runs.push({ runId, accountId: account.accountId, brands: chunk, country: sample.country })
             }
           }
         }
