@@ -826,3 +826,81 @@ apps/web/src/components/layout/
 5. **비활성 감지**: 수동으로 Apify 결과에서 1개 제거 → 해당 광고 `isActive=false` 확인
 6. **타입체크**: `pnpm typecheck`
 7. **UI**: `/competitors/settings`에서 브랜드 추가 → `/competitors`에서 소재 갤러리 확인
+
+---
+
+## 11. 구현 상태 (2026-03-31)
+
+### Phase 1: 백엔드 (D1 + Collector) — ✅ 완료
+
+| 항목 | 상태 | 비고 |
+|------|------|------|
+| D1 스키마 (`competitor_brands`) | ✅ | 기획 대비 변경: `sortBy/mediaType/activeStatus/startDate` 컬럼 제거 (수집 설정 고정) |
+| D1 스키마 (`competitor_ads`) | ✅ | 기획 대비 추가: `r2_video_url`, `r2_poster_url` (R2 캐싱) |
+| 마이그레이션 (0006, 0007, 0008) | ✅ | 로컬 + 리모트 적용 완료 |
+| `@egnis/core-competitors` 패키지 | ✅ | `apify-client.ts`, `upsert.ts`, `types.ts` |
+| `CompetitorAdWorkflow` | ✅ | 기획 대비 개선사항 아래 참조 |
+| Collector cron 등록 (`0 21 * * *`) | ✅ | Daily 크론에서 자동 생성 |
+| `APIFY_API_TOKEN` Worker Secret | ✅ | Cloudflare 대시보드에 등록 완료 |
+| 로컬 + 리모트 테스트 | ✅ | 백필 166개 수집, Daily 77개 수집 (24 신규 + 53 업데이트) |
+
+#### 기획 대비 변경/개선사항
+
+| 항목 | 기획 | 실제 구현 |
+|------|------|----------|
+| Actor ID | `meta-ad-library-multi-search-scraper` | `juyeoppark/meta-ad-library-scraper` (자체 Actor) |
+| 수집 설정 | 브랜드별 `sortBy/mediaType/activeStatus` 설정 가능 | **고정값**: `mediaType=video`, `activeStatus=all`, `sortBy=total_impressions` (영상 중심 수집) |
+| `maxResults` 기본값 | 50 | **200** (최대 수집) |
+| 백필/Daily 분리 | 없음 (항상 동일 설정) | **자동 판단**: 이력 0건 → 백필(200개, 전체), 이력 있음 → Daily(50개, 7일) |
+| 수동 백필 API | 없음 | `POST /competitor-backfill` 추가 |
+| R2 캐싱 | 없음 | 수집 후 영상/포스터를 R2에 업로드 (`competitor/{accountId}/video/{libraryId}.mp4`) |
+| Slack 알림 | 성공/실패 모두 | **실패 시에만** (전체 Collector 정책 통일) |
+| `event.payload` 방어 | 없음 | `event.payload?.backfill` optional chaining (3개 Workflow 모두) |
+
+### Phase 2: API (tRPC) — ✅ 완료
+
+| 항목 | 상태 | 비고 |
+|------|------|------|
+| `@egnis/trpc-competitors` 패키지 | ✅ | |
+| 브랜드 CRUD (`listBrands`, `addBrand`, `updateBrand`, `deleteBrand`) | ✅ | `addBrand`에서 `sortBy/mediaType/activeStatus` 제거 (수집 설정 고정) |
+| 광고 조회 (`listAds`, `getAd`) | ✅ | 필터: brandId, mediaType, activeOnly, dateRange, search + 페이지네이션 |
+| 통계 (`getBrandStats`, `getAdTrend`) | ✅ | 브랜드별 활성/신규 수, 일별 트렌드 |
+| `app-router.ts` 등록 | ✅ | `competitors: competitorsRouter` |
+| 타입체크 | ✅ | 전체 통과 |
+
+### Phase 3: Web UI — ❌ 미구현
+
+| 항목 | 상태 |
+|------|------|
+| `/competitors/settings` 브랜드 설정 페이지 | ❌ |
+| `/competitors` 소재 갤러리 페이지 | ❌ |
+| 소재 상세 패널 (사이드 드로어) | ❌ |
+| 사이드바 메뉴 추가 | ❌ |
+| 브랜드별 통계 카드 | ❌ |
+| 소재 트렌드 차트 | ❌ |
+
+### Phase 4: 알림 연동 — ⚠️ 부분 완료
+
+| 항목 | 상태 | 비고 |
+|------|------|------|
+| 수집 실패 시 Slack 알림 | ✅ | 실패 상세 (키워드별 에러) 포함 |
+| 신규 소재 감지 시 Slack 알림 | ❌ | "경쟁사 XX가 새 영상 N개 시작" 미구현 |
+
+### 검증 결과 (리모트)
+
+| 검증 항목 | 결과 |
+|----------|------|
+| 스키마 마이그레이션 | ✅ 0006 + 0007 + 0008 적용 |
+| Apify 연동 (백필) | ✅ 166개 수집, 17분 |
+| Apify 연동 (Daily) | ✅ 77개 수집 (24 신규), 5분 |
+| 중복 방지 | ✅ 2차 실행 시 INSERT 0, UPDATE 53 |
+| 비활성 감지 | ✅ 롬앤 89개 inactive 전환 |
+| R2 캐싱 | ✅ 164/166 영상 업로드 (99%) |
+| 타입체크 | ✅ 전체 통과 |
+
+### 리모트 데이터 현황
+
+| 브랜드 | 총 광고 | active | inactive | R2 캐싱 |
+|--------|--------|--------|----------|---------|
+| romand 롬앤 | 139 | 50 | 89 | 137 |
+| 너티퍼센트 NaughtyPercent | 27 | 27 | 0 | 27 |
