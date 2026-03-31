@@ -33,11 +33,11 @@ interface Env {
 
 /**
  * 배치 사이즈. 만료 URL → Meta API fresh URL + R2 put ≈ 2초/개.
- * MetaClient throttle(30~60초) 발동 가능성 고려.
- * 20개 × 2초 = ~40초 + throttle 여유 = step 5분 timeout 내 안전.
+ * MetaClient throttle(30~60초 대기) 누적 고려.
+ * 5개 × 2초 + throttle 1~2회 = 최악 ~3분으로 step 10분 timeout 내 안전.
  */
-const BATCH_SIZE = 20
-const VIDEO_BATCH_SIZE = 15
+const BATCH_SIZE = 5
+const VIDEO_BATCH_SIZE = 5
 
 /**
  * R2 미디어 캐싱 Workflow.
