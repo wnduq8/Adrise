@@ -20,7 +20,7 @@
 
 ### 데이터 소스
 
-**Apify Actor**: `meta-ad-library-multi-search-scraper`
+**Apify Actor**: `juyeoppark/meta-ad-library-scraper` (자체 Actor)
 
 - REST API: `https://api.apify.com/v2/acts/{actorId}/runs`
 - 한국(KR) 상업 광고 지원
@@ -72,7 +72,7 @@ export const competitorBrands = sqliteTable('competitor_brands', {
   displayName: text('display_name').notNull(),    // UI 표시명
   country: text('country').notNull().default('KR'),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
-  maxResults: integer('max_results').notNull().default(50),
+  maxResults: integer('max_results').notNull().default(200),
   createdAt: text('created_at').default(sql`(datetime('now'))`),
   updatedAt: text('updated_at').default(sql`(datetime('now'))`),
 }, (table) => ({
@@ -307,26 +307,12 @@ export class CompetitorAdWorkflow
       }
     }
 
-    // ── Step 4: 결과 Slack 알림 (성공/실패 모두) ──
-    await step.do(
-      'notify-result',
-      { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-      async () => {
-        const succeeded = pendingRuns.length - failures.length
-        if (failures.length === 0) {
-          // 전체 성공
-          await sendItSlackMessage({
-            text: `[Competitor] 경쟁사 광고 수집 완료`,
-            attachments: [{
-              color: '#36a64f',
-              fields: [
-                { title: '수집 건수', value: `${pendingRuns.length}건 성공`, short: true },
-              ],
-              footer: `egnis-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,
-            }],
-          })
-        } else {
-          // 일부/전체 실패
+    // ── Step 4: 실패 시에만 Slack 알림 ──
+    if (failures.length > 0) {
+      await step.do(
+        'notify-failure',
+        { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+        async () => {
           const failDetail = failures
             .map(f => `• \`${f.keywords.join(', ')}\` — ${f.error}`)
             .join('\n')
@@ -335,17 +321,17 @@ export class CompetitorAdWorkflow
             attachments: [{
               color: '#e01e5a',
               fields: [
-                { title: '성공', value: `${succeeded}건`, short: true },
+                { title: '성공', value: `${pendingRuns.length - failures.length}건`, short: true },
                 { title: '실패', value: `${failures.length}건`, short: true },
                 { title: '실패 상세', value: failDetail, short: false },
               ],
               footer: `egnis-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,
             }],
           })
-        }
-        return 0
-      },
-    )
+          return 0
+        },
+      )
+    }
   }
 }
 ```
@@ -386,7 +372,7 @@ Workflow의 step.sleep()으로 Apify 대기 시간이 CPU를 소비하지 않으
 ```typescript
 // packages/core/competitors/src/apify-client.ts
 
-const ACTOR_ID = 'meta-ad-library-multi-search-scraper'
+const ACTOR_ID = 'juyeoppark~meta-ad-library-scraper'
 const BASE_URL = 'https://api.apify.com/v2'
 
 /** Actor 실행 시작 (즉시 반환, 실행은 Apify 클라우드에서 비동기) */
@@ -506,7 +492,7 @@ export const competitorsRouter = router({
       pageId: z.string().optional(),
       displayName: z.string().min(1).max(100),
       country: z.string().default('KR'),
-      maxResults: z.number().min(1).max(200).default(50),
+      maxResults: z.number().min(1).max(200).default(200),
     }))
     .mutation(...)
 
@@ -569,14 +555,14 @@ export const competitorsRouter = router({
     .query(...)
     // → [{ date, newAds, deactivated }]
 
-  /** 소재 수명 분석 */
-  getLifespanStats: protectedProcedure
-    .input(z.object({
-      accountId: z.string(),
-      brandId: z.number().optional(),
-    }))
-    .query(...)
-    // → { avgDays, medianDays, maxDays, distribution: [{ range, count }] }
+  /** 소재 수명 분석 (미구현 — Phase 3 Web UI와 함께 구현 예정) */
+  // getLifespanStats: protectedProcedure
+  //   .input(z.object({
+  //     accountId: z.string(),
+  //     brandId: z.number().optional(),
+  //   }))
+  //   .query(...)
+  //   // → { avgDays, medianDays, maxDays, distribution: [{ range, count }] }
 })
 ```
 
@@ -865,6 +851,7 @@ apps/web/src/components/layout/
 | 브랜드 CRUD (`listBrands`, `addBrand`, `updateBrand`, `deleteBrand`) | ✅ | `addBrand`에서 `sortBy/mediaType/activeStatus` 제거 (수집 설정 고정) |
 | 광고 조회 (`listAds`, `getAd`) | ✅ | 필터: brandId, mediaType, activeOnly, dateRange, search + 페이지네이션 |
 | 통계 (`getBrandStats`, `getAdTrend`) | ✅ | 브랜드별 활성/신규 수, 일별 트렌드 |
+| 통계 (`getLifespanStats`) | ❌ | 소재 수명 분석 — Phase 3 Web UI와 함께 구현 예정 |
 | `app-router.ts` 등록 | ✅ | `competitors: competitorsRouter` |
 | 타입체크 | ✅ | 전체 통과 |
 
