@@ -1,0 +1,13 @@
+{
+    "keywords": ["Starbucks"],
+    "pageIds": [""],
+    "country": "KR",
+    "adType": "all",
+    "activeStatus": "active",
+    "mediaType": "image",
+    "startDateMin": "2025-06-01",
+    "startDateMax": "2026-03-23",
+    "sortBy": "total_impressions",
+    "maxResults": 10,
+    "requestHandlerTimeoutSecs": 180
+}

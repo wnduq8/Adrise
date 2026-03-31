@@ -1,0 +1,6 @@
+{
+    "keywords": ["Adidas"],
+    "country": "ALL",
+    "maxResults": 5,
+    "requestHandlerTimeoutSecs": 120
+}

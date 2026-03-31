@@ -1,0 +1,7 @@
+{
+    "keywords": ["Wendy's"],
+    "country": "US",
+    "mediaType": "meme",
+    "maxResults": 5,
+    "requestHandlerTimeoutSecs": 120
+}

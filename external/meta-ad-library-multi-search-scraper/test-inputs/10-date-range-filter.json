@@ -1,0 +1,8 @@
+{
+    "keywords": ["Tesla"],
+    "country": "US",
+    "startDateMin": "2025-01-01",
+    "startDateMax": "2025-12-31",
+    "maxResults": 5,
+    "requestHandlerTimeoutSecs": 120
+}

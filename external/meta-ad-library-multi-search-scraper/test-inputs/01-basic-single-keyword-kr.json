@@ -1,0 +1,6 @@
+{
+    "keywords": ["나이키"],
+    "country": "KR",
+    "maxResults": 5,
+    "requestHandlerTimeoutSecs": 120
+}

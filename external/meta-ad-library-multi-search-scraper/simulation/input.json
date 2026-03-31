@@ -1,0 +1,9 @@
+{
+    "keywords": ["틴트"],
+    "country": "KR",
+    "adType": "all",
+    "activeStatus": "all",
+    "mediaType": "all",
+    "maxResults": 100,
+    "requestHandlerTimeoutSecs": 300
+}

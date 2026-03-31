@@ -1,0 +1,7 @@
+{
+    "keywords": ["Netflix"],
+    "country": "US",
+    "mediaType": "video",
+    "maxResults": 5,
+    "requestHandlerTimeoutSecs": 120
+}

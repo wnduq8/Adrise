@@ -1,0 +1,7 @@
+{
+    "keywords": ["ユニクロ"],
+    "country": "JP",
+    "activeStatus": "active",
+    "maxResults": 5,
+    "requestHandlerTimeoutSecs": 120
+}

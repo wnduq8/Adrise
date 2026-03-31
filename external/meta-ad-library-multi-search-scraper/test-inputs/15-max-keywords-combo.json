@@ -1,0 +1,9 @@
+{
+    "keywords": ["쿠팡", "배달의민족", "토스", "카카오", "네이버"],
+    "country": "KR",
+    "activeStatus": "active",
+    "mediaType": "all",
+    "sortBy": "relevancy_monthly_grouped",
+    "maxResults": 3,
+    "requestHandlerTimeoutSecs": 120
+}

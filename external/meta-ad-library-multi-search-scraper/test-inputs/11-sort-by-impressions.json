@@ -1,0 +1,7 @@
+{
+    "keywords": ["McDonald's"],
+    "country": "US",
+    "sortBy": "total_impressions",
+    "maxResults": 5,
+    "requestHandlerTimeoutSecs": 120
+}

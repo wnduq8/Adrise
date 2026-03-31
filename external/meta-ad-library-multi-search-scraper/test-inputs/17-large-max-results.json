@@ -1,0 +1,7 @@
+{
+    "keywords": ["Nike"],
+    "country": "US",
+    "activeStatus": "active",
+    "maxResults": 50,
+    "requestHandlerTimeoutSecs": 300
+}

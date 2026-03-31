@@ -1,0 +1,162 @@
+{
+    "title": "Meta Ad Library Scraper",
+    "type": "object",
+    "schemaVersion": 1,
+    "properties": {
+        "keywords": {
+            "title": "Search Keywords",
+            "type": "array",
+            "description": "Keywords to search for ads (e.g., brand names, product names). Each keyword is processed sequentially. Pair with Page IDs below to narrow results to a specific advertiser's page — useful when multiple brands share the same keyword.",
+            "editor": "stringList",
+            "prefill": ["Nike"],
+            "maxItems": 5,
+            "items": {
+                "type": "string"
+            }
+        },
+        "pageIds": {
+            "title": "Page IDs (optional)",
+            "type": "array",
+            "description": "Optional. If you want to collect ads from a specific advertiser with precision, provide the exact view_all_page_id value of that advertiser's Facebook Page. Each entry is matched by index to keywords — pageIds[0] applies to keywords[0], pageIds[1] to keywords[1], and so on. When a Page ID is set, the search is restricted to that advertiser's page only, significantly improving the accuracy of collected data. Leave an entry blank to use keyword-only search at that position. Find the Page ID by searching the advertiser in Meta Ad Library and copying the numeric ID from the URL (view_all_page_id=XXXXXXXXX). Example: [\"\", \"123456789\"] skips Page ID for keywords[0] and restricts keywords[1] to page 123456789.",
+            "editor": "stringList",
+            "nullable": true,
+            "maxItems": 5,
+            "items": {
+                "type": "string"
+            }
+        },
+        "country": {
+            "title": "Country",
+            "type": "string",
+            "description": "Country code to search ads in",
+            "editor": "select",
+            "default": "KR",
+            "prefill": "US",
+            "enum": [
+                "KR",
+                "US",
+                "JP",
+                "GB",
+                "DE",
+                "FR",
+                "CA",
+                "AU",
+                "BR",
+                "IN",
+                "MX",
+                "ES",
+                "IT",
+                "NL",
+                "SG",
+                "TW",
+                "HK",
+                "TH",
+                "VN",
+                "ID",
+                "PH",
+                "MY",
+                "ALL"
+            ],
+            "enumTitles": [
+                "South Korea",
+                "United States",
+                "Japan",
+                "United Kingdom",
+                "Germany",
+                "France",
+                "Canada",
+                "Australia",
+                "Brazil",
+                "India",
+                "Mexico",
+                "Spain",
+                "Italy",
+                "Netherlands",
+                "Singapore",
+                "Taiwan",
+                "Hong Kong",
+                "Thailand",
+                "Vietnam",
+                "Indonesia",
+                "Philippines",
+                "Malaysia",
+                "All Countries"
+            ]
+        },
+        "adType": {
+            "title": "Ad Type",
+            "type": "string",
+            "description": "Type of ads to search",
+            "editor": "select",
+            "default": "all",
+            "enum": ["all", "political_and_issue_ads"],
+            "enumTitles": ["All Ads", "Political and Issue Ads"]
+        },
+        "activeStatus": {
+            "title": "Active Status",
+            "type": "string",
+            "description": "Filter by ad active status",
+            "editor": "select",
+            "default": "all",
+            "enum": ["all", "active", "inactive"],
+            "enumTitles": ["All", "Active Only", "Inactive Only"]
+        },
+        "mediaType": {
+            "title": "Media Type",
+            "type": "string",
+            "description": "Filter by media type",
+            "editor": "select",
+            "default": "all",
+            "enum": ["all", "image", "meme", "video", "none"],
+            "enumTitles": ["All", "Image", "Meme", "Video", "No Media"]
+        },
+        "startDateMin": {
+            "title": "Start Date (From)",
+            "type": "string",
+            "description": "Filter ads that started running on or after this date. Leave empty for no minimum date filter.",
+            "editor": "datepicker"
+        },
+        "startDateMax": {
+            "title": "Start Date (To)",
+            "type": "string",
+            "description": "Filter ads that started running on or before this date. Leave empty for no maximum date filter.",
+            "editor": "datepicker"
+        },
+        "sortBy": {
+            "title": "Sort By",
+            "type": "string",
+            "description": "Sort order for search results",
+            "editor": "select",
+            "default": "relevancy_monthly_grouped",
+            "enum": ["relevancy_monthly_grouped", "total_impressions"],
+            "enumTitles": ["Most Recent", "Highest Impressions"]
+        },
+        "maxResults": {
+            "title": "Max Results",
+            "type": "integer",
+            "description": "Maximum number of ads to collect per keyword",
+            "default": 100,
+            "prefill": 5,
+            "minimum": 1,
+            "maximum": 200
+        },
+        "proxy": {
+            "title": "Proxy Configuration",
+            "type": "object",
+            "description": "Proxy settings for accessing Meta Ad Library. RESIDENTIAL proxy is required — Facebook rate-limits GraphQL pagination from datacenter IPs, causing scroll to fail silently with zero new ads.",
+            "editor": "proxy",
+            "default": { "useApifyProxy": true, "apifyProxyGroups": ["RESIDENTIAL"] },
+            "prefill": { "useApifyProxy": true, "apifyProxyGroups": ["RESIDENTIAL"] },
+            "sectionCaption": "고급 설정"
+        },
+        "requestHandlerTimeoutSecs": {
+            "title": "Page Load Timeout (seconds)",
+            "type": "integer",
+            "description": "Maximum time to wait for the Ad Library page to load per keyword. Increase if you experience timeout errors on slow connections.",
+            "default": 300,
+            "minimum": 60,
+            "maximum": 600
+        }
+    },
+    "required": ["keywords"]
+}

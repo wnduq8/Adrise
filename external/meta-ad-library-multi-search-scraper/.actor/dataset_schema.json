@@ -1,0 +1,142 @@
+{
+    "actorSpecification": 1,
+    "fields": {
+        "libraryID": {
+            "type": "string",
+            "title": "Library ID",
+            "description": "Unique identifier for the ad in Meta Ad Library"
+        },
+        "keyword": {
+            "type": "string",
+            "title": "Keyword",
+            "description": "Search keyword used to find this ad"
+        },
+        "pageId": {
+            "type": "string",
+            "title": "Page ID",
+            "description": "Facebook Page ID used to narrow the search to a specific advertiser's page. null if no Page ID was provided for this keyword."
+        },
+        "brand": {
+            "type": "string",
+            "title": "Brand",
+            "description": "Name of the advertiser"
+        },
+        "brandImg": {
+            "type": "string",
+            "title": "Brand Image",
+            "description": "URL of the advertiser's profile image"
+        },
+        "body": {
+            "type": "string",
+            "title": "Ad Text",
+            "description": "Main text content of the ad"
+        },
+        "startDate": {
+            "type": "string",
+            "title": "Start Date",
+            "description": "Date when the ad started running"
+        },
+        "isActive": {
+            "type": "boolean",
+            "title": "Is Active",
+            "description": "Whether the ad is currently active"
+        },
+        "platforms": {
+            "type": "array",
+            "title": "Platforms",
+            "description": "Platforms where the ad is shown (Facebook, Instagram, etc.)"
+        },
+        "images": {
+            "type": "array",
+            "title": "Images",
+            "description": "Array of image URLs from the ad"
+        },
+        "videos": {
+            "type": "array",
+            "title": "Videos",
+            "description": "Array of video objects with URL and poster"
+        },
+        "ctaLink": {
+            "type": "string",
+            "title": "CTA Link",
+            "description": "Destination URL of the call-to-action button"
+        },
+        "scrapeDate": {
+            "type": "string",
+            "title": "Scrape Date",
+            "description": "Timestamp when the ad data was collected"
+        }
+    },
+    "views": {
+        "overview": {
+            "title": "Overview",
+            "transformation": {
+                "fields": ["keyword", "pageId", "libraryID", "brand", "body", "startDate", "isActive", "platforms"]
+            },
+            "display": {
+                "component": "table",
+                "properties": {
+                    "keyword": {
+                        "label": "Keyword",
+                        "format": "text"
+                    },
+                    "pageId": {
+                        "label": "Page ID",
+                        "format": "text"
+                    },
+                    "libraryID": {
+                        "label": "Library ID",
+                        "format": "text"
+                    },
+                    "brand": {
+                        "label": "Advertiser",
+                        "format": "text"
+                    },
+                    "body": {
+                        "label": "Ad Text",
+                        "format": "text"
+                    },
+                    "startDate": {
+                        "label": "Start Date",
+                        "format": "text"
+                    },
+                    "isActive": {
+                        "label": "Active",
+                        "format": "boolean"
+                    },
+                    "platforms": {
+                        "label": "Platforms",
+                        "format": "array"
+                    }
+                }
+            }
+        },
+        "creatives": {
+            "title": "Creatives",
+            "transformation": {
+                "fields": ["brand", "images", "videos", "ctaLink"]
+            },
+            "display": {
+                "component": "table",
+                "properties": {
+                    "brand": {
+                        "label": "Advertiser",
+                        "format": "text"
+                    },
+                    "images": {
+                        "label": "Images",
+                        "format": "array"
+                    },
+                    "videos": {
+                        "label": "Videos",
+                        "format": "array"
+                    },
+                    "ctaLink": {
+                        "label": "CTA Link",
+                        "format": "link"
+                    }
+                }
+            }
+        }
+    }
+}

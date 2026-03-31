@@ -1,0 +1,7 @@
+{
+    "keywords": ["climate"],
+    "country": "US",
+    "adType": "political_and_issue_ads",
+    "maxResults": 5,
+    "requestHandlerTimeoutSecs": 120
+}

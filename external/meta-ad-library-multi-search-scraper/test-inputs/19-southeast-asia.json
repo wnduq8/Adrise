@@ -1,0 +1,7 @@
+{
+    "keywords": ["Shopee"],
+    "country": "SG",
+    "activeStatus": "active",
+    "maxResults": 5,
+    "requestHandlerTimeoutSecs": 120
+}

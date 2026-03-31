@@ -1,0 +1,6 @@
+{
+    "keywords": ["Samsung", "Apple", "Google"],
+    "country": "US",
+    "maxResults": 3,
+    "requestHandlerTimeoutSecs": 120
+}

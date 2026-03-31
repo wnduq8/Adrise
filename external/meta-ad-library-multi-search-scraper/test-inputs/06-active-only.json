@@ -1,0 +1,7 @@
+{
+    "keywords": ["Coca-Cola"],
+    "country": "US",
+    "activeStatus": "active",
+    "maxResults": 5,
+    "requestHandlerTimeoutSecs": 120
+}
