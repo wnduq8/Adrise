@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@egnis/core-collector": "workspace:*",
+    "@egnis/core-competitors": "workspace:*",
     "@egnis/core-datetime": "workspace:*",
     "@egnis/core-meta-ads": "workspace:*",
     "@egnis/infra-d1": "workspace:*",

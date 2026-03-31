@@ -43,6 +43,13 @@
       "when": 1774832910321,
       "tag": "0005_graceful_annihilus",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1774925397444,
+      "tag": "0006_lazy_zombie",
+      "breakpoints": true
     }
   ]
 }

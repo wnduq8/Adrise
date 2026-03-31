@@ -25,3 +25,7 @@ export * from './alert-history'
 
 // 슬랙
 export * from './slack-config'
+
+// 경쟁사
+export * from './competitor-brands'
+export * from './competitor-ads'

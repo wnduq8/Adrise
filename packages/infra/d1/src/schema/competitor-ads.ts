@@ -1,0 +1,38 @@
+import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { sql } from 'drizzle-orm'
+
+/** @see docs/api.md — 경쟁사 수집 광고 */
+export const competitorAds = sqliteTable('competitor_ads', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  libraryId: text('library_id').notNull().unique(),
+  brandId: integer('brand_id').notNull(),
+  accountId: text('account_id').notNull(),
+
+  // 광고주 정보
+  brandName: text('brand_name').notNull(),
+  brandImg: text('brand_img'),
+
+  // 소재 내용
+  body: text('body'),
+  ctaLink: text('cta_link'),
+  platforms: text('platforms'),
+  images: text('images'),
+  videos: text('videos'),
+  mediaType: text('media_type'),
+
+  // 상태 & 날짜
+  adStartDate: text('ad_start_date'),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  firstSeenAt: text('first_seen_at').default(sql`(datetime('now'))`),
+  lastSeenAt: text('last_seen_at').default(sql`(datetime('now'))`),
+  becameInactiveAt: text('became_inactive_at'),
+}, (table) => ({
+  libraryUniq: uniqueIndex('idx_ca_library').on(table.libraryId),
+  brandIdx: index('idx_ca_brand').on(table.brandId),
+  accountIdx: index('idx_ca_account').on(table.accountId),
+  activeIdx: index('idx_ca_active').on(table.accountId, table.isActive),
+  startDateIdx: index('idx_ca_start').on(table.accountId, table.adStartDate),
+}))
+
+export type CompetitorAd = typeof competitorAds.$inferSelect
+export type NewCompetitorAd = typeof competitorAds.$inferInsert

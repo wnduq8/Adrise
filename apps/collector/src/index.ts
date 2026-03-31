@@ -19,6 +19,7 @@ import {
 // Workflow 클래스 export (wrangler가 인식)
 export {MetaAccountWorkflow} from "./workflow";
 export {R2CacheWorkflow} from "./r2-cache-workflow";
+export {CompetitorAdWorkflow} from "./competitor-workflow";
 
 /**
  * Collector Worker — Orchestrator.
@@ -262,6 +263,16 @@ export default {
           });
         } catch (error) {
           console.error(`[orchestrator] R2 cache workflow creation failed: ${error}`);
+        }
+
+        // 5. 경쟁사 광고 수집 Workflow
+        try {
+          await (env as any).COMPETITOR_AD_WORKFLOW.create({
+            id: `competitor-daily-${today}`,
+            params: {},
+          });
+        } catch (error) {
+          console.error(`[orchestrator] Competitor Workflow creation failed: ${error}`);
         }
         break;
       }

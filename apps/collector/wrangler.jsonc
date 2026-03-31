@@ -22,6 +22,11 @@
       "binding": "R2_CACHE_WORKFLOW",
       "class_name": "R2CacheWorkflow",
     },
+    {
+      "name": "competitor-ad-workflow",
+      "binding": "COMPETITOR_AD_WORKFLOW",
+      "class_name": "CompetitorAdWorkflow",
+    },
   ],
   "r2_buckets": [
     {
