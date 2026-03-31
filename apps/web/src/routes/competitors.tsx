@@ -1,5 +1,5 @@
 import {useState, useCallback, useMemo, useRef, useEffect} from "react";
-import {createFileRoute} from "@tanstack/react-router";
+import {createFileRoute, useNavigate} from "@tanstack/react-router";
 import {useQuery, useMutation, useQueryClient} from "@tanstack/react-query";
 import {
   Avatar,
@@ -47,6 +47,15 @@ import {trpc} from "../trpc/client";
 import {useActiveAccount} from "../hooks/useActiveAccount";
 
 export const Route = createFileRoute("/competitors")({
+  validateSearch: (search: Record<string, unknown>): CompetitorsSearch => ({
+    tab: parseTab(search.tab),
+    brands: parsePositiveInts(search.brands),
+    media: parseMedia(search.media),
+    active: parseBoolean(search.active, true),
+    q: typeof search.q === "string" ? search.q : "",
+    sort: parseSort(search.sort),
+    ad: parseAdId(search.ad),
+  }),
   component: CompetitorsPage,
 });
 
@@ -64,12 +73,88 @@ const COUNTRIES = [
 
 type SortBy = "newest" | "oldest";
 type MediaFilter = "all" | "video" | "image";
+export type CompetitorsTab = 0 | 1 | 2;
+
+export interface CompetitorsSearch {
+  tab: CompetitorsTab;
+  brands: number[];
+  media: MediaFilter;
+  active: boolean;
+  q: string;
+  sort: SortBy;
+  ad: number | null;
+}
+
+const PAGE_SIZE = 30;
+
+function parsePositiveInts(value: unknown): number[] {
+  const rawValues = Array.isArray(value)
+    ? value
+    : typeof value === "string" && value.length > 0
+      ? value.split(",")
+      : [];
+
+  return [...new Set(
+    rawValues
+      .map((item) => Number(item))
+      .filter((item) => Number.isInteger(item) && item > 0),
+  )];
+}
+
+function parseTab(value: unknown): CompetitorsTab {
+  const parsed = Number(value);
+  return parsed === 1 || parsed === 2 ? parsed : 0;
+}
+
+function parseMedia(value: unknown): MediaFilter {
+  return value === "video" || value === "image" ? value : "all";
+}
+
+function parseSort(value: unknown): SortBy {
+  return value === "oldest" ? "oldest" : "newest";
+}
+
+function parseBoolean(value: unknown, defaultValue: boolean): boolean {
+  if (typeof value === "boolean") return value;
+  if (value === "true" || value === "1") return true;
+  if (value === "false" || value === "0") return false;
+  return defaultValue;
+}
+
+function parseAdId(value: unknown): number | null {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function formatShortDate(value?: string | null): string | null {
+  if (!value) return null;
+  return dayjs(value).format("YYYY.M.D");
+}
+
+function formatRelativeDayLabel(value?: string | null): string | null {
+  if (!value) return null;
+  const days = dayjs().diff(dayjs(value), "day");
+  if (days <= 0) return "오늘 발견";
+  return `${days}일 전 발견`;
+}
+
+function formatLifespanLabel(
+  adStartDate?: string | null,
+  becameInactiveAt?: string | null,
+  isActive?: boolean,
+): string | null {
+  if (!adStartDate) return null;
+  const end = becameInactiveAt ? dayjs(becameInactiveAt) : dayjs();
+  const days = Math.max(end.diff(dayjs(adStartDate), "day"), 0);
+  return `${days}일${isActive ? " 운영" : ""}`;
+}
 
 /* ──── Main Page ──── */
 
 function CompetitorsPage() {
   const {accountId} = useActiveAccount();
-  const [tab, setTab] = useState(0);
+  const search = Route.useSearch();
+  const navigate = useNavigate({from: Route.fullPath});
 
   if (!accountId) {
     return (
@@ -89,18 +174,41 @@ function CompetitorsPage() {
   return (
     <Box sx={{display: "flex", flexDirection: "column", gap: 2}}>
       <Tabs
-        value={tab}
-        onChange={(_, v) => setTab(v)}
+        value={search.tab}
+        onChange={(_, v) => {
+          navigate({
+            search: (prev) => ({
+              ...prev,
+              tab: parseTab(v),
+              ad: null,
+            }),
+          });
+        }}
         sx={{
           minHeight: 36,
           "& .MuiTab-root": {minHeight: 36, fontSize: "0.8125rem", py: 0.5},
         }}
       >
         <Tab label="소재 갤러리" />
+        <Tab label="즐겨찾기" />
         <Tab label="브랜드 설정" />
       </Tabs>
-      {tab === 0 && <GalleryTab accountId={accountId} />}
-      {tab === 1 && <BrandSettingsTab accountId={accountId} />}
+      {search.tab === 0 && <GalleryTab accountId={accountId} />}
+      {search.tab === 1 && (
+        <FavoritesTab
+          accountId={accountId}
+          onGoToGallery={() => {
+            navigate({
+              search: (prev) => ({
+                ...prev,
+                tab: 0,
+                ad: null,
+              }),
+            });
+          }}
+        />
+      )}
+      {search.tab === 2 && <BrandSettingsTab accountId={accountId} />}
     </Box>
   );
 }
@@ -108,34 +216,53 @@ function CompetitorsPage() {
 /* ──── Tab 0: Gallery ──── */
 
 function GalleryTab({accountId}: {accountId: string}) {
-  const [selectedBrandIds, setSelectedBrandIds] = useState<Set<number>>(
-    new Set(),
-  );
-  const [mediaType, setMediaType] = useState<MediaFilter>("all");
-  const [activeOnly, setActiveOnly] = useState(true);
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [search, setSearch] = useState("");
-  const [sortBy, setSortBy] = useState<SortBy>("newest");
-  const [selectedAdId, setSelectedAdId] = useState<number | null>(null);
+  const routeSearch = Route.useSearch();
+  const navigate = useNavigate({from: Route.fullPath});
   const queryClient = useQueryClient();
-
-  // Infinite scroll — single query + accumulate pattern
   const [offset, setOffset] = useState(0);
   const [accumulated, setAccumulated] = useState<any[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
   const [hasMore, setHasMore] = useState(true);
-  const sentinelRef = useRef<HTMLDivElement>(null);
+  const [favoriteSnack, setFavoriteSnack] = useState<{open: boolean; message: string}>({
+    open: false,
+    message: "",
+  });
 
-  // Build a stable filter key to detect changes
-  const filterKey = `${accountId}-${[...selectedBrandIds].sort().join(",")}-${mediaType}-${activeOnly}-${favoritesOnly}-${search}-${sortBy}`;
-  const prevFilterKey = useRef(filterKey);
+  const selectedBrandIds = useMemo(
+    () => new Set(routeSearch.brands),
+    [routeSearch.brands],
+  );
+  const mediaType = routeSearch.media;
+  const activeOnly = routeSearch.active;
+  const searchTerm = routeSearch.q;
+  const sortBy = routeSearch.sort;
+  const selectedAdId = routeSearch.ad;
 
-  // Reset accumulated data when any filter changes
-  if (prevFilterKey.current !== filterKey) {
-    prevFilterKey.current = filterKey;
+  const filterKey = `${accountId}-${routeSearch.brands.join(",")}-${mediaType}-${activeOnly}-${searchTerm}-${sortBy}`;
+  const lastDataRef = useRef<{
+    items: any[];
+    totalCount: number;
+    hasMore: boolean;
+    nextOffset: number | null;
+  } | null>(null);
+
+  useEffect(() => {
     setAccumulated([]);
     setOffset(0);
+    setTotalCount(0);
     setHasMore(true);
-  }
+    lastDataRef.current = null;
+  }, [filterKey]);
+
+  const updateRouteSearch = useCallback((
+    updater: (prev: CompetitorsSearch) => CompetitorsSearch,
+    replace = true,
+  ) => {
+    navigate({
+      replace,
+      search: (prev) => updater(prev as CompetitorsSearch),
+    });
+  }, [navigate]);
 
   const statsQuery = useQuery({
     ...trpc.competitors.getBrandStats.queryOptions({accountId}),
@@ -157,52 +284,35 @@ function GalleryTab({accountId}: {accountId: string}) {
       brandIds: activeBrandIds,
       mediaType,
       activeOnly,
-      search: search || undefined,
+      search: searchTerm || undefined,
       sortBy,
-      limit: 30,
+      limit: PAGE_SIZE,
       offset,
     }),
     staleTime: 30_000,
     placeholderData: (prev) => prev,
   });
 
-  // Accumulate results when new data arrives
-  const lastDataRef = useRef<any[] | undefined>(undefined);
   useEffect(() => {
     const data = adsQuery.data;
     if (!data || data === lastDataRef.current) return;
     lastDataRef.current = data;
 
     if (offset === 0) {
-      setAccumulated(data);
+      setAccumulated(data.items);
     } else {
       setAccumulated((prev) => {
         const seen = new Set(prev.map((a) => a.id));
-        return [...prev, ...data.filter((a: any) => !seen.has(a.id))];
+        return [...prev, ...data.items.filter((a: any) => !seen.has(a.id))];
       });
     }
-    setHasMore(data.length >= 30);
+    setTotalCount(data.totalCount);
+    setHasMore(data.hasMore);
   }, [adsQuery.data, offset]);
 
   const allAds = accumulated;
   const isInitialLoading = offset === 0 && adsQuery.isLoading;
   const isLoadingMore = offset > 0 && adsQuery.isFetching;
-
-  // Intersection Observer for infinite scroll
-  useEffect(() => {
-    const el = sentinelRef.current;
-    if (!el || !hasMore || adsQuery.isFetching) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          setOffset((prev) => prev + 30);
-        }
-      },
-      {rootMargin: "300px"},
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [hasMore, adsQuery.isFetching, accumulated.length]);
 
   // Favorites: check which ads are favorited
   const adIds = useMemo(() => allAds.map((a: any) => a.id), [allAds]);
@@ -215,20 +325,22 @@ function GalleryTab({accountId}: {accountId: string}) {
 
   const toggleFavMutation = useMutation({
     ...trpc.competitors.toggleFavorite.mutationOptions(),
-    onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: [["competitors", "checkFavorites"]]});
-      queryClient.invalidateQueries({queryKey: [["competitors", "listFavorites"]]});
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({queryKey: [["competitors"]]});
+      setFavoriteSnack({
+        open: true,
+        message: data.favorited
+          ? "즐겨찾기에 저장했습니다."
+          : "즐겨찾기를 해제했습니다.",
+      });
+    },
+    onError: () => {
+      setFavoriteSnack({
+        open: true,
+        message: "즐겨찾기 변경에 실패했습니다.",
+      });
     },
   });
-
-  // Favorites-only list
-  const favListQuery = useQuery({
-    ...trpc.competitors.listFavorites.queryOptions({accountId, limit: 100, offset: 0}),
-    enabled: favoritesOnly,
-    staleTime: 30_000,
-  });
-
-  const displayAds = favoritesOnly ? (favListQuery.data ?? []) : allAds;
 
   const detailQuery = useQuery({
     ...trpc.competitors.getAd.queryOptions({id: selectedAdId!}),
@@ -236,26 +348,47 @@ function GalleryTab({accountId}: {accountId: string}) {
   });
 
   const handleBrandToggle = useCallback((brandId: number) => {
-    setSelectedBrandIds((prev) => {
-      const next = new Set(prev);
+    updateRouteSearch((prev) => {
+      const next = new Set(prev.brands);
       if (next.has(brandId)) next.delete(brandId);
       else next.add(brandId);
-      return next;
+      return {
+        ...prev,
+        brands: [...next].sort((a, b) => a - b),
+        ad: null,
+      };
     });
-  }, []);
+  }, [updateRouteSearch]);
 
   const handleSelectAll = useCallback(() => {
-    setSelectedBrandIds(new Set());
-  }, []);
+    updateRouteSearch((prev) => ({
+      ...prev,
+      brands: [],
+      ad: null,
+    }));
+  }, [updateRouteSearch]);
 
   const handleFilterReset = useCallback(() => {
-    setSelectedBrandIds(new Set());
-    setMediaType("all");
-    setActiveOnly(true);
-    setFavoritesOnly(false);
-    setSearch("");
-    setSortBy("newest");
-  }, []);
+    updateRouteSearch((prev) => ({
+      ...prev,
+      brands: [],
+      media: "all",
+      active: true,
+      q: "",
+      sort: "newest",
+      ad: null,
+    }));
+  }, [updateRouteSearch]);
+
+  const activeFilterLabels = useMemo(() => {
+    const labels: string[] = [];
+    if (routeSearch.brands.length > 0) labels.push(`브랜드 ${routeSearch.brands.length}개`);
+    if (mediaType !== "all") labels.push(mediaType === "video" ? "영상" : "이미지");
+    if (!activeOnly) labels.push("전체 상태");
+    if (searchTerm.trim()) labels.push(`검색: ${searchTerm.trim()}`);
+    if (sortBy === "oldest") labels.push("오래된순");
+    return labels;
+  }, [routeSearch.brands.length, mediaType, activeOnly, searchTerm, sortBy]);
 
   return (
     <Box sx={{display: "flex", flexDirection: "column", gap: 2.5}}>
@@ -339,7 +472,11 @@ function GalleryTab({accountId}: {accountId: string}) {
               size="small"
               variant={mediaType === t ? "filled" : "outlined"}
               color={mediaType === t ? "primary" : "default"}
-              onClick={() => setMediaType(t)}
+              onClick={() => updateRouteSearch((prev) => ({
+                ...prev,
+                media: t,
+                ad: null,
+              }))}
               sx={{fontSize: "0.6875rem", height: 26}}
             />
           ))}
@@ -351,25 +488,22 @@ function GalleryTab({accountId}: {accountId: string}) {
           size="small"
           variant="outlined"
           color={activeOnly ? "success" : "default"}
-          onClick={() => setActiveOnly(!activeOnly)}
-          sx={{fontSize: "0.6875rem", height: 26}}
-        />
-
-        {/* Favorites */}
-        <Chip
-          icon={<StarIcon sx={{fontSize: 14}} />}
-          label="즐겨찾기"
-          size="small"
-          variant={favoritesOnly ? "filled" : "outlined"}
-          color={favoritesOnly ? "warning" : "default"}
-          onClick={() => setFavoritesOnly(!favoritesOnly)}
+          onClick={() => updateRouteSearch((prev) => ({
+            ...prev,
+            active: !prev.active,
+            ad: null,
+          }))}
           sx={{fontSize: "0.6875rem", height: 26}}
         />
 
         {/* Sort */}
         <Select
           value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as SortBy)}
+          onChange={(e) => updateRouteSearch((prev) => ({
+            ...prev,
+            sort: e.target.value as SortBy,
+            ad: null,
+          }))}
           size="small"
           sx={{
             "& .MuiSelect-select": {py: 0.5, fontSize: "0.75rem"},
@@ -386,13 +520,24 @@ function GalleryTab({accountId}: {accountId: string}) {
 
         {/* Search */}
         <TextField
+          label="카피 검색"
           placeholder="광고 카피 검색..."
           size="small"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          value={searchTerm}
+          onChange={(e) => updateRouteSearch((prev) => ({
+            ...prev,
+            q: e.target.value,
+            ad: null,
+          }))}
+          slotProps={{
+            htmlInput: {
+              "aria-label": "경쟁사 광고 카피 검색",
+              name: "competitor-copy-search",
+            },
+          }}
           sx={{
             ml: "auto",
-            width: 220,
+            width: 240,
             "& input": {fontSize: "0.8125rem", py: 0.75},
           }}
         />
@@ -401,8 +546,7 @@ function GalleryTab({accountId}: {accountId: string}) {
         {(selectedBrandIds.size > 0 ||
           mediaType !== "all" ||
           !activeOnly ||
-          favoritesOnly ||
-          search ||
+          searchTerm ||
           sortBy !== "newest") && (
           <Chip
             label="필터 초기화"
@@ -414,12 +558,51 @@ function GalleryTab({accountId}: {accountId: string}) {
         )}
       </Box>
 
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 1,
+          flexWrap: "wrap",
+          px: 1.5,
+          py: 1,
+          borderRadius: 1.5,
+          bgcolor: "background.paper",
+          border: "1px solid",
+          borderColor: "divider",
+        }}
+      >
+        <Typography sx={{fontSize: "0.75rem", fontWeight: 600}}>
+          총 {totalCount.toLocaleString("ko-KR")}개 중 {allAds.length.toLocaleString("ko-KR")}개 표시
+        </Typography>
+        <Box sx={{display: "flex", gap: 0.5, flexWrap: "wrap"}}>
+          {activeFilterLabels.length > 0 ? activeFilterLabels.map((label) => (
+            <Chip
+              key={label}
+              label={label}
+              size="small"
+              variant="outlined"
+              sx={{fontSize: "0.625rem", height: 22}}
+            />
+          )) : (
+            <Chip
+              label="기본 필터"
+              size="small"
+              color="success"
+              variant="outlined"
+              sx={{fontSize: "0.625rem", height: 22}}
+            />
+          )}
+        </Box>
+      </Box>
+
       {/* ── Ad Grid ── */}
       {isInitialLoading ? (
         <Box sx={{display: "flex", justifyContent: "center", py: 10}}>
           <CircularProgress size={32} />
         </Box>
-      ) : displayAds.length === 0 && !isInitialLoading ? (
+      ) : allAds.length === 0 && !isInitialLoading ? (
         <Box sx={{textAlign: "center", py: 10}}>
           <Typography
             sx={{
@@ -428,11 +611,9 @@ function GalleryTab({accountId}: {accountId: string}) {
               fontWeight: 500,
             }}
           >
-            {favoritesOnly
-              ? "즐겨찾기한 광고가 없습니다."
-              : stats.length === 0
-                ? "브랜드 설정 탭에서 경쟁 브랜드를 먼저 등록하세요."
-                : "조건에 맞는 광고가 없습니다."}
+            {stats.length === 0
+              ? "브랜드 설정 탭에서 경쟁 브랜드를 먼저 등록하세요."
+              : "조건에 맞는 광고가 없습니다."}
           </Typography>
         </Box>
       ) : (
@@ -449,25 +630,37 @@ function GalleryTab({accountId}: {accountId: string}) {
               gap: 2,
             }}
           >
-            {displayAds.map((ad: any) => (
+            {allAds.map((ad: any) => (
               <AdCard
                 key={ad.id}
                 ad={ad}
                 isFavorited={favoriteSet.has(ad.id)}
                 onToggleFavorite={() => toggleFavMutation.mutate({adId: ad.id})}
-                onClick={() => setSelectedAdId(ad.id)}
+                onClick={() => updateRouteSearch((prev) => ({
+                  ...prev,
+                  ad: ad.id,
+                }), false)}
               />
             ))}
           </Box>
 
-          {/* Infinite scroll sentinel */}
-          <Box ref={sentinelRef} sx={{height: 1}} />
           {isLoadingMore && (
             <Box sx={{display: "flex", justifyContent: "center", py: 3}}>
               <CircularProgress size={24} />
             </Box>
           )}
-          {!hasMore && displayAds.length > 0 && !favoritesOnly && (
+          {hasMore && !isLoadingMore && (
+            <Box sx={{display: "flex", justifyContent: "center", py: 1}}>
+              <Button
+                variant="outlined"
+                onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
+                sx={{fontSize: "0.8125rem"}}
+              >
+                더 보기
+              </Button>
+            </Box>
+          )}
+          {!hasMore && allAds.length > 0 && (
             <Typography
               sx={{
                 textAlign: "center",
@@ -476,7 +669,7 @@ function GalleryTab({accountId}: {accountId: string}) {
                 py: 2,
               }}
             >
-              모든 광고를 불러왔습니다 ({displayAds.length}개)
+              모든 광고를 불러왔습니다 ({allAds.length}개)
             </Typography>
           )}
         </>
@@ -486,9 +679,259 @@ function GalleryTab({accountId}: {accountId: string}) {
       <AdDetailDrawer
         ad={detailQuery.data ?? null}
         open={!!selectedAdId}
-        onClose={() => setSelectedAdId(null)}
+        onClose={() => updateRouteSearch((prev) => ({...prev, ad: null}), false)}
         isFavorited={selectedAdId ? favoriteSet.has(selectedAdId) : false}
         onToggleFavorite={() => selectedAdId && toggleFavMutation.mutate({adId: selectedAdId})}
+      />
+      <Snackbar
+        open={favoriteSnack.open}
+        autoHideDuration={2500}
+        onClose={() => setFavoriteSnack((prev) => ({...prev, open: false}))}
+        message={favoriteSnack.message}
+        anchorOrigin={{vertical: "bottom", horizontal: "center"}}
+      />
+    </Box>
+  );
+}
+
+/* ──── Tab 1: Favorites ──── */
+
+function FavoritesTab({
+  accountId,
+  onGoToGallery,
+}: {
+  accountId: string;
+  onGoToGallery: () => void;
+}) {
+  const routeSearch = Route.useSearch();
+  const navigate = useNavigate({from: Route.fullPath});
+  const queryClient = useQueryClient();
+  const [offset, setOffset] = useState(0);
+  const [accumulated, setAccumulated] = useState<any[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [hasMore, setHasMore] = useState(true);
+  const [favoriteSnack, setFavoriteSnack] = useState<{
+    open: boolean;
+    message: string;
+    undoAdId: number | null;
+  }>({open: false, message: "", undoAdId: null});
+  const selectedAdId = routeSearch.ad;
+  const lastDataRef = useRef<{
+    items: any[];
+    totalCount: number;
+    hasMore: boolean;
+    nextOffset: number | null;
+  } | null>(null);
+
+  useEffect(() => {
+    setAccumulated([]);
+    setOffset(0);
+    setTotalCount(0);
+    setHasMore(true);
+    lastDataRef.current = null;
+  }, [accountId]);
+
+  const updateRouteSearch = useCallback((
+    updater: (prev: CompetitorsSearch) => CompetitorsSearch,
+    replace = false,
+  ) => {
+    navigate({
+      replace,
+      search: (prev) => updater(prev as CompetitorsSearch),
+    });
+  }, [navigate]);
+
+  const favoritesQuery = useQuery({
+    ...trpc.competitors.listFavorites.queryOptions({
+      accountId,
+      limit: PAGE_SIZE,
+      offset,
+    }),
+    staleTime: 30_000,
+    placeholderData: (prev) => prev,
+  });
+
+  useEffect(() => {
+    const data = favoritesQuery.data;
+    if (!data || data === lastDataRef.current) return;
+    lastDataRef.current = data;
+
+    if (offset === 0) {
+      setAccumulated(data.items);
+    } else {
+      setAccumulated((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        return [...prev, ...data.items.filter((item: any) => !seen.has(item.id))];
+      });
+    }
+    setTotalCount(data.totalCount);
+    setHasMore(data.hasMore);
+  }, [favoritesQuery.data, offset]);
+
+  const favoriteAds = accumulated;
+  const favoriteSet = useMemo(
+    () => new Set(favoriteAds.map((ad: any) => ad.id)),
+    [favoriteAds],
+  );
+
+  const toggleFavMutation = useMutation({
+    ...trpc.competitors.toggleFavorite.mutationOptions(),
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({queryKey: [["competitors"]]});
+      if (selectedAdId === variables.adId) {
+        updateRouteSearch((prev) => ({...prev, ad: null}), false);
+      }
+      setFavoriteSnack({
+        open: true,
+        message: "즐겨찾기에서 제거했습니다.",
+        undoAdId: variables.adId,
+      });
+    },
+    onError: () => {
+      setFavoriteSnack({
+        open: true,
+        message: "즐겨찾기 변경에 실패했습니다.",
+        undoAdId: null,
+      });
+    },
+  });
+
+  const detailQuery = useQuery({
+    ...trpc.competitors.getAd.queryOptions({id: selectedAdId!}),
+    enabled: !!selectedAdId,
+  });
+
+  return (
+    <Box sx={{display: "flex", flexDirection: "column", gap: 2}}>
+      {favoritesQuery.isLoading ? (
+        <Box sx={{display: "flex", justifyContent: "center", py: 10}}>
+          <CircularProgress size={32} />
+        </Box>
+      ) : favoriteAds.length === 0 ? (
+        <Box sx={{textAlign: "center", py: 10}}>
+          <Typography
+            sx={{
+              fontSize: "0.9375rem",
+              color: "text.secondary",
+              fontWeight: 500,
+            }}
+          >
+            즐겨찾기한 광고가 없습니다.
+          </Typography>
+          <Typography
+            sx={{fontSize: "0.8125rem", color: "text.disabled", mt: 1}}
+          >
+            소재 갤러리에서 별표를 눌러 저장한 카드만 여기에 표시됩니다.
+          </Typography>
+          <Button
+            variant="outlined"
+            size="small"
+            onClick={onGoToGallery}
+            sx={{mt: 2, fontSize: "0.8125rem"}}
+          >
+            소재 갤러리로 이동
+          </Button>
+        </Box>
+      ) : (
+        <>
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 1,
+              flexWrap: "wrap",
+              px: 1.5,
+              py: 1,
+              borderRadius: 1.5,
+              bgcolor: "background.paper",
+              border: "1px solid",
+              borderColor: "divider",
+            }}
+          >
+            <Typography sx={{fontSize: "0.75rem", fontWeight: 600}}>
+              총 {totalCount.toLocaleString("ko-KR")}개 중 {favoriteAds.length.toLocaleString("ko-KR")}개 표시
+            </Typography>
+            <Chip
+              label="저장순 정렬"
+              size="small"
+              color="warning"
+              variant="outlined"
+              sx={{fontSize: "0.625rem", height: 22}}
+            />
+          </Box>
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: {
+                xs: "repeat(1, 1fr)",
+                sm: "repeat(2, 1fr)",
+                md: "repeat(3, 1fr)",
+                lg: "repeat(4, 1fr)",
+              },
+              gap: 2,
+            }}
+          >
+            {favoriteAds.map((ad: any) => (
+              <AdCard
+                key={ad.id}
+                ad={ad}
+                isFavorited={favoriteSet.has(ad.id)}
+                onToggleFavorite={() => toggleFavMutation.mutate({adId: ad.id})}
+                onClick={() => updateRouteSearch((prev) => ({
+                  ...prev,
+                  ad: ad.id,
+                }), false)}
+              />
+            ))}
+          </Box>
+          {favoritesQuery.isFetching && offset > 0 && (
+            <Box sx={{display: "flex", justifyContent: "center", py: 2}}>
+              <CircularProgress size={24} />
+            </Box>
+          )}
+          {hasMore && !favoritesQuery.isFetching && (
+            <Box sx={{display: "flex", justifyContent: "center", py: 1}}>
+              <Button
+                variant="outlined"
+                onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
+                sx={{fontSize: "0.8125rem"}}
+              >
+                더 보기
+              </Button>
+            </Box>
+          )}
+        </>
+      )}
+
+      <AdDetailDrawer
+        ad={detailQuery.data ?? null}
+        open={!!selectedAdId}
+        onClose={() => updateRouteSearch((prev) => ({...prev, ad: null}), false)}
+        isFavorited={selectedAdId ? favoriteSet.has(selectedAdId) : false}
+        onToggleFavorite={() =>
+          selectedAdId && toggleFavMutation.mutate({adId: selectedAdId})
+        }
+      />
+      <Snackbar
+        open={favoriteSnack.open}
+        autoHideDuration={4000}
+        onClose={() => setFavoriteSnack((prev) => ({...prev, open: false}))}
+        message={favoriteSnack.message}
+        action={favoriteSnack.undoAdId ? (
+          <Button
+            color="secondary"
+            size="small"
+            onClick={() => {
+              const adId = favoriteSnack.undoAdId;
+              setFavoriteSnack((prev) => ({...prev, open: false, undoAdId: null}));
+              if (adId) toggleFavMutation.mutate({adId});
+            }}
+          >
+            실행 취소
+          </Button>
+        ) : undefined}
+        anchorOrigin={{vertical: "bottom", horizontal: "center"}}
       />
     </Box>
   );
@@ -511,6 +954,10 @@ interface AdCardProps {
     r2PosterUrl: string | null;
     mediaType: string | null;
     adStartDate: string | null;
+    firstSeenAt?: string | null;
+    becameInactiveAt?: string | null;
+    ctaLink?: string | null;
+    savedAt?: string | null;
     isActive: boolean;
     platforms: string | null;
   };
@@ -521,6 +968,7 @@ function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
   const [skipClick, setSkipClick] = useState(false);
   const [shareLoading, setShareLoading] = useState(false);
   const [snackOpen, setSnackOpen] = useState(false);
+  const [shareMessage, setShareMessage] = useState("");
 
   const handleShare = useCallback(
     async (e: React.MouseEvent) => {
@@ -535,9 +983,11 @@ function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
         if (!res.ok) throw new Error("Failed");
         const data = (await res.json()) as {url: string};
         await navigator.clipboard.writeText(data.url);
+        setShareMessage("공유 링크가 복사되었습니다");
         setSnackOpen(true);
       } catch {
-        /* ignore */
+        setShareMessage("공유 링크 복사에 실패했습니다");
+        setSnackOpen(true);
       } finally {
         setShareLoading(false);
       }
@@ -589,6 +1039,15 @@ function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
   }, [ad.platforms]);
 
   const isVideo = ad.mediaType === "video";
+  const savedLabel = ad.savedAt ? `저장 ${formatShortDate(ad.savedAt)}` : null;
+  const startDateLabel = formatShortDate(ad.adStartDate);
+  const firstSeenLabel = formatRelativeDayLabel(ad.firstSeenAt);
+  const lifespanLabel = formatLifespanLabel(
+    ad.adStartDate,
+    ad.becameInactiveAt,
+    ad.isActive,
+  );
+  const primaryPlatforms = platforms.slice(0, 2);
 
   const handleCardClick = useCallback(() => {
     if (skipClick) return;
@@ -602,13 +1061,24 @@ function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
     }
   }, []);
 
+  const handleCardKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      handleCardClick();
+    }
+  }, [handleCardClick]);
+
   return (
     <Card
       onClick={handleCardClick}
+      onKeyDown={handleCardKeyDown}
+      role="button"
+      tabIndex={0}
+      aria-label={`${ad.brandName} 광고 상세 보기`}
       sx={{
         cursor: "pointer",
         "&:hover": {boxShadow: 6, transform: "translateY(-2px)"},
-        transition: "all 0.2s",
+        transition: "transform 0.2s, box-shadow 0.2s",
         display: "flex",
         flexDirection: "column",
       }}
@@ -620,6 +1090,7 @@ function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
           videoSourceUrl={isVideo ? videoUrl : undefined}
           type={isVideo ? "video" : "image"}
           id={String(ad.id)}
+          alt={`${ad.brandName} 경쟁사 광고 썸네일`}
           height={360}
           onFullscreenChange={handleFullscreenChange}
         />
@@ -662,6 +1133,7 @@ function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
           <IconButton
             size="small"
             onClick={(e) => { e.stopPropagation(); onToggleFavorite?.(); }}
+            aria-label={isFavorited ? "즐겨찾기 해제" : "즐겨찾기 추가"}
             sx={{p: 0.25}}
           >
             {isFavorited
@@ -673,6 +1145,7 @@ function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
               size="small"
               onClick={handleShare}
               disabled={shareLoading}
+              aria-label="공유 링크 복사"
               sx={{p: 0.25}}
             >
               {shareLoading ? (
@@ -703,22 +1176,59 @@ function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
           </Typography>
         )}
 
+        <Box sx={{display: "flex", gap: 0.5, flexWrap: "wrap", mb: 1}}>
+          <Chip
+            label={isVideo ? "영상" : "이미지"}
+            size="small"
+            variant="outlined"
+            sx={{fontSize: "0.625rem", height: 20}}
+          />
+          {ad.ctaLink && (
+            <Chip
+              label="랜딩 연결"
+              size="small"
+              color="info"
+              variant="outlined"
+              sx={{fontSize: "0.625rem", height: 20}}
+            />
+          )}
+          {savedLabel && (
+            <Chip
+              label={savedLabel}
+              size="small"
+              color="warning"
+              variant="outlined"
+              sx={{fontSize: "0.625rem", height: 20}}
+            />
+          )}
+        </Box>
+
         {/* Meta */}
         <Box
           sx={{
             display: "flex",
-            alignItems: "center",
+            alignItems: "flex-start",
             gap: 0.75,
             flexWrap: "wrap",
             mt: "auto",
           }}
         >
-          {ad.adStartDate && (
+          {startDateLabel && (
             <Typography sx={{fontSize: "0.6875rem", color: "text.disabled"}}>
-              {dayjs(ad.adStartDate).format("YYYY.M.D")}
+              시작 {startDateLabel}
             </Typography>
           )}
-          {platforms.map((p) => (
+          {firstSeenLabel && (
+            <Typography sx={{fontSize: "0.6875rem", color: "text.disabled"}}>
+              {firstSeenLabel}
+            </Typography>
+          )}
+          {lifespanLabel && (
+            <Typography sx={{fontSize: "0.6875rem", color: "text.disabled"}}>
+              수명 {lifespanLabel}
+            </Typography>
+          )}
+          {primaryPlatforms.map((p) => (
             <Chip
               key={p}
               label={p}
@@ -727,6 +1237,14 @@ function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
               sx={{fontSize: "0.5625rem", height: 18}}
             />
           ))}
+          {platforms.length > primaryPlatforms.length && (
+            <Chip
+              label={`+${platforms.length - primaryPlatforms.length}`}
+              size="small"
+              variant="outlined"
+              sx={{fontSize: "0.5625rem", height: 18}}
+            />
+          )}
         </Box>
       </Box>
 
@@ -734,7 +1252,7 @@ function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
         open={snackOpen}
         autoHideDuration={2000}
         onClose={() => setSnackOpen(false)}
-        message="공유 링크가 복사되었습니다"
+        message={shareMessage}
         anchorOrigin={{vertical: "bottom", horizontal: "center"}}
       />
     </Card>
@@ -759,6 +1277,7 @@ function AdDetailDrawer({
   const adId = ad?.id;
   const [shareLoading, setShareLoading] = useState(false);
   const [shareSnackOpen, setShareSnackOpen] = useState(false);
+  const [shareMessage, setShareMessage] = useState("");
 
   const handleShare = useCallback(async () => {
     if (!adId) return;
@@ -772,9 +1291,11 @@ function AdDetailDrawer({
       if (!res.ok) throw new Error("Failed");
       const data = (await res.json()) as {url: string};
       await navigator.clipboard.writeText(data.url);
+      setShareMessage("공유 링크가 클립보드에 복사되었습니다");
       setShareSnackOpen(true);
     } catch {
-      /* ignore */
+      setShareMessage("공유 링크 복사에 실패했습니다");
+      setShareSnackOpen(true);
     } finally {
       setShareLoading(false);
     }
@@ -825,7 +1346,7 @@ function AdDetailDrawer({
       anchor="right"
       open={open}
       onClose={onClose}
-      PaperProps={{sx: {width: {xs: "100%", sm: 440}}}}
+      PaperProps={{sx: {width: {xs: "100%", sm: 440}, overscrollBehavior: "contain"}}}
     >
       {ad && (
         <Box sx={{display: "flex", flexDirection: "column", height: "100%"}}>
@@ -836,21 +1357,56 @@ function AdDetailDrawer({
               alignItems: "center",
               justifyContent: "space-between",
               p: 2,
+              position: "sticky",
+              top: 0,
+              zIndex: 1,
+              bgcolor: "background.paper",
               borderBottom: 1,
               borderColor: "divider",
             }}
           >
-            <Box sx={{display: "flex", alignItems: "center", gap: 1}}>
+            <Box sx={{display: "flex", alignItems: "center", gap: 1, minWidth: 0}}>
               {ad.brandImg && (
                 <Avatar src={ad.brandImg} sx={{width: 28, height: 28}} />
               )}
-              <Typography sx={{fontSize: "0.9375rem", fontWeight: 700}}>
-                {ad.brandName}
-              </Typography>
+              <Box sx={{minWidth: 0}}>
+                <Typography sx={{fontSize: "0.9375rem", fontWeight: 700}}>
+                  {ad.brandName}
+                </Typography>
+                <Box sx={{display: "flex", gap: 0.5, flexWrap: "wrap", mt: 0.5}}>
+                  <Chip
+                    label={ad.isActive ? "활성" : "종료"}
+                    size="small"
+                    color={ad.isActive ? "success" : "default"}
+                    variant="outlined"
+                    sx={{fontSize: "0.625rem", height: 20}}
+                  />
+                  {ad.mediaType && (
+                    <Chip
+                      label={ad.mediaType === "video" ? "영상" : ad.mediaType}
+                      size="small"
+                      variant="outlined"
+                      sx={{fontSize: "0.625rem", height: 20}}
+                    />
+                  )}
+                  {formatLifespanLabel(ad.adStartDate, ad.becameInactiveAt, ad.isActive) && (
+                    <Chip
+                      label={`수명 ${formatLifespanLabel(ad.adStartDate, ad.becameInactiveAt, ad.isActive)}`}
+                      size="small"
+                      variant="outlined"
+                      sx={{fontSize: "0.625rem", height: 20}}
+                    />
+                  )}
+                </Box>
+              </Box>
             </Box>
             <Box sx={{display: "flex", alignItems: "center", gap: 0.5}}>
               <Tooltip title={isFavorited ? "즐겨찾기 해제" : "즐겨찾기"} arrow>
-                <IconButton size="small" onClick={onToggleFavorite}>
+                <IconButton
+                  size="small"
+                  onClick={onToggleFavorite}
+                  aria-label={isFavorited ? "즐겨찾기 해제" : "즐겨찾기 추가"}
+                >
                   {isFavorited
                     ? <StarIcon sx={{fontSize: 20, color: "#FBBF24"}} />
                     : <StarBorderIcon sx={{fontSize: 20}} />}
@@ -861,6 +1417,7 @@ function AdDetailDrawer({
                   size="small"
                   onClick={handleShare}
                   disabled={shareLoading}
+                  aria-label="공유 링크 복사"
                 >
                   {shareLoading ? (
                     <CircularProgress size={16} />
@@ -869,7 +1426,7 @@ function AdDetailDrawer({
                   )}
                 </IconButton>
               </Tooltip>
-              <IconButton size="small" onClick={onClose}>
+              <IconButton size="small" onClick={onClose} aria-label="상세 패널 닫기">
                 <CloseIcon sx={{fontSize: 20}} />
               </IconButton>
             </Box>
@@ -983,7 +1540,7 @@ function AdDetailDrawer({
         open={shareSnackOpen}
         autoHideDuration={2000}
         onClose={() => setShareSnackOpen(false)}
-        message="공유 링크가 클립보드에 복사되었습니다"
+        message={shareMessage}
         anchorOrigin={{vertical: "bottom", horizontal: "center"}}
       />
     </Drawer>
@@ -1265,6 +1822,7 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
                                 <IconButton
                                   size="small"
                                   color="primary"
+                                  aria-label={`${brand.displayName} 즉시 수집`}
                                   disabled={!!(stat?.lastCollectedAt && (Date.now() - new Date(stat.lastCollectedAt).getTime()) < COLLECT_COOLDOWN_MS)}
                                   onClick={() => handleCollect(brand.id, stat?.lastCollectedAt ?? null)}
                                 >
@@ -1276,6 +1834,7 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
                           <Tooltip title="수정">
                             <IconButton
                               size="small"
+                              aria-label={`${brand.displayName} 수정`}
                               onClick={() => setEditBrand(brand)}
                             >
                               <EditIcon sx={{fontSize: 16}} />
@@ -1285,6 +1844,7 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
                             <IconButton
                               size="small"
                               color="error"
+                              aria-label={`${brand.displayName} 삭제`}
                               onClick={() =>
                                 setDeleteTarget({
                                   id: brand.id,

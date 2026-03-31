@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import { Box, Dialog, IconButton, Typography } from '@mui/material'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import FullscreenIcon from '@mui/icons-material/Fullscreen'
@@ -9,6 +9,7 @@ interface HoverVideoThumbnailProps {
   videoSourceUrl?: string
   type: 'video' | 'image'
   id: string
+  alt?: string
   /** 고정 높이 (px) — 카드 정렬 깨짐 방지 */
   height?: number
   /** 전체화면 모달 열림/닫힘 콜백 — 부모가 클릭 이벤트 무시하는 데 사용 */
@@ -25,20 +26,32 @@ export function HoverVideoThumbnail({
   videoSourceUrl,
   type,
   id,
+  alt,
   height = 220,
   onFullscreenChange,
 }: HoverVideoThumbnailProps) {
   const [hovered, setHovered] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
   const videoRef = useRef<HTMLVideoElement>(null)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => setPrefersReducedMotion(mediaQuery.matches)
+    update()
+    mediaQuery.addEventListener('change', update)
+    return () => mediaQuery.removeEventListener('change', update)
+  }, [])
 
   const handleMouseEnter = useCallback(() => {
     setHovered(true)
+    if (prefersReducedMotion) return
     if (videoRef.current) {
       videoRef.current.currentTime = 0
       videoRef.current.play().catch(() => {})
     }
-  }, [])
+  }, [prefersReducedMotion])
 
   const handleMouseLeave = useCallback(() => {
     setHovered(false)
@@ -72,7 +85,7 @@ export function HoverVideoThumbnail({
           <Box
             component="img"
             src={thumbnailUrl}
-            alt=""
+            alt={alt ?? ''}
             sx={{
               width: '100%',
               height: '100%',
@@ -142,11 +155,12 @@ export function HoverVideoThumbnail({
           </Box>
         )}
 
-        {/* 전체화면 버튼 (호버 시, 영상일 때만) */}
-        {isVideo && hovered && (
+        {/* 전체화면 버튼 */}
+        {isVideo && (
           <IconButton
             onClick={openFullscreen}
             size="small"
+            aria-label="영상 전체 보기"
             sx={{
               position: 'absolute',
               bottom: 8,
@@ -157,6 +171,7 @@ export function HoverVideoThumbnail({
               zIndex: 2,
               width: 32,
               height: 32,
+              opacity: hovered ? 1 : 0.88,
             }}
           >
             <FullscreenIcon sx={{ fontSize: 18 }} />
@@ -187,6 +202,7 @@ export function HoverVideoThumbnail({
         >
           <IconButton
             onClick={closeFullscreen}
+            aria-label="전체 화면 닫기"
             sx={{
               position: 'absolute',
               top: 8,

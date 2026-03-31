@@ -100,6 +100,11 @@ export const competitorsRouter = router({
       if (input.dateEnd) conditions.push(sql`${competitorAds.adStartDate} <= ${input.dateEnd}`)
       if (input.search) conditions.push(sql`${competitorAds.body} LIKE ${'%' + input.search + '%'}`)
 
+      const countRow = await ctx.d1
+        .select({ count: sql<number>`COUNT(*)` })
+        .from(competitorAds)
+        .where(and(...conditions))
+
       const rows = await ctx.d1
         .select()
         .from(competitorAds)
@@ -111,7 +116,15 @@ export const competitorsRouter = router({
         .limit(input.limit)
         .offset(input.offset)
 
-      return rows
+      const totalCount = countRow[0]?.count ?? 0
+      const nextOffset = input.offset + rows.length
+
+      return {
+        items: rows,
+        totalCount,
+        hasMore: nextOffset < totalCount,
+        nextOffset: nextOffset < totalCount ? nextOffset : null,
+      }
     }),
 
   getAd: protectedProcedure
@@ -252,6 +265,14 @@ export const competitorsRouter = router({
     }))
     .query(async ({ ctx, input }) => {
       const userId = ctx.user!.userId
+      const countRow = await ctx.d1
+        .select({ count: sql<number>`COUNT(*)` })
+        .from(competitorAdFavorites)
+        .where(and(
+          eq(competitorAdFavorites.userId, userId),
+          eq(competitorAdFavorites.accountId, input.accountId),
+        ))
+
       const favRows = await ctx.d1
         .select()
         .from(competitorAdFavorites)
@@ -263,7 +284,16 @@ export const competitorsRouter = router({
         .limit(input.limit)
         .offset(input.offset)
 
-      if (favRows.length === 0) return []
+      const totalCount = countRow[0]?.count ?? 0
+
+      if (favRows.length === 0) {
+        return {
+          items: [],
+          totalCount,
+          hasMore: false,
+          nextOffset: null,
+        }
+      }
 
       const adIds = favRows.map((f) => f.adId)
       const ads = await ctx.d1
@@ -272,12 +302,21 @@ export const competitorsRouter = router({
         .where(inArray(competitorAds.id, adIds))
 
       const adMap = new Map(ads.map((a) => [a.id, a]))
-      return favRows
+      const items = favRows
         .map((f) => {
           const ad = adMap.get(f.adId)
           if (!ad) return null
           return { ...ad, memo: f.memo, savedAt: f.savedAt }
         })
         .filter(Boolean)
+
+      const nextOffset = input.offset + favRows.length
+
+      return {
+        items,
+        totalCount,
+        hasMore: nextOffset < totalCount,
+        nextOffset: nextOffset < totalCount ? nextOffset : null,
+      }
     }),
 })
