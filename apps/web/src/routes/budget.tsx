@@ -301,6 +301,9 @@ function BudgetPage() {
         <KpiCard label="기간 ROAS" value={`${(totals?.avgRoas7d ?? 0).toFixed(1)}x`} />
         <KpiCard label="기간 CPA" value={krwCompact(totals?.avgCpa7d ?? 0)} />
       </Box>
+      <Typography sx={{ fontSize: '0.625rem', color: 'text.secondary', mt: -0.5 }}>
+        일일 예산·금일 지출·잔여·소진율은 15분 주기 실시간 데이터이며, 기간 총 지출·ROAS·CPA는 전일까지 확정된 수집 데이터 기준입니다.
+      </Typography>
 
       {/* 게이지 차트 — 상위 캠페인 소진율 */}
       {gaugeRows.length > 0 && (

@@ -34,6 +34,7 @@ import VpnKeyIcon from '@mui/icons-material/VpnKey'
 import LogoutIcon from '@mui/icons-material/Logout'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { ThemeToggle } from '../common/ThemeToggle'
+import { DataScheduleButton } from '../common/DataScheduleModal'
 import { useAuth } from '../../auth/AuthContext'
 import { useActiveAccount } from '../../hooks/useActiveAccount'
 
@@ -277,6 +278,9 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               ))}
             </Select>
           )}
+
+          {/* Data schedule info */}
+          <DataScheduleButton />
 
           {/* Theme toggle */}
           <ThemeToggle />
