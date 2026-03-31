@@ -28,6 +28,16 @@ interface Env {
 
 const R2_CACHE_BATCH = 10
 
+function groupByCountry<T extends { country: string }>(brands: T[]): Map<string, T[]> {
+  const map = new Map<string, T[]>()
+  for (const b of brands) {
+    const list = map.get(b.country) ?? []
+    list.push(b)
+    map.set(b.country, list)
+  }
+  return map
+}
+
 /**
  * 경쟁사 광고 수집 Workflow.
  * - 백필: maxResults=200, 전체 기간 (첫 수집 또는 수동 트리거)
@@ -38,9 +48,9 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
   async run(event: WorkflowEvent<CompetitorWorkflowParams>, step: WorkflowStep) {
     const d1 = createD1Client(this.env.DB)
     const token = this.env.APIFY_API_TOKEN
-    const isBackfill = event.payload.backfill === true
+    const forceBackfill = event.payload.backfill === true
 
-    // Step 1: 수집 대상 조회 + Apify run 시작
+    // Step 1: 수집 대상 조회 + 브랜드별 백필 여부 판단 + Apify run 시작
     const pendingRuns = await step.do(
       'start-all-apify-runs',
       { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
@@ -65,20 +75,30 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
 
           if (brands.length === 0) continue
 
-          // 국가별 그룹핑 + 5개씩 청크
-          const byCountry = new Map<string, typeof brands>()
-          for (const b of brands) {
-            const list = byCountry.get(b.country) ?? []
-            list.push(b)
-            byCountry.set(b.country, list)
+          // 브랜드별 수집 이력 체크 → 백필/Daily 분리
+          const backfillBrands: typeof brands = []
+          const dailyBrands: typeof brands = []
+
+          for (const brand of brands) {
+            if (forceBackfill) {
+              backfillBrands.push(brand)
+              continue
+            }
+            const history = await d1
+              .select({ id: competitorAds.id })
+              .from(competitorAds)
+              .where(eq(competitorAds.brandId, brand.id))
+              .limit(1)
+            if (history.length === 0) {
+              backfillBrands.push(brand)
+            } else {
+              dailyBrands.push(brand)
+            }
           }
 
-          // Daily: 최근 7일만 수집 (비용 절감)
-          const startDateMin = isBackfill
-            ? undefined
-            : kstNow().subtract(7, 'day').format('YYYY-MM-DD')
-
-          for (const [country, countryBrands] of byCountry) {
+          // 백필 브랜드 run 생성 (전체 기간, 200개)
+          const backfillByCountry = groupByCountry(backfillBrands)
+          for (const [country, countryBrands] of backfillByCountry) {
             for (let i = 0; i < countryBrands.length; i += 5) {
               const chunk = countryBrands.slice(i, i + 5)
               const input: ApifyInput = {
@@ -89,10 +109,30 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
                 activeStatus: 'all',
                 mediaType: 'video',
                 sortBy: 'total_impressions',
-                maxResults: isBackfill ? 200 : 50,
-                ...(startDateMin ? { startDateMin } : {}),
+                maxResults: 200,
               }
+              const runId = await startApifyRun(token, input)
+              runs.push({ runId, accountId: account.accountId, brands: chunk, country })
+            }
+          }
 
+          // Daily 브랜드 run 생성 (최근 7일, 50개)
+          const dailyByCountry = groupByCountry(dailyBrands)
+          const startDateMin = kstNow().subtract(7, 'day').format('YYYY-MM-DD')
+          for (const [country, countryBrands] of dailyByCountry) {
+            for (let i = 0; i < countryBrands.length; i += 5) {
+              const chunk = countryBrands.slice(i, i + 5)
+              const input: ApifyInput = {
+                keywords: chunk.map((b) => b.keyword),
+                pageIds: chunk.map((b) => b.pageId ?? ''),
+                country,
+                adType: 'all',
+                activeStatus: 'all',
+                mediaType: 'video',
+                sortBy: 'total_impressions',
+                maxResults: 50,
+                startDateMin,
+              }
               const runId = await startApifyRun(token, input)
               runs.push({ runId, accountId: account.accountId, brands: chunk, country })
             }
