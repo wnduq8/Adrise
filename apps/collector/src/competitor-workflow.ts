@@ -1,8 +1,8 @@
 import { WorkflowEntrypoint, type WorkflowStep, type WorkflowEvent } from 'cloudflare:workers'
 import { kstNow } from '@egnis/core-datetime'
-import { createD1Client, competitorBrands, metaAdAccounts } from '@egnis/infra-d1'
+import { createD1Client, competitorBrands, competitorAds, metaAdAccounts } from '@egnis/infra-d1'
 import { sendItSlackMessage } from '@egnis/infra-slack'
-import { eq, and } from 'drizzle-orm'
+import { eq, and, isNull, isNotNull } from 'drizzle-orm'
 import {
   startApifyRun,
   getRunStatus,
@@ -12,18 +12,23 @@ import {
   type ApifyInput,
   type PendingRun,
 } from '@egnis/core-competitors'
+import { buildR2Key, buildR2PublicUrl, extFromContentType } from '@egnis/infra-r2'
 
 interface CompetitorWorkflowParams {}
 
 interface Env {
   DB: D1Database
   APIFY_API_TOKEN: string
+  MEDIA_BUCKET: R2Bucket
+  R2_PUBLIC_URL: string
 }
+
+const R2_CACHE_BATCH = 10
 
 /**
  * 경쟁사 광고 수집 Workflow.
- * Daily 크론에서 1개 인스턴스로 실행.
- * Apify Actor를 비동기 실행 → polling → D1 적재.
+ * 영상 중심 수집 (video only, active+inactive, 인기순).
+ * 수집 → D1 적재 → R2 영상/포스터 캐싱.
  */
 export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWorkflowParams> {
   async run(event: WorkflowEvent<CompetitorWorkflowParams>, step: WorkflowStep) {
@@ -35,7 +40,6 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
       'start-all-apify-runs',
       { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
       async () => {
-        // 활성 계정 조회
         const accounts = await d1
           .select({ accountId: metaAdAccounts.accountId })
           .from(metaAdAccounts)
@@ -44,7 +48,6 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
         const runs: PendingRun[] = []
 
         for (const account of accounts) {
-          // 활성 브랜드 조회
           const brands = await d1
             .select()
             .from(competitorBrands)
@@ -57,38 +60,30 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
 
           if (brands.length === 0) continue
 
-          // 같은 수집 설정(국가+sortBy+mediaType+activeStatus+날짜) 브랜드끼리 그룹핑
-          const groupKey = (b: typeof brands[number]) =>
-            `${b.country}|${b.sortBy}|${b.mediaType}|${b.activeStatus}|${b.startDateMin ?? ''}|${b.startDateMax ?? ''}`
-
-          const byGroup = new Map<string, typeof brands>()
+          // 국가별 그룹핑 + 5개씩 청크
+          const byCountry = new Map<string, typeof brands>()
           for (const b of brands) {
-            const key = groupKey(b)
-            const list = byGroup.get(key) ?? []
+            const list = byCountry.get(b.country) ?? []
             list.push(b)
-            byGroup.set(key, list)
+            byCountry.set(b.country, list)
           }
 
-          // 그룹별 + 5개씩 청크 → Apify run 생성
-          for (const groupBrands of byGroup.values()) {
-            const sample = groupBrands[0]
-            for (let i = 0; i < groupBrands.length; i += 5) {
-              const chunk = groupBrands.slice(i, i + 5)
+          for (const [country, countryBrands] of byCountry) {
+            for (let i = 0; i < countryBrands.length; i += 5) {
+              const chunk = countryBrands.slice(i, i + 5)
               const input: ApifyInput = {
                 keywords: chunk.map((b) => b.keyword),
                 pageIds: chunk.map((b) => b.pageId ?? ''),
-                country: sample.country,
+                country,
                 adType: 'all',
-                activeStatus: sample.activeStatus,
-                mediaType: sample.mediaType,
-                sortBy: sample.sortBy,
+                activeStatus: 'all',
+                mediaType: 'video',
+                sortBy: 'total_impressions',
                 maxResults: Math.max(...chunk.map((b) => b.maxResults)),
-                ...(sample.startDateMin ? { startDateMin: sample.startDateMin } : {}),
-                ...(sample.startDateMax ? { startDateMax: sample.startDateMax } : {}),
               }
 
               const runId = await startApifyRun(token, input)
-              runs.push({ runId, accountId: account.accountId, brands: chunk, country: sample.country })
+              runs.push({ runId, accountId: account.accountId, brands: chunk, country })
             }
           }
         }
@@ -99,21 +94,18 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
 
     if (pendingRuns.length === 0) return
 
-    // Step 2: Apify 실행 대기 (CPU 소비 없이 sleep)
+    // Step 2: Apify 실행 대기
     await step.sleep('wait-apify-execution', '3 minutes')
 
     // Step 3: 각 run 결과 수거 + D1 적재
     const failures: { runId: string; keywords: string[]; error: string }[] = []
-    let totalInserted = 0
-    let totalUpdated = 0
 
     for (const pending of pendingRuns) {
       try {
-        const result = await step.do(
+        await step.do(
           `collect-${pending.runId}`,
           { retries: { limit: 3, delay: '30 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
           async () => {
-            // polling: 최대 7분 대기 (step timeout 10분 내)
             let status = 'RUNNING'
             for (let i = 0; i < 28; i++) {
               status = await getRunStatus(token, pending.runId)
@@ -127,16 +119,12 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
               throw new Error(`Apify run ${pending.runId} timeout after polling`)
             }
 
-            // 결과 수거 → D1 적재
             const items = await getRunResults(token, pending.runId)
-            const { inserted, updated } = await upsertCompetitorAds(d1, items, pending.brands, pending.accountId)
-            const marked = await markMissingAsInactive(d1, pending.brands, items)
-
-            return { count: items.length, inserted, updated, marked }
+            await upsertCompetitorAds(d1, items, pending.brands, pending.accountId)
+            await markMissingAsInactive(d1, pending.brands, items)
+            return items.length
           },
         )
-        totalInserted += result.inserted
-        totalUpdated += result.updated
       } catch (error) {
         const msg = error instanceof Error ? error.message : String(error)
         failures.push({
@@ -148,7 +136,10 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
       }
     }
 
-    // Step 4: 실패 시에만 Slack 알림
+    // Step 4: R2 영상/포스터 캐싱 (미캐싱 에셋만)
+    await this.cacheCompetitorMedia(step, d1)
+
+    // Step 5: 실패 시에만 Slack 알림
     if (failures.length > 0) {
       await step.do(
         'notify-failure',
@@ -157,7 +148,6 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
           const failDetail = failures
             .map((f) => `• \`${f.keywords.join(', ')}\` — ${f.error}`)
             .join('\n')
-          const stack = failures.map((f) => f.error).join('\n').slice(0, 500)
 
           await sendItSlackMessage({
             text: `[Competitor] 경쟁사 광고 수집 *일부 실패*`,
@@ -172,6 +162,112 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
             }],
           })
           return 0
+        },
+      )
+    }
+  }
+
+  /** 경쟁사 광고의 영상/포스터를 R2에 캐싱. */
+  private async cacheCompetitorMedia(step: WorkflowStep, d1: ReturnType<typeof createD1Client>) {
+    const bucket = this.env.MEDIA_BUCKET
+    const r2PublicBase = this.env.R2_PUBLIC_URL || 'https://marketing-cdn.egnis.net'
+
+    // 미캐싱 영상 조회
+    const uncached = await step.do(
+      'count-uncached-competitor-media',
+      { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
+      async () => {
+        const rows = await d1
+          .select({ id: competitorAds.id })
+          .from(competitorAds)
+          .where(
+            and(
+              isNotNull(competitorAds.videos),
+              isNull(competitorAds.r2VideoUrl),
+            ),
+          )
+        return rows.length
+      },
+    )
+
+    if (uncached === 0) return
+
+    // 배치로 R2 업로드
+    for (let offset = 0; offset < uncached; offset += R2_CACHE_BATCH) {
+      const batchNum = Math.floor(offset / R2_CACHE_BATCH) + 1
+      await step.do(
+        `cache-competitor-media-${batchNum}`,
+        { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '10 minutes' },
+        async () => {
+          const rows = await d1
+            .select({
+              id: competitorAds.id,
+              libraryId: competitorAds.libraryId,
+              accountId: competitorAds.accountId,
+              videos: competitorAds.videos,
+            })
+            .from(competitorAds)
+            .where(
+              and(
+                isNotNull(competitorAds.videos),
+                isNull(competitorAds.r2VideoUrl),
+              ),
+            )
+            .limit(R2_CACHE_BATCH)
+
+          let cached = 0
+          for (const row of rows) {
+            try {
+              const videoList = JSON.parse(row.videos ?? '[]') as { url: string; posterUrl?: string }[]
+              if (videoList.length === 0) continue
+
+              const video = videoList[0]
+              const r2Updates: Record<string, string> = {}
+
+              // 영상 업로드
+              if (video.url) {
+                const videoRes = await fetch(video.url)
+                if (videoRes.ok && videoRes.body) {
+                  const ct = videoRes.headers.get('content-type')
+                  const ext = extFromContentType(ct)
+                  const key = `competitor/${row.accountId}/video/${row.libraryId}.${ext}`
+                  await bucket.put(key, videoRes.body, {
+                    httpMetadata: { contentType: ct ?? undefined },
+                  })
+                  r2Updates.r2VideoUrl = buildR2PublicUrl(r2PublicBase, key)
+                }
+              }
+
+              // 포스터 업로드
+              if (video.posterUrl) {
+                const posterRes = await fetch(video.posterUrl)
+                if (posterRes.ok && posterRes.body) {
+                  const ct = posterRes.headers.get('content-type')
+                  const ext = extFromContentType(ct)
+                  const key = `competitor/${row.accountId}/poster/${row.libraryId}.${ext}`
+                  await bucket.put(key, posterRes.body, {
+                    httpMetadata: { contentType: ct ?? undefined },
+                  })
+                  r2Updates.r2PosterUrl = buildR2PublicUrl(r2PublicBase, key)
+                }
+              }
+
+              if (Object.keys(r2Updates).length > 0) {
+                await d1
+                  .update(competitorAds)
+                  .set(r2Updates)
+                  .where(eq(competitorAds.id, row.id))
+                cached++
+              }
+            } catch (e) {
+              console.error(`[competitor-r2] Failed to cache ${row.libraryId}: ${e}`)
+            }
+
+            // R2 rate limit 방지
+            await new Promise((r) => setTimeout(r, 200))
+          }
+
+          return cached
         },
       )
     }

@@ -25,27 +25,16 @@ export const competitorsRouter = router({
       displayName: z.string().min(1).max(100),
       country: z.string().default('KR'),
       maxResults: z.number().min(1).max(200).default(200),
-      sortBy: z.enum(['relevancy_monthly_grouped', 'total_impressions']).default('relevancy_monthly_grouped'),
-      mediaType: z.enum(['all', 'image', 'meme', 'video', 'none']).default('all'),
-      activeStatus: z.enum(['all', 'active', 'inactive']).default('active'),
-      startDateMin: z.string().optional(),
-      startDateMax: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const result = await ctx.d1.insert(competitorBrands).values({
+      return ctx.d1.insert(competitorBrands).values({
         accountId: input.accountId,
         keyword: input.keyword,
         pageId: input.pageId ?? null,
         displayName: input.displayName,
         country: input.country,
         maxResults: input.maxResults,
-        sortBy: input.sortBy,
-        mediaType: input.mediaType,
-        activeStatus: input.activeStatus,
-        startDateMin: input.startDateMin ?? null,
-        startDateMax: input.startDateMax ?? null,
       })
-      return result
     }),
 
   updateBrand: protectedProcedure
@@ -56,11 +45,6 @@ export const competitorsRouter = router({
       displayName: z.string().min(1).max(100).optional(),
       country: z.string().optional(),
       maxResults: z.number().min(1).max(200).optional(),
-      sortBy: z.enum(['relevancy_monthly_grouped', 'total_impressions']).optional(),
-      mediaType: z.enum(['all', 'image', 'meme', 'video', 'none']).optional(),
-      activeStatus: z.enum(['all', 'active', 'inactive']).optional(),
-      startDateMin: z.string().nullable().optional(),
-      startDateMax: z.string().nullable().optional(),
       isActive: z.boolean().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -71,11 +55,6 @@ export const competitorsRouter = router({
       if (updates.displayName !== undefined) set.displayName = updates.displayName
       if (updates.country !== undefined) set.country = updates.country
       if (updates.maxResults !== undefined) set.maxResults = updates.maxResults
-      if (updates.sortBy !== undefined) set.sortBy = updates.sortBy
-      if (updates.mediaType !== undefined) set.mediaType = updates.mediaType
-      if (updates.activeStatus !== undefined) set.activeStatus = updates.activeStatus
-      if (updates.startDateMin !== undefined) set.startDateMin = updates.startDateMin
-      if (updates.startDateMax !== undefined) set.startDateMax = updates.startDateMax
       if (updates.isActive !== undefined) set.isActive = updates.isActive
 
       await ctx.d1

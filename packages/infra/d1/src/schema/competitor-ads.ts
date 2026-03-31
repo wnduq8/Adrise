@@ -1,7 +1,7 @@
 import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { sql } from 'drizzle-orm'
 
-/** @see docs/api.md — 경쟁사 수집 광고 */
+/** @see docs/api.md — 경쟁사 수집 광고 (영상 중심) */
 export const competitorAds = sqliteTable('competitor_ads', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   libraryId: text('library_id').notNull().unique(),
@@ -20,7 +20,11 @@ export const competitorAds = sqliteTable('competitor_ads', {
   videos: text('videos'),
   mediaType: text('media_type'),
 
-  // 상태 & 날짜
+  // R2 캐싱 URL (Meta CDN 만료 대응)
+  r2VideoUrl: text('r2_video_url'),
+  r2PosterUrl: text('r2_poster_url'),
+
+  // 상태 & 날짜 (생명주기 추적)
   adStartDate: text('ad_start_date'),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
   firstSeenAt: text('first_seen_at').default(sql`(datetime('now'))`),
