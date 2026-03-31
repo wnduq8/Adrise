@@ -2,6 +2,21 @@ import { eq, and, notInArray } from 'drizzle-orm'
 import { type D1Client, competitorAds, type CompetitorBrand } from '@egnis/infra-d1'
 import type { ApifyAdItem } from './types'
 
+const MONTHS: Record<string, string> = {
+  Jan: '01', Feb: '02', Mar: '03', Apr: '04', May: '05', Jun: '06',
+  Jul: '07', Aug: '08', Sep: '09', Oct: '10', Nov: '11', Dec: '12',
+}
+
+/** "Started running on 9 Mar 2026" → "2026-03-09", 파싱 실패 시 원본 반환. */
+function parseAdStartDate(raw: string): string {
+  const match = raw.match(/(\d{1,2})\s+(\w{3})\s+(\d{4})/)
+  if (!match) return raw
+  const [, day, mon, year] = match
+  const mm = MONTHS[mon]
+  if (!mm) return raw
+  return `${year}-${mm}-${day.padStart(2, '0')}`
+}
+
 /** 미디어 타입 판별. */
 function detectMediaType(item: ApifyAdItem): string {
   if (item.videos.length > 0 && item.images.length > 0) return 'carousel'
@@ -62,7 +77,7 @@ export async function upsertCompetitorAds(
         images: JSON.stringify(item.images),
         videos: JSON.stringify(item.videos),
         mediaType: detectMediaType(item),
-        adStartDate: item.startDate,
+        adStartDate: parseAdStartDate(item.startDate),
         isActive: item.isActive,
         firstSeenAt: now,
         lastSeenAt: now,

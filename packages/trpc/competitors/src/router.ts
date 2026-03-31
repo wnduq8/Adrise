@@ -81,6 +81,7 @@ export const competitorsRouter = router({
       dateStart: z.string().optional(),
       dateEnd: z.string().optional(),
       search: z.string().optional(),
+      sortBy: z.enum(['newest', 'oldest']).default('newest'),
       limit: z.number().min(1).max(100).default(30),
       offset: z.number().default(0),
     }))
@@ -98,7 +99,10 @@ export const competitorsRouter = router({
         .select()
         .from(competitorAds)
         .where(and(...conditions))
-        .orderBy(desc(competitorAds.firstSeenAt))
+        .orderBy(
+          input.sortBy === 'oldest' ? competitorAds.adStartDate : desc(competitorAds.adStartDate),
+          input.sortBy === 'oldest' ? competitorAds.id : desc(competitorAds.id),
+        )
         .limit(input.limit)
         .offset(input.offset)
 
@@ -130,23 +134,24 @@ export const competitorsRouter = router({
 
       const stats = []
       for (const brand of brands) {
+        const totalAds = await ctx.d1
+          .select({ count: sql<number>`COUNT(*)` })
+          .from(competitorAds)
+          .where(eq(competitorAds.brandId, brand.id))
+
         const activeAds = await ctx.d1
           .select({ count: sql<number>`COUNT(*)` })
           .from(competitorAds)
           .where(and(eq(competitorAds.brandId, brand.id), eq(competitorAds.isActive, true)))
 
-        const newAds = await ctx.d1
-          .select({ count: sql<number>`COUNT(*)` })
-          .from(competitorAds)
-          .where(and(
-            eq(competitorAds.brandId, brand.id),
-            sql`${competitorAds.firstSeenAt} >= ${sevenDaysAgo}`,
-          ))
+        const total = totalAds[0]?.count ?? 0
+        const active = activeAds[0]?.count ?? 0
 
         stats.push({
           brand,
-          totalActive: activeAds[0]?.count ?? 0,
-          newLast7d: newAds[0]?.count ?? 0,
+          total,
+          totalActive: active,
+          totalInactive: total - active,
         })
       }
 

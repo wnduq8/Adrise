@@ -13,6 +13,7 @@ import { Route as UserRouteImport } from './routes/user'
 import { Route as NoPermissionRouteImport } from './routes/no-permission'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as CompetitorsRouteImport } from './routes/competitors'
 import { Route as BudgetRouteImport } from './routes/budget'
 import { Route as AlertsRouteImport } from './routes/alerts'
 import { Route as IndexRouteImport } from './routes/index'
@@ -37,6 +38,11 @@ const LoginRoute = LoginRouteImport.update({
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CompetitorsRoute = CompetitorsRouteImport.update({
+  id: '/competitors',
+  path: '/competitors',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BudgetRoute = BudgetRouteImport.update({
@@ -69,6 +75,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/alerts': typeof AlertsRoute
   '/budget': typeof BudgetRoute
+  '/competitors': typeof CompetitorsRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/no-permission': typeof NoPermissionRoute
@@ -80,6 +87,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/alerts': typeof AlertsRoute
   '/budget': typeof BudgetRoute
+  '/competitors': typeof CompetitorsRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/no-permission': typeof NoPermissionRoute
@@ -92,6 +100,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/alerts': typeof AlertsRoute
   '/budget': typeof BudgetRoute
+  '/competitors': typeof CompetitorsRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/no-permission': typeof NoPermissionRoute
@@ -105,6 +114,7 @@ export interface FileRouteTypes {
     | '/'
     | '/alerts'
     | '/budget'
+    | '/competitors'
     | '/dashboard'
     | '/login'
     | '/no-permission'
@@ -116,6 +126,7 @@ export interface FileRouteTypes {
     | '/'
     | '/alerts'
     | '/budget'
+    | '/competitors'
     | '/dashboard'
     | '/login'
     | '/no-permission'
@@ -127,6 +138,7 @@ export interface FileRouteTypes {
     | '/'
     | '/alerts'
     | '/budget'
+    | '/competitors'
     | '/dashboard'
     | '/login'
     | '/no-permission'
@@ -139,6 +151,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AlertsRoute: typeof AlertsRoute
   BudgetRoute: typeof BudgetRoute
+  CompetitorsRoute: typeof CompetitorsRoute
   DashboardRoute: typeof DashboardRoute
   LoginRoute: typeof LoginRoute
   NoPermissionRoute: typeof NoPermissionRoute
@@ -175,6 +188,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/competitors': {
+      id: '/competitors'
+      path: '/competitors'
+      fullPath: '/competitors'
+      preLoaderRoute: typeof CompetitorsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/budget': {
@@ -219,6 +239,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AlertsRoute: AlertsRoute,
   BudgetRoute: BudgetRoute,
+  CompetitorsRoute: CompetitorsRoute,
   DashboardRoute: DashboardRoute,
   LoginRoute: LoginRoute,
   NoPermissionRoute: NoPermissionRoute,
