@@ -38,7 +38,7 @@ interface Env {
  */
 export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflowParams> {
   async run(event: WorkflowEvent<AccountWorkflowParams>, step: WorkflowStep) {
-    const { accountIds, accountId, backfill } = event.payload
+    const { accountIds, accountId, backfill } = event.payload ?? {}
 
     // 단일 계정 (Backfill / 수동) — 실패 시 throw
     if (accountId) {

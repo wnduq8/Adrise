@@ -48,7 +48,7 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
   async run(event: WorkflowEvent<CompetitorWorkflowParams>, step: WorkflowStep) {
     const d1 = createD1Client(this.env.DB)
     const token = this.env.APIFY_API_TOKEN
-    const forceBackfill = event.payload.backfill === true
+    const forceBackfill = event.payload?.backfill === true
 
     // Step 1: 수집 대상 조회 + 브랜드별 백필 여부 판단 + Apify run 시작
     const pendingRuns = await step.do(

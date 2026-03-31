@@ -46,7 +46,7 @@ const VIDEO_BATCH_SIZE = 5
  */
 export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
   async run(event: WorkflowEvent<R2CacheParams>, step: WorkflowStep) {
-    const { accountIds, accountId, immediate } = event.payload
+    const { accountIds, accountId, immediate } = event.payload ?? {}
 
     if (!immediate) {
       await step.sleep('wait-for-collection', '30 minutes')
