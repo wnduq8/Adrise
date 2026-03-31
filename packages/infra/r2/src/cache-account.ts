@@ -1,5 +1,5 @@
-import { eq, and, isNull, isNotNull } from 'drizzle-orm'
-import { type D1Client, adCreatives, adVideos } from '@egnis/infra-d1'
+import { eq, and, isNull, isNotNull, sql, inArray } from 'drizzle-orm'
+import { type D1Client, adCreatives, adVideos, ads } from '@egnis/infra-d1'
 import { cacheAssetToR2, type FreshUrlFetcher } from './cache-asset'
 
 /** Small delay between R2 puts to avoid concurrent request rate limit (error 10058). */
@@ -27,12 +27,85 @@ export interface CacheResult {
 }
 
 /**
- * Cache uncached image assets (ad_creatives.imageUrl) for an account.
+ * 광고에 연결된 creativeId 목록 조회.
+ * ads 테이블에 creativeId가 있는 크리에이티브만 캐싱 대상.
+ */
+async function getActiveCreativeIds(d1: D1Client, accountId: string): Promise<Set<string>> {
+  const rows = await d1
+    .select({ creativeId: ads.creativeId })
+    .from(ads)
+    .where(eq(ads.accountId, accountId))
+  return new Set(rows.map((r) => r.creativeId).filter(Boolean) as string[])
+}
+
+/**
+ * 광고에 연결된 videoId 목록 조회.
+ * ads → ad_creatives.videoId 체인으로 실제 사용 중인 영상만.
+ */
+async function getActiveVideoIds(d1: D1Client, accountId: string): Promise<Set<string>> {
+  const creativeIds = await getActiveCreativeIds(d1, accountId)
+  if (creativeIds.size === 0) return new Set()
+
+  const rows = await d1
+    .select({ videoId: adCreatives.videoId })
+    .from(adCreatives)
+    .where(
+      and(
+        eq(adCreatives.accountId, accountId),
+        isNotNull(adCreatives.videoId),
+        sql`${adCreatives.creativeId} IN (${sql.join([...creativeIds].map((id) => sql`${id}`), sql`, `)})`,
+      ),
+    )
+  return new Set(rows.map((r) => r.videoId).filter(Boolean) as string[])
+}
+
+/**
+ * Count uncached assets linked to actual ads.
+ * Used by Workflow to determine batch step count.
+ */
+export async function countUncachedAssets(d1: D1Client, accountId: string): Promise<{
+  images: number; thumbnails: number; posters: number; videos: number
+}> {
+  const activeCreativeIds = await getActiveCreativeIds(d1, accountId)
+  const activeVideoIds = await getActiveVideoIds(d1, accountId)
+
+  const imageRows = await d1
+    .select({ creativeId: adCreatives.creativeId })
+    .from(adCreatives)
+    .where(and(eq(adCreatives.accountId, accountId), isNotNull(adCreatives.imageUrl), isNull(adCreatives.r2ImageUrl)))
+  const images = imageRows.filter((r) => activeCreativeIds.has(r.creativeId)).length
+
+  const thumbRows = await d1
+    .select({ creativeId: adCreatives.creativeId })
+    .from(adCreatives)
+    .where(and(eq(adCreatives.accountId, accountId), isNotNull(adCreatives.thumbnailUrl), isNull(adCreatives.r2ThumbnailUrl)))
+  const thumbnails = thumbRows.filter((r) => activeCreativeIds.has(r.creativeId)).length
+
+  const posterRows = await d1
+    .select({ videoId: adVideos.videoId })
+    .from(adVideos)
+    .where(and(eq(adVideos.accountId, accountId), isNotNull(adVideos.pictureUrl), isNull(adVideos.r2PictureUrl)))
+  const posters = posterRows.filter((r) => activeVideoIds.has(r.videoId)).length
+
+  const videoRows = await d1
+    .select({ videoId: adVideos.videoId })
+    .from(adVideos)
+    .where(and(eq(adVideos.accountId, accountId), isNotNull(adVideos.sourceUrl), isNull(adVideos.r2SourceUrl)))
+  const videos = videoRows.filter((r) => activeVideoIds.has(r.videoId)).length
+
+  return { images, thumbnails, posters, videos }
+}
+
+/**
+ * Cache uncached image assets for an account.
+ * Only caches creatives that are linked to actual ads.
  */
 export async function cacheImages(opts: CacheAccountOpts): Promise<{ cached: number; skipped: number }> {
   const { bucket, d1, r2PublicBase, accountId, fetchFreshUrl, batchSize } = opts
 
-  let query = d1
+  const activeCreativeIds = await getActiveCreativeIds(d1, accountId)
+
+  const allRows = await d1
     .select({ creativeId: adCreatives.creativeId, imageUrl: adCreatives.imageUrl })
     .from(adCreatives)
     .where(
@@ -43,12 +116,14 @@ export async function cacheImages(opts: CacheAccountOpts): Promise<{ cached: num
       ),
     )
 
-  const rows = batchSize ? await query.limit(batchSize) : await query
+  // 광고에 연결된 크리에이티브만 필터
+  const rows = allRows.filter((r) => activeCreativeIds.has(r.creativeId))
+  const limited = batchSize ? rows.slice(0, batchSize) : rows
 
   let cached = 0
   let skipped = 0
 
-  for (const row of rows) {
+  for (const row of limited) {
     const result = await cacheAssetToR2({
       bucket, r2PublicBase, accountId,
       assetType: 'image',
@@ -74,12 +149,15 @@ export async function cacheImages(opts: CacheAccountOpts): Promise<{ cached: num
 }
 
 /**
- * Cache uncached thumbnail assets (ad_creatives.thumbnailUrl) for an account.
+ * Cache uncached thumbnail assets for an account.
+ * Only caches creatives that are linked to actual ads.
  */
 export async function cacheThumbnails(opts: CacheAccountOpts): Promise<{ cached: number; skipped: number }> {
   const { bucket, d1, r2PublicBase, accountId, fetchFreshUrl, batchSize } = opts
 
-  let query = d1
+  const activeCreativeIds = await getActiveCreativeIds(d1, accountId)
+
+  const allRows = await d1
     .select({ creativeId: adCreatives.creativeId, thumbnailUrl: adCreatives.thumbnailUrl })
     .from(adCreatives)
     .where(
@@ -90,12 +168,13 @@ export async function cacheThumbnails(opts: CacheAccountOpts): Promise<{ cached:
       ),
     )
 
-  const rows = batchSize ? await query.limit(batchSize) : await query
+  const rows = allRows.filter((r) => activeCreativeIds.has(r.creativeId))
+  const limited = batchSize ? rows.slice(0, batchSize) : rows
 
   let cached = 0
   let skipped = 0
 
-  for (const row of rows) {
+  for (const row of limited) {
     const result = await cacheAssetToR2({
       bucket, r2PublicBase, accountId,
       assetType: 'thumbnail',
@@ -121,12 +200,15 @@ export async function cacheThumbnails(opts: CacheAccountOpts): Promise<{ cached:
 }
 
 /**
- * Cache uncached poster images (ad_videos.pictureUrl) for an account.
+ * Cache uncached poster images for an account.
+ * Only caches videos that are linked to actual ads.
  */
 export async function cachePosters(opts: CacheAccountOpts): Promise<{ cached: number; skipped: number }> {
   const { bucket, d1, r2PublicBase, accountId, fetchFreshUrl, batchSize } = opts
 
-  let query = d1
+  const activeVideoIds = await getActiveVideoIds(d1, accountId)
+
+  const allRows = await d1
     .select({ videoId: adVideos.videoId, pictureUrl: adVideos.pictureUrl })
     .from(adVideos)
     .where(
@@ -137,12 +219,13 @@ export async function cachePosters(opts: CacheAccountOpts): Promise<{ cached: nu
       ),
     )
 
-  const rows = batchSize ? await query.limit(batchSize) : await query
+  const rows = allRows.filter((r) => activeVideoIds.has(r.videoId))
+  const limited = batchSize ? rows.slice(0, batchSize) : rows
 
   let cached = 0
   let skipped = 0
 
-  for (const row of rows) {
+  for (const row of limited) {
     const result = await cacheAssetToR2({
       bucket, r2PublicBase, accountId,
       assetType: 'poster',
@@ -169,11 +252,14 @@ export async function cachePosters(opts: CacheAccountOpts): Promise<{ cached: nu
 
 /**
  * Query uncached video IDs and source URLs for an account.
+ * Only includes videos that are linked to actual ads.
  */
 export async function queryUncachedVideos(opts: Pick<CacheAccountOpts, 'd1' | 'accountId'>): Promise<{ videoId: string; sourceUrl: string }[]> {
   const { d1, accountId } = opts
 
-  const rows = await d1
+  const activeVideoIds = await getActiveVideoIds(d1, accountId)
+
+  const allRows = await d1
     .select({ videoId: adVideos.videoId, sourceUrl: adVideos.sourceUrl })
     .from(adVideos)
     .where(
@@ -184,7 +270,8 @@ export async function queryUncachedVideos(opts: Pick<CacheAccountOpts, 'd1' | 'a
       ),
     )
 
-  return rows.filter((r): r is { videoId: string; sourceUrl: string } => !!r.sourceUrl)
+  return allRows
+    .filter((r): r is { videoId: string; sourceUrl: string } => !!r.sourceUrl && activeVideoIds.has(r.videoId))
 }
 
 /**

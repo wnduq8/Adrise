@@ -1,15 +1,15 @@
 import { WorkflowEntrypoint, type WorkflowStep, type WorkflowEvent } from 'cloudflare:workers'
 import { kstNow } from '@egnis/core-datetime'
 import { createMetaClientFromDeps } from '@egnis/core-meta-ads'
-import { createD1Client, metaAdAccounts, adCreatives, adVideos } from '@egnis/infra-d1'
+import { createD1Client } from '@egnis/infra-d1'
 import { sendItSlackMessage } from '@egnis/infra-slack'
-import { eq, and, isNull, isNotNull } from 'drizzle-orm'
 import {
   cacheImages,
   cacheThumbnails,
   cachePosters,
   queryUncachedVideos,
   cacheVideoBatch,
+  countUncachedAssets,
   type FreshUrlFetcher,
   type CacheAccountOpts,
 } from '@egnis/infra-r2'
@@ -66,20 +66,15 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
     const d1 = createD1Client(this.env.DB)
 
     try {
-      // 이미지 캐싱 (배치 분할)
-      const imageCount = await step.do(
-        `count-images-${accountId}`,
+      // 광고에 연결된 미캐싱 에셋 수 조회 (1회)
+      const counts = await step.do(
+        `count-uncached-${accountId}`,
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-        async () => {
-          const rows = await d1
-            .select({ creativeId: adCreatives.creativeId })
-            .from(adCreatives)
-            .where(and(eq(adCreatives.accountId, accountId), isNotNull(adCreatives.imageUrl), isNull(adCreatives.r2ImageUrl)))
-          return rows.length
-        },
+        async () => countUncachedAssets(d1, accountId),
       )
 
-      for (let offset = 0; offset < imageCount; offset += BATCH_SIZE) {
+      // 이미지 캐싱 (배치 분할)
+      for (let offset = 0; offset < counts.images; offset += BATCH_SIZE) {
         const batchNum = Math.floor(offset / BATCH_SIZE) + 1
         await step.do(
           `images-${batchNum}-${accountId}`,
@@ -89,19 +84,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
       }
 
       // 썸네일 캐싱
-      const thumbCount = await step.do(
-        `count-thumbs-${accountId}`,
-        { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-        async () => {
-          const rows = await d1
-            .select({ creativeId: adCreatives.creativeId })
-            .from(adCreatives)
-            .where(and(eq(adCreatives.accountId, accountId), isNotNull(adCreatives.thumbnailUrl), isNull(adCreatives.r2ThumbnailUrl)))
-          return rows.length
-        },
-      )
-
-      for (let offset = 0; offset < thumbCount; offset += BATCH_SIZE) {
+      for (let offset = 0; offset < counts.thumbnails; offset += BATCH_SIZE) {
         const batchNum = Math.floor(offset / BATCH_SIZE) + 1
         await step.do(
           `thumbs-${batchNum}-${accountId}`,
@@ -111,19 +94,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
       }
 
       // 영상 포스터 캐싱
-      const posterCount = await step.do(
-        `count-posters-${accountId}`,
-        { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
-        async () => {
-          const rows = await d1
-            .select({ videoId: adVideos.videoId })
-            .from(adVideos)
-            .where(and(eq(adVideos.accountId, accountId), isNotNull(adVideos.pictureUrl), isNull(adVideos.r2PictureUrl)))
-          return rows.length
-        },
-      )
-
-      for (let offset = 0; offset < posterCount; offset += BATCH_SIZE) {
+      for (let offset = 0; offset < counts.posters; offset += BATCH_SIZE) {
         const batchNum = Math.floor(offset / BATCH_SIZE) + 1
         await step.do(
           `posters-${batchNum}-${accountId}`,

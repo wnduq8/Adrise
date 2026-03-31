@@ -6,6 +6,7 @@ export {
   cachePosters,
   queryUncachedVideos,
   cacheVideoBatch,
+  countUncachedAssets,
   type CacheAccountOpts,
   type CacheResult,
 } from './cache-account'
