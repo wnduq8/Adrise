@@ -14,7 +14,10 @@ import {
 } from '@egnis/core-competitors'
 import { buildR2Key, buildR2PublicUrl, extFromContentType } from '@egnis/infra-r2'
 
-interface CompetitorWorkflowParams {}
+interface CompetitorWorkflowParams {
+  /** true: 첫 수집 (maxResults=200, 전체 기간). false/생략: Daily (maxResults=50, 최근 7일). */
+  backfill?: boolean
+}
 
 interface Env {
   DB: D1Database
@@ -27,13 +30,15 @@ const R2_CACHE_BATCH = 10
 
 /**
  * 경쟁사 광고 수집 Workflow.
- * 영상 중심 수집 (video only, active+inactive, 인기순).
+ * - 백필: maxResults=200, 전체 기간 (첫 수집 또는 수동 트리거)
+ * - Daily: maxResults=50, 최근 7일만 (크론)
  * 수집 → D1 적재 → R2 영상/포스터 캐싱.
  */
 export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWorkflowParams> {
   async run(event: WorkflowEvent<CompetitorWorkflowParams>, step: WorkflowStep) {
     const d1 = createD1Client(this.env.DB)
     const token = this.env.APIFY_API_TOKEN
+    const isBackfill = event.payload.backfill === true
 
     // Step 1: 수집 대상 조회 + Apify run 시작
     const pendingRuns = await step.do(
@@ -68,6 +73,11 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
             byCountry.set(b.country, list)
           }
 
+          // Daily: 최근 7일만 수집 (비용 절감)
+          const startDateMin = isBackfill
+            ? undefined
+            : kstNow().subtract(7, 'day').format('YYYY-MM-DD')
+
           for (const [country, countryBrands] of byCountry) {
             for (let i = 0; i < countryBrands.length; i += 5) {
               const chunk = countryBrands.slice(i, i + 5)
@@ -79,7 +89,8 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
                 activeStatus: 'all',
                 mediaType: 'video',
                 sortBy: 'total_impressions',
-                maxResults: Math.max(...chunk.map((b) => b.maxResults)),
+                maxResults: isBackfill ? 200 : 50,
+                ...(startDateMin ? { startDateMin } : {}),
               }
 
               const runId = await startApifyRun(token, input)

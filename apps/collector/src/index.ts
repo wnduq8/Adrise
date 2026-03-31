@@ -93,6 +93,23 @@ export default {
       }
     }
 
+    // POST /competitor-backfill — 경쟁사 광고 전체 수집 (백필)
+    if (request.method === "POST" && url.pathname === "/competitor-backfill") {
+      const env = envSchema.parse(rawEnv);
+      const id = `competitor-backfill-${kstNow().format("YYYY-MM-DD-HHmmss")}`;
+
+      try {
+        await (env as any).COMPETITOR_AD_WORKFLOW.create({
+          id,
+          params: {backfill: true},
+        });
+        return Response.json({status: "started", workflowId: id});
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        return Response.json({error: msg}, {status: 500});
+      }
+    }
+
     // POST /cache-assets/:accountId — 미디어 에셋 R2 캐싱 수동 트리거
     if (request.method === "POST" && url.pathname.startsWith("/cache-assets/")) {
       const accountId = url.pathname.split("/cache-assets/")[1];
