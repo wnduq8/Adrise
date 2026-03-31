@@ -93,6 +93,28 @@ export default {
       }
     }
 
+    // POST /competitor-collect/:brandId — 특정 브랜드 1개 즉시 수집
+    if (request.method === "POST" && url.pathname.startsWith("/competitor-collect/")) {
+      const brandId = parseInt(url.pathname.split("/competitor-collect/")[1]);
+      if (!brandId || isNaN(brandId)) {
+        return Response.json({error: "Invalid brandId"}, {status: 400});
+      }
+
+      const env = envSchema.parse(rawEnv);
+      const id = `competitor-brand-${brandId}-${kstNow().format("YYYY-MM-DD-HHmmss")}`;
+
+      try {
+        await (env as any).COMPETITOR_AD_WORKFLOW.create({
+          id,
+          params: {brandId},
+        });
+        return Response.json({status: "started", workflowId: id, brandId});
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        return Response.json({error: msg}, {status: 500});
+      }
+    }
+
     // POST /competitor-backfill — 경쟁사 광고 전체 수집 (백필)
     if (request.method === "POST" && url.pathname === "/competitor-backfill") {
       const env = envSchema.parse(rawEnv);

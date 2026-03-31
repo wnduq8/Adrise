@@ -17,6 +17,8 @@ import { buildR2Key, buildR2PublicUrl, extFromContentType } from '@egnis/infra-r
 interface CompetitorWorkflowParams {
   /** true: 첫 수집 (maxResults=200, 전체 기간). false/생략: Daily (maxResults=50, 최근 7일). */
   backfill?: boolean
+  /** 특정 브랜드 1개만 수집 (수동 트리거). */
+  brandId?: number
 }
 
 interface Env {
@@ -49,18 +51,57 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
     const d1 = createD1Client(this.env.DB)
     const token = this.env.APIFY_API_TOKEN
     const forceBackfill = event.payload?.backfill === true
+    const targetBrandId = event.payload?.brandId
 
     // Step 1: 수집 대상 조회 + 브랜드별 백필 여부 판단 + Apify run 시작
     const pendingRuns = await step.do(
       'start-all-apify-runs',
       { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
       async () => {
+        const runs: PendingRun[] = []
+
+        // 특정 브랜드 1개만 수집
+        if (targetBrandId) {
+          const brand = await d1
+            .select()
+            .from(competitorBrands)
+            .where(eq(competitorBrands.id, targetBrandId))
+            .limit(1)
+
+          if (brand.length === 0) return runs
+
+          const b = brand[0]
+          const hasHistory = await d1
+            .select({ id: competitorAds.id })
+            .from(competitorAds)
+            .where(eq(competitorAds.brandId, b.id))
+            .limit(1)
+
+          const isBackfill = forceBackfill || hasHistory.length === 0
+          const startDateMin = isBackfill ? undefined : kstNow().subtract(7, 'day').format('YYYY-MM-DD')
+
+          const input: ApifyInput = {
+            keywords: [b.keyword],
+            pageIds: [b.pageId ?? ''],
+            country: b.country,
+            adType: 'all',
+            activeStatus: 'all',
+            mediaType: 'video',
+            sortBy: 'total_impressions',
+            maxResults: isBackfill ? 200 : 50,
+            ...(startDateMin ? { startDateMin } : {}),
+          }
+
+          const runId = await startApifyRun(token, input)
+          runs.push({ runId, accountId: b.accountId, brands: [b], country: b.country })
+          return runs
+        }
+
+        // 전체 브랜드 수집 (Daily/백필)
         const accounts = await d1
           .select({ accountId: metaAdAccounts.accountId })
           .from(metaAdAccounts)
           .where(eq(metaAdAccounts.isActive, true))
-
-        const runs: PendingRun[] = []
 
         for (const account of accounts) {
           const brands = await d1
