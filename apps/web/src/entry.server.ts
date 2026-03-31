@@ -595,6 +595,39 @@ function escapeHtml(str: string): string {
   return str.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
+/* ──── Collector Proxy ──── */
+
+const COLLECTOR_URL = 'https://egnis-marketing-collector.egnis.workers.dev'
+
+app.post('/api/competitor-collect/:brandId', async (c) => {
+  const user = await resolveSessionUser(c.env.KV, c.req.raw)
+  if (!user) return c.json({ error: 'Unauthorized' }, 401)
+
+  const brandId = c.req.param('brandId')
+  try {
+    const res = await fetch(`${COLLECTOR_URL}/competitor-collect/${brandId}`, { method: 'POST' })
+    const body = await res.json()
+    return c.json(body as Record<string, unknown>, res.status as 200)
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    return c.json({ error: 'collector_unavailable', message: msg }, 502)
+  }
+})
+
+app.post('/api/competitor-backfill', async (c) => {
+  const user = await resolveSessionUser(c.env.KV, c.req.raw)
+  if (!user) return c.json({ error: 'Unauthorized' }, 401)
+
+  try {
+    const res = await fetch(`${COLLECTOR_URL}/competitor-backfill`, { method: 'POST' })
+    const body = await res.json()
+    return c.json(body as Record<string, unknown>, res.status as 200)
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    return c.json({ error: 'collector_unavailable', message: msg }, 502)
+  }
+})
+
 /* ──── tRPC Routes ──── */
 
 app.all('/api/trpc/*', async (c) => {

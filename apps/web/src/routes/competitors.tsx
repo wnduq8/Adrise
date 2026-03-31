@@ -1579,7 +1579,6 @@ function InfoRow({label, value}: {label: string; value: string}) {
 
 /* ──── Tab 1: Brand Settings ──── */
 
-const COLLECTOR_BASE = "https://egnis-marketing-collector.egnis.workers.dev";
 const COLLECT_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6시간
 
 function BrandSettingsTab({accountId}: {accountId: string}) {
@@ -1606,7 +1605,7 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
 
     setCollectingBrands((prev) => new Set(prev).add(brandId));
     try {
-      const res = await fetch(`${COLLECTOR_BASE}/competitor-collect/${brandId}`, {method: "POST"});
+      const res = await fetch(`/api/competitor-collect/${brandId}`, {method: "POST"});
       if (res.status === 409) {
         setCollectSnack({open: true, message: "이미 수집 중입니다.", severity: "error"});
         setCollectingBrands((prev) => { const next = new Set(prev); next.delete(brandId); return next; });
