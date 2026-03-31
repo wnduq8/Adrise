@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { eq, and, sql, desc } from 'drizzle-orm'
+import { eq, and, sql, desc, inArray } from 'drizzle-orm'
 import { competitorBrands, competitorAds } from '@egnis/infra-d1'
 import { router, protectedProcedure } from '@egnis/trpc-context'
 
@@ -76,6 +76,7 @@ export const competitorsRouter = router({
     .input(z.object({
       accountId: z.string(),
       brandId: z.number().optional(),
+      brandIds: z.array(z.number()).optional(),
       mediaType: z.enum(['all', 'image', 'video', 'carousel', 'text']).default('all'),
       activeOnly: z.boolean().default(true),
       dateStart: z.string().optional(),
@@ -88,7 +89,11 @@ export const competitorsRouter = router({
     .query(async ({ ctx, input }) => {
       const conditions = [eq(competitorAds.accountId, input.accountId)]
 
-      if (input.brandId) conditions.push(eq(competitorAds.brandId, input.brandId))
+      if (input.brandIds && input.brandIds.length > 0) {
+        conditions.push(inArray(competitorAds.brandId, input.brandIds))
+      } else if (input.brandId) {
+        conditions.push(eq(competitorAds.brandId, input.brandId))
+      }
       if (input.mediaType !== 'all') conditions.push(eq(competitorAds.mediaType, input.mediaType))
       if (input.activeOnly) conditions.push(eq(competitorAds.isActive, true))
       if (input.dateStart) conditions.push(sql`${competitorAds.adStartDate} >= ${input.dateStart}`)
@@ -144,6 +149,11 @@ export const competitorsRouter = router({
           .from(competitorAds)
           .where(and(eq(competitorAds.brandId, brand.id), eq(competitorAds.isActive, true)))
 
+        const lastSeen = await ctx.d1
+          .select({ maxSeen: sql<string | null>`MAX(${competitorAds.lastSeenAt})` })
+          .from(competitorAds)
+          .where(eq(competitorAds.brandId, brand.id))
+
         const total = totalAds[0]?.count ?? 0
         const active = activeAds[0]?.count ?? 0
 
@@ -152,6 +162,7 @@ export const competitorsRouter = router({
           total,
           totalActive: active,
           totalInactive: total - active,
+          lastCollectedAt: lastSeen[0]?.maxSeen ?? null,
         })
       }
 

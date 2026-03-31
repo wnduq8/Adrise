@@ -6,7 +6,7 @@ import {
 } from '@tanstack/react-start/server'
 import { eq, and, sql } from 'drizzle-orm'
 import { extractActionValue } from '@egnis/core-meta-ads'
-import { createD1Client, emaUsers, ads, adsets, adCreatives, adVideos, campaigns as campaignsTable, dailyInsights, slackConfig, encrypt, decrypt } from '@egnis/infra-d1'
+import { createD1Client, emaUsers, ads, adsets, adCreatives, adVideos, campaigns as campaignsTable, dailyInsights, slackConfig, competitorAds, encrypt, decrypt } from '@egnis/infra-d1'
 import {
   isAllowedDomain,
   computeSessionExpiry,
@@ -294,14 +294,15 @@ app.post('/api/share/create', async (c) => {
   const user = await resolveSessionUser(c.env.KV, c.req.raw)
   if (!user) return c.json({ error: 'Unauthorized' }, 401)
 
-  const body = await c.req.json<{ adId: string; dateStart?: string; dateEnd?: string }>()
-  if (!body.adId) return c.json({ error: 'adId required' }, 400)
+  const body = await c.req.json<{ adId?: string; competitorAdId?: number; dateStart?: string; dateEnd?: string }>()
+  if (!body.adId && !body.competitorAdId) return c.json({ error: 'adId or competitorAdId required' }, 400)
 
   const token = crypto.randomUUID()
   await c.env.KV.put(
     `share:${token}`,
     JSON.stringify({
-      adId: body.adId,
+      adId: body.adId ?? null,
+      competitorAdId: body.competitorAdId ?? null,
       dateStart: body.dateStart ?? null,
       dateEnd: body.dateEnd ?? null,
       createdBy: user.email,
@@ -326,28 +327,54 @@ app.get('/share/:token', async (c) => {
     )
   }
 
-  const { adId } = JSON.parse(raw) as { adId: string }
+  const shareData = JSON.parse(raw) as { adId?: string; competitorAdId?: number }
   const d1 = createD1Client(c.env.DB)
 
-  const ad = (await d1.select().from(ads).where(eq(ads.adId, adId)).limit(1))[0]
-  if (!ad) {
+  let title = ''
+  let thumbnailUrl = ''
+  let videoUrl = ''
+  let campaignName = ''
+
+  if (shareData.competitorAdId) {
+    // 경쟁사 광고
+    const compAd = (await d1.select().from(competitorAds).where(eq(competitorAds.id, shareData.competitorAdId)).limit(1))[0]
+    if (!compAd) {
+      return c.html('<html><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>광고를 찾을 수 없습니다</h2></body></html>', 404)
+    }
+    title = compAd.brandName
+    thumbnailUrl = compAd.r2PosterUrl ?? ''
+    if (!thumbnailUrl && compAd.images) {
+      try { const imgs = JSON.parse(compAd.images); thumbnailUrl = imgs[0]?.url ?? '' } catch { /* ignore */ }
+    }
+    videoUrl = compAd.r2VideoUrl ?? ''
+    if (!videoUrl && compAd.videos) {
+      try { const vids = JSON.parse(compAd.videos); videoUrl = vids[0]?.url ?? '' } catch { /* ignore */ }
+    }
+    campaignName = `경쟁사 광고 — ${compAd.brandName}`
+  } else if (shareData.adId) {
+    // 기존 Meta 광고
+    const ad = (await d1.select().from(ads).where(eq(ads.adId, shareData.adId)).limit(1))[0]
+    if (!ad) {
+      return c.html('<html><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>광고를 찾을 수 없습니다</h2></body></html>', 404)
+    }
+
+    const creative = ad.creativeId
+      ? (await d1.select().from(adCreatives).where(eq(adCreatives.creativeId, ad.creativeId)).limit(1))[0]
+      : null
+    const video = creative?.videoId
+      ? (await d1.select().from(adVideos).where(eq(adVideos.videoId, creative.videoId)).limit(1))[0]
+      : null
+    const campaign = ad.campaignId
+      ? (await d1.select().from(campaignsTable).where(eq(campaignsTable.campaignId, ad.campaignId)).limit(1))[0]
+      : null
+
+    title = creative?.title || ad.name
+    thumbnailUrl = creative?.r2ImageUrl ?? creative?.imageUrl ?? video?.r2PictureUrl ?? video?.pictureUrl ?? creative?.r2ThumbnailUrl ?? creative?.thumbnailUrl ?? ''
+    videoUrl = video?.r2SourceUrl ?? video?.sourceUrl ?? ''
+    campaignName = campaign?.name || ''
+  } else {
     return c.html('<html><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>광고를 찾을 수 없습니다</h2></body></html>', 404)
   }
-
-  const creative = ad.creativeId
-    ? (await d1.select().from(adCreatives).where(eq(adCreatives.creativeId, ad.creativeId)).limit(1))[0]
-    : null
-  const video = creative?.videoId
-    ? (await d1.select().from(adVideos).where(eq(adVideos.videoId, creative.videoId)).limit(1))[0]
-    : null
-  const campaign = ad.campaignId
-    ? (await d1.select().from(campaignsTable).where(eq(campaignsTable.campaignId, ad.campaignId)).limit(1))[0]
-    : null
-
-  const title = creative?.title || ad.name
-  const thumbnailUrl = creative?.r2ImageUrl ?? creative?.imageUrl ?? video?.r2PictureUrl ?? video?.pictureUrl ?? creative?.r2ThumbnailUrl ?? creative?.thumbnailUrl ?? ''
-  const videoUrl = video?.r2SourceUrl ?? video?.sourceUrl ?? ''
-  const campaignName = campaign?.name || ''
 
   // Let TanStack Start handle the actual page rendering
   // Just inject OG tags via the SSR catch-all
@@ -382,15 +409,65 @@ app.get('/api/share/:token/data', async (c) => {
   const raw = await c.env.KV.get(`share:${token}`)
   if (!raw) return c.json({ error: 'expired' }, 404)
 
-  const shareData = JSON.parse(raw) as { adId: string; dateStart?: string; dateEnd?: string }
+  const shareData = JSON.parse(raw) as { adId?: string; competitorAdId?: number; dateStart?: string; dateEnd?: string }
   const d1 = createD1Client(c.env.DB)
 
+  // 경쟁사 광고 공유
+  if (shareData.competitorAdId) {
+    const compAd = (await d1.select().from(competitorAds).where(eq(competitorAds.id, shareData.competitorAdId)).limit(1))[0]
+    if (!compAd) return c.json({ error: 'not found' }, 404)
+
+    let thumbUrl = compAd.r2PosterUrl ?? ''
+    if (!thumbUrl && compAd.images) {
+      try { const imgs = JSON.parse(compAd.images); thumbUrl = imgs[0]?.url ?? '' } catch { /* ignore */ }
+    }
+    let vidUrl: string | null = compAd.r2VideoUrl ?? null
+    if (!vidUrl && compAd.videos) {
+      try { const vids = JSON.parse(compAd.videos); vidUrl = vids[0]?.url ?? null } catch { /* ignore */ }
+    }
+    let platforms: string[] = []
+    if (compAd.platforms) {
+      try { platforms = JSON.parse(compAd.platforms) } catch { /* ignore */ }
+    }
+
+    return c.json({
+      id: String(compAd.id),
+      name: compAd.brandName,
+      type: compAd.mediaType === 'video' ? 'video' : 'image',
+      thumbnailUrl: thumbUrl,
+      videoSourceUrl: vidUrl,
+      campaignName: `경쟁사 — ${compAd.brandName}`,
+      adsetName: '',
+      title: compAd.brandName,
+      body: compAd.body,
+      callToAction: null,
+      linkUrl: compAd.ctaLink,
+      effectiveStatus: compAd.isActive ? 'ACTIVE' : 'INACTIVE',
+      createdTime: compAd.adStartDate,
+      videoLength: null,
+      objective: null,
+      optimizationGoal: null,
+      impressions: 0, ctr: 0, linkClicks: 0, cpc: 0, spend: 0, cpm: 0,
+      reach: null, frequency: null, conversions: 0, roas: 0, engagement: null,
+      videoPlays: null, videoP25: null, videoP50: null, videoP75: null, videoP100: null,
+      avgWatchTime: null, costPerThruplay: null, dailyTrend: null,
+      // 경쟁사 전용 필드
+      isCompetitor: true,
+      platforms,
+      adStartDate: compAd.adStartDate,
+      libraryId: compAd.libraryId,
+      defaultDateStart: null,
+      defaultDateEnd: null,
+    })
+  }
+
+  // 기존 Meta 광고 공유
   // Allow query param override for date range
   const dateStart = c.req.query('dateStart') ?? shareData.dateStart ?? new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
   const dateEnd = c.req.query('dateEnd') ?? shareData.dateEnd ?? new Date().toISOString().split('T')[0]
   const trendStart = new Date(new Date(dateEnd).getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
 
-  const ad = (await d1.select().from(ads).where(eq(ads.adId, shareData.adId)).limit(1))[0]
+  const ad = (await d1.select().from(ads).where(eq(ads.adId, shareData.adId!)).limit(1))[0]
   if (!ad) return c.json({ error: 'not found' }, 404)
 
   const creative = ad.creativeId
@@ -409,7 +486,7 @@ app.get('/api/share/:token/data', async (c) => {
   // Aggregate insights for date range
   const insightRows = await d1.select().from(dailyInsights).where(
     and(
-      eq(dailyInsights.adId, shareData.adId),
+      eq(dailyInsights.adId, shareData.adId!),
       eq(dailyInsights.level, 'ad'),
       sql`${dailyInsights.dateStart} >= ${dateStart}`,
       sql`${dailyInsights.dateStart} <= ${dateEnd}`,

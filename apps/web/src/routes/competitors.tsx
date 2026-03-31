@@ -25,6 +25,7 @@ import {
   Tabs,
   Tab,
   TextField,
+  Snackbar,
   Tooltip,
   Typography,
 } from "@mui/material";
@@ -33,9 +34,12 @@ import CloseIcon from "@mui/icons-material/Close";
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 import LaunchIcon from "@mui/icons-material/Launch";
-import PlayCircleIcon from "@mui/icons-material/PlayCircle";
-import ImageIcon from "@mui/icons-material/Image";
+import ShareIcon from "@mui/icons-material/Share";
+import SyncIcon from "@mui/icons-material/Sync";
+import LinearProgress from "@mui/material/LinearProgress";
 import dayjs from "dayjs";
+
+import {HoverVideoThumbnail} from "../components/creative/HoverVideoThumbnail";
 
 import {trpc} from "../trpc/client";
 import {useActiveAccount} from "../hooks/useActiveAccount";
@@ -67,7 +71,14 @@ function CompetitorsPage() {
 
   if (!accountId) {
     return (
-      <Box sx={{display: "flex", alignItems: "center", justifyContent: "center", height: 400}}>
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          height: 400,
+        }}
+      >
         <CircularProgress size={32} />
       </Box>
     );
@@ -78,7 +89,10 @@ function CompetitorsPage() {
       <Tabs
         value={tab}
         onChange={(_, v) => setTab(v)}
-        sx={{minHeight: 36, "& .MuiTab-root": {minHeight: 36, fontSize: "0.8125rem", py: 0.5}}}
+        sx={{
+          minHeight: 36,
+          "& .MuiTab-root": {minHeight: 36, fontSize: "0.8125rem", py: 0.5},
+        }}
       >
         <Tab label="소재 갤러리" />
         <Tab label="브랜드 설정" />
@@ -92,7 +106,9 @@ function CompetitorsPage() {
 /* ──── Tab 0: Gallery ──── */
 
 function GalleryTab({accountId}: {accountId: string}) {
-  const [selectedBrandId, setSelectedBrandId] = useState<number | undefined>();
+  const [selectedBrandIds, setSelectedBrandIds] = useState<Set<number>>(
+    new Set(),
+  );
   const [mediaType, setMediaType] = useState<MediaFilter>("all");
   const [activeOnly, setActiveOnly] = useState(true);
   const [search, setSearch] = useState("");
@@ -106,7 +122,7 @@ function GalleryTab({accountId}: {accountId: string}) {
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   // Build a stable filter key to detect changes
-  const filterKey = `${accountId}-${selectedBrandId}-${mediaType}-${activeOnly}-${search}-${sortBy}`;
+  const filterKey = `${accountId}-${[...selectedBrandIds].sort().join(",")}-${mediaType}-${activeOnly}-${search}-${sortBy}`;
   const prevFilterKey = useRef(filterKey);
 
   // Reset accumulated data when any filter changes
@@ -122,10 +138,19 @@ function GalleryTab({accountId}: {accountId: string}) {
     staleTime: 60_000,
   });
 
+  const stats = statsQuery.data ?? [];
+  const allBrandIds = useMemo(
+    () => new Set(stats.map((s) => s.brand.id)),
+    [stats],
+  );
+  const isAllSelected =
+    selectedBrandIds.size === 0 || selectedBrandIds.size === allBrandIds.size;
+  const activeBrandIds = isAllSelected ? undefined : [...selectedBrandIds];
+
   const adsQuery = useQuery({
     ...trpc.competitors.listAds.queryOptions({
       accountId,
-      brandId: selectedBrandId,
+      brandIds: activeBrandIds,
       mediaType,
       activeOnly,
       search: search || undefined,
@@ -180,14 +205,21 @@ function GalleryTab({accountId}: {accountId: string}) {
     enabled: !!selectedAdId,
   });
 
-  const stats = statsQuery.data ?? [];
+  const handleBrandToggle = useCallback((brandId: number) => {
+    setSelectedBrandIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(brandId)) next.delete(brandId);
+      else next.add(brandId);
+      return next;
+    });
+  }, []);
 
-  const handleBrandClick = useCallback((brandId: number | undefined) => {
-    setSelectedBrandId(brandId);
+  const handleSelectAll = useCallback(() => {
+    setSelectedBrandIds(new Set());
   }, []);
 
   const handleFilterReset = useCallback(() => {
-    setSelectedBrandId(undefined);
+    setSelectedBrandIds(new Set());
     setMediaType("all");
     setActiveOnly(true);
     setSearch("");
@@ -198,40 +230,75 @@ function GalleryTab({accountId}: {accountId: string}) {
     <Box sx={{display: "flex", flexDirection: "column", gap: 2.5}}>
       {/* ── Brand Stats ── */}
       {stats.length > 0 && (
-        <Box sx={{display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center"}}>
+        <Box
+          sx={{display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center"}}
+        >
           <Chip
             label={`전체 ${stats.reduce((s, b) => s + b.total, 0)}`}
             size="small"
-            variant={!selectedBrandId ? "filled" : "outlined"}
-            color={!selectedBrandId ? "primary" : "default"}
-            onClick={() => handleBrandClick(undefined)}
+            variant={isAllSelected ? "filled" : "outlined"}
+            color={isAllSelected ? "primary" : "default"}
+            onClick={handleSelectAll}
             sx={{fontSize: "0.75rem", height: 28, fontWeight: 600}}
           />
-          {stats.map((s) => (
-            <Chip
-              key={s.brand.id}
-              label={
-                <Box sx={{display: "flex", alignItems: "center", gap: 0.75}}>
-                  <span>{s.brand.displayName}</span>
-                  <Box sx={{display: "flex", gap: 0.25, fontSize: "0.625rem"}}>
-                    <Box component="span" sx={{color: "success.main", fontWeight: 700}}>{s.totalActive}</Box>
-                    <Box component="span" sx={{color: "text.disabled"}}>/</Box>
-                    <Box component="span" sx={{color: "text.disabled"}}>{s.total}</Box>
+          {stats.map((s) => {
+            const selected = selectedBrandIds.has(s.brand.id);
+            return (
+              <Chip
+                key={s.brand.id}
+                label={
+                  <Box sx={{display: "flex", alignItems: "center", gap: 0.75}}>
+                    <span>{s.brand.displayName}</span>
+                    <Box
+                      sx={{display: "flex", gap: 0.25, fontSize: "0.625rem"}}
+                    >
+                      <Box
+                        component="span"
+                        sx={{
+                          color: selected ? "#86EFAC" : "success.main",
+                          fontWeight: 700,
+                        }}
+                      >
+                        {s.totalActive}
+                      </Box>
+                      <Box
+                        component="span"
+                        sx={{
+                          color: selected
+                            ? "rgba(255,255,255,0.5)"
+                            : "text.disabled",
+                        }}
+                      >
+                        /
+                      </Box>
+                      <Box
+                        component="span"
+                        sx={{
+                          color: selected
+                            ? "rgba(255,255,255,0.7)"
+                            : "text.disabled",
+                        }}
+                      >
+                        {s.total}
+                      </Box>
+                    </Box>
                   </Box>
-                </Box>
-              }
-              size="small"
-              variant={selectedBrandId === s.brand.id ? "filled" : "outlined"}
-              color={selectedBrandId === s.brand.id ? "primary" : "default"}
-              onClick={() => handleBrandClick(selectedBrandId === s.brand.id ? undefined : s.brand.id)}
-              sx={{fontSize: "0.75rem", height: 28}}
-            />
-          ))}
+                }
+                size="small"
+                variant={selected ? "filled" : "outlined"}
+                color={selected ? "primary" : "default"}
+                onClick={() => handleBrandToggle(s.brand.id)}
+                sx={{fontSize: "0.75rem", height: 28}}
+              />
+            );
+          })}
         </Box>
       )}
 
       {/* ── Filter & Sort Bar ── */}
-      <Box sx={{display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap"}}>
+      <Box
+        sx={{display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap"}}
+      >
         {/* Media type */}
         <Box sx={{display: "flex", gap: 0.5}}>
           {(["all", "video", "image"] as const).map((t) => (
@@ -262,10 +329,17 @@ function GalleryTab({accountId}: {accountId: string}) {
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as SortBy)}
           size="small"
-          sx={{"& .MuiSelect-select": {py: 0.5, fontSize: "0.75rem"}, height: 28}}
+          sx={{
+            "& .MuiSelect-select": {py: 0.5, fontSize: "0.75rem"},
+            height: 28,
+          }}
         >
-          <MenuItem value="newest" sx={{fontSize: "0.75rem"}}>최신순</MenuItem>
-          <MenuItem value="oldest" sx={{fontSize: "0.75rem"}}>오래된순</MenuItem>
+          <MenuItem value="newest" sx={{fontSize: "0.75rem"}}>
+            최신순
+          </MenuItem>
+          <MenuItem value="oldest" sx={{fontSize: "0.75rem"}}>
+            오래된순
+          </MenuItem>
         </Select>
 
         {/* Search */}
@@ -274,12 +348,26 @@ function GalleryTab({accountId}: {accountId: string}) {
           size="small"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          sx={{ml: "auto", width: 220, "& input": {fontSize: "0.8125rem", py: 0.75}}}
+          sx={{
+            ml: "auto",
+            width: 220,
+            "& input": {fontSize: "0.8125rem", py: 0.75},
+          }}
         />
 
         {/* Reset */}
-        {(selectedBrandId || mediaType !== "all" || !activeOnly || search || sortBy !== "newest") && (
-          <Chip label="필터 초기화" size="small" variant="outlined" onDelete={handleFilterReset} sx={{fontSize: "0.6875rem", height: 26}} />
+        {(selectedBrandIds.size > 0 ||
+          mediaType !== "all" ||
+          !activeOnly ||
+          search ||
+          sortBy !== "newest") && (
+          <Chip
+            label="필터 초기화"
+            size="small"
+            variant="outlined"
+            onDelete={handleFilterReset}
+            sx={{fontSize: "0.6875rem", height: 26}}
+          />
         )}
       </Box>
 
@@ -290,8 +378,16 @@ function GalleryTab({accountId}: {accountId: string}) {
         </Box>
       ) : allAds.length === 0 && !isInitialLoading ? (
         <Box sx={{textAlign: "center", py: 10}}>
-          <Typography sx={{fontSize: "0.9375rem", color: "text.secondary", fontWeight: 500}}>
-            {stats.length === 0 ? "브랜드 설정 탭에서 경쟁 브랜드를 먼저 등록하세요." : "조건에 맞는 광고가 없습니다."}
+          <Typography
+            sx={{
+              fontSize: "0.9375rem",
+              color: "text.secondary",
+              fontWeight: 500,
+            }}
+          >
+            {stats.length === 0
+              ? "브랜드 설정 탭에서 경쟁 브랜드를 먼저 등록하세요."
+              : "조건에 맞는 광고가 없습니다."}
           </Typography>
         </Box>
       ) : (
@@ -299,12 +395,21 @@ function GalleryTab({accountId}: {accountId: string}) {
           <Box
             sx={{
               display: "grid",
-              gridTemplateColumns: {xs: "repeat(1, 1fr)", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)", lg: "repeat(4, 1fr)"},
+              gridTemplateColumns: {
+                xs: "repeat(1, 1fr)",
+                sm: "repeat(2, 1fr)",
+                md: "repeat(3, 1fr)",
+                lg: "repeat(4, 1fr)",
+              },
               gap: 2,
             }}
           >
             {allAds.map((ad) => (
-              <AdCard key={ad.id} ad={ad} onClick={() => setSelectedAdId(ad.id)} />
+              <AdCard
+                key={ad.id}
+                ad={ad}
+                onClick={() => setSelectedAdId(ad.id)}
+              />
             ))}
           </Box>
 
@@ -316,7 +421,14 @@ function GalleryTab({accountId}: {accountId: string}) {
             </Box>
           )}
           {!hasMore && allAds.length > 0 && (
-            <Typography sx={{textAlign: "center", fontSize: "0.8125rem", color: "text.disabled", py: 2}}>
+            <Typography
+              sx={{
+                textAlign: "center",
+                fontSize: "0.8125rem",
+                color: "text.disabled",
+                py: 2,
+              }}
+            >
               모든 광고를 불러왔습니다 ({allAds.length}개)
             </Typography>
           )}
@@ -324,7 +436,11 @@ function GalleryTab({accountId}: {accountId: string}) {
       )}
 
       {/* Detail Drawer */}
-      <AdDetailDrawer ad={detailQuery.data ?? null} open={!!selectedAdId} onClose={() => setSelectedAdId(null)} />
+      <AdDetailDrawer
+        ad={detailQuery.data ?? null}
+        open={!!selectedAdId}
+        onClose={() => setSelectedAdId(null)}
+      />
     </Box>
   );
 }
@@ -334,11 +450,13 @@ function GalleryTab({accountId}: {accountId: string}) {
 interface AdCardProps {
   ad: {
     id: number;
+    libraryId: string;
     brandName: string;
     brandImg: string | null;
     body: string | null;
     images: string | null;
     videos: string | null;
+    r2VideoUrl: string | null;
     r2PosterUrl: string | null;
     mediaType: string | null;
     adStartDate: string | null;
@@ -349,22 +467,66 @@ interface AdCardProps {
 }
 
 function AdCard({ad, onClick}: AdCardProps) {
+  const [skipClick, setSkipClick] = useState(false);
+  const [shareLoading, setShareLoading] = useState(false);
+  const [snackOpen, setSnackOpen] = useState(false);
+
+  const handleShare = useCallback(
+    async (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setShareLoading(true);
+      try {
+        const res = await fetch("/api/share/create", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({competitorAdId: ad.id}),
+        });
+        if (!res.ok) throw new Error("Failed");
+        const data = (await res.json()) as {url: string};
+        await navigator.clipboard.writeText(data.url);
+        setSnackOpen(true);
+      } catch {
+        /* ignore */
+      } finally {
+        setShareLoading(false);
+      }
+    },
+    [ad.id],
+  );
+
   const thumbnail = useMemo(() => {
     if (ad.r2PosterUrl) return ad.r2PosterUrl;
     if (ad.videos) {
       try {
         const v = JSON.parse(ad.videos);
         if (v.length > 0 && v[0]?.posterUrl) return v[0].posterUrl;
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     }
     if (ad.images) {
       try {
         const i = JSON.parse(ad.images);
         if (i.length > 0 && i[0]?.url) return i[0].url;
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     }
     return null;
   }, [ad.videos, ad.images, ad.r2PosterUrl]);
+
+  const videoUrl = useMemo(() => {
+    if (ad.r2VideoUrl) return ad.r2VideoUrl;
+    if (ad.videos) {
+      try {
+        const v = JSON.parse(ad.videos);
+        if (v.length > 0 && v[0]?.url) return v[0].url;
+      } catch {
+        /* ignore */
+      }
+    }
+    return undefined;
+  }, [ad.videos, ad.r2VideoUrl]);
 
   const platforms: string[] = useMemo(() => {
     if (!ad.platforms) return [];
@@ -377,75 +539,89 @@ function AdCard({ad, onClick}: AdCardProps) {
 
   const isVideo = ad.mediaType === "video";
 
+  const handleCardClick = useCallback(() => {
+    if (skipClick) return;
+    onClick();
+  }, [skipClick, onClick]);
+
+  const handleFullscreenChange = useCallback((open: boolean) => {
+    setSkipClick(true);
+    if (!open) {
+      setTimeout(() => setSkipClick(false), 500);
+    }
+  }, []);
+
   return (
     <Card
-      onClick={onClick}
-      sx={{cursor: "pointer", "&:hover": {boxShadow: 6, transform: "translateY(-2px)"}, transition: "all 0.2s"}}
+      onClick={handleCardClick}
+      sx={{
+        cursor: "pointer",
+        "&:hover": {boxShadow: 6, transform: "translateY(-2px)"},
+        transition: "all 0.2s",
+        display: "flex",
+        flexDirection: "column",
+      }}
     >
-      {/* 16:9 Thumbnail */}
-      <Box sx={{position: "relative", width: "100%", pt: "177.78%", bgcolor: "grey.100", overflow: "hidden"}}>
-        {thumbnail ? (
-          <Box
-            component="img"
-            src={thumbnail}
-            loading="lazy"
-            sx={{position: "absolute", top: 0, left: 0, width: "100%", height: "100%", objectFit: "cover"}}
-          />
-        ) : (
-          <Box
-            sx={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              width: "100%",
-              height: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              bgcolor: "grey.200",
-            }}
-          >
-            {isVideo ? (
-              <PlayCircleIcon sx={{fontSize: 40, color: "text.disabled"}} />
-            ) : (
-              <ImageIcon sx={{fontSize: 40, color: "text.disabled"}} />
-            )}
-          </Box>
-        )}
-        {isVideo && thumbnail && (
-          <Box
-            sx={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              width: "100%",
-              height: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              bgcolor: "rgba(0,0,0,0.15)",
-            }}
-          >
-            <PlayCircleIcon sx={{fontSize: 44, color: "white", opacity: 0.9, filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.4))"}} />
-          </Box>
-        )}
+      {/* Hover video thumbnail (9:16) */}
+      <Box sx={{position: "relative"}}>
+        <HoverVideoThumbnail
+          thumbnailUrl={thumbnail ?? ""}
+          videoSourceUrl={isVideo ? videoUrl : undefined}
+          type={isVideo ? "video" : "image"}
+          id={String(ad.id)}
+          height={360}
+          onFullscreenChange={handleFullscreenChange}
+        />
         {/* Status badge */}
         <Chip
           label={ad.isActive ? "활성" : "종료"}
           size="small"
           color={ad.isActive ? "success" : "default"}
-          sx={{position: "absolute", top: 8, right: 8, fontSize: "0.625rem", height: 20, fontWeight: 600}}
+          sx={{
+            position: "absolute",
+            top: 8,
+            right: 8,
+            fontSize: "0.625rem",
+            height: 20,
+            fontWeight: 600,
+            zIndex: 1,
+          }}
         />
       </Box>
 
       {/* Info */}
-      <Box sx={{p: 1.5}}>
-        {/* Brand */}
+      <Box sx={{p: 1.5, flex: 1, display: "flex", flexDirection: "column"}}>
+        {/* Brand + Share */}
         <Box sx={{display: "flex", alignItems: "center", gap: 0.75, mb: 0.75}}>
-          {ad.brandImg && <Avatar src={ad.brandImg} sx={{width: 20, height: 20}} />}
-          <Typography sx={{fontSize: "0.8125rem", fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap"}}>
+          {ad.brandImg && (
+            <Avatar src={ad.brandImg} sx={{width: 20, height: 20}} />
+          )}
+          <Typography
+            sx={{
+              fontSize: "0.8125rem",
+              fontWeight: 700,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              flex: 1,
+            }}
+          >
             {ad.brandName}
           </Typography>
+          <Tooltip title="공유 링크 복사" arrow>
+            <IconButton
+              size="small"
+              onClick={handleShare}
+              disabled={shareLoading}
+              sx={{p: 0.25}}
+            >
+              {shareLoading ? (
+                <CircularProgress size={12} />
+              ) : (
+                <ShareIcon sx={{fontSize: 14, color: "text.secondary"}} />
+              )}
+            </IconButton>
+          </Tooltip>
         </Box>
 
         {/* Body preview */}
@@ -468,25 +644,77 @@ function AdCard({ad, onClick}: AdCardProps) {
         )}
 
         {/* Meta */}
-        <Box sx={{display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap"}}>
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            gap: 0.75,
+            flexWrap: "wrap",
+            mt: "auto",
+          }}
+        >
           {ad.adStartDate && (
             <Typography sx={{fontSize: "0.6875rem", color: "text.disabled"}}>
               {dayjs(ad.adStartDate).format("YYYY.M.D")}
             </Typography>
           )}
           {platforms.map((p) => (
-            <Chip key={p} label={p} size="small" variant="outlined" sx={{fontSize: "0.5625rem", height: 18}} />
+            <Chip
+              key={p}
+              label={p}
+              size="small"
+              variant="outlined"
+              sx={{fontSize: "0.5625rem", height: 18}}
+            />
           ))}
         </Box>
       </Box>
+
+      <Snackbar
+        open={snackOpen}
+        autoHideDuration={2000}
+        onClose={() => setSnackOpen(false)}
+        message="공유 링크가 복사되었습니다"
+        anchorOrigin={{vertical: "bottom", horizontal: "center"}}
+      />
     </Card>
   );
 }
 
 /* ──── Ad Detail Drawer ──── */
 
-function AdDetailDrawer({ad, open, onClose}: {ad: any | null; open: boolean; onClose: () => void}) {
+function AdDetailDrawer({
+  ad,
+  open,
+  onClose,
+}: {
+  ad: any | null;
+  open: boolean;
+  onClose: () => void;
+}) {
   const adId = ad?.id;
+  const [shareLoading, setShareLoading] = useState(false);
+  const [shareSnackOpen, setShareSnackOpen] = useState(false);
+
+  const handleShare = useCallback(async () => {
+    if (!adId) return;
+    setShareLoading(true);
+    try {
+      const res = await fetch("/api/share/create", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({competitorAdId: adId}),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const data = (await res.json()) as {url: string};
+      await navigator.clipboard.writeText(data.url);
+      setShareSnackOpen(true);
+    } catch {
+      /* ignore */
+    } finally {
+      setShareLoading(false);
+    }
+  }, [adId]);
 
   const videoUrl = useMemo(() => {
     if (!ad) return null;
@@ -495,7 +723,9 @@ function AdDetailDrawer({ad, open, onClose}: {ad: any | null; open: boolean; onC
       try {
         const v = JSON.parse(ad.videos);
         if (v.length > 0 && v[0]?.url) return v[0].url;
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     }
     return null;
   }, [adId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -527,18 +757,51 @@ function AdDetailDrawer({ad, open, onClose}: {ad: any | null; open: boolean; onC
   }, [adId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <Drawer anchor="right" open={open} onClose={onClose} PaperProps={{sx: {width: {xs: "100%", sm: 440}}}}>
+    <Drawer
+      anchor="right"
+      open={open}
+      onClose={onClose}
+      PaperProps={{sx: {width: {xs: "100%", sm: 440}}}}
+    >
       {ad && (
         <Box sx={{display: "flex", flexDirection: "column", height: "100%"}}>
           {/* Header */}
-          <Box sx={{display: "flex", alignItems: "center", justifyContent: "space-between", p: 2, borderBottom: 1, borderColor: "divider"}}>
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              p: 2,
+              borderBottom: 1,
+              borderColor: "divider",
+            }}
+          >
             <Box sx={{display: "flex", alignItems: "center", gap: 1}}>
-              {ad.brandImg && <Avatar src={ad.brandImg} sx={{width: 28, height: 28}} />}
-              <Typography sx={{fontSize: "0.9375rem", fontWeight: 700}}>{ad.brandName}</Typography>
+              {ad.brandImg && (
+                <Avatar src={ad.brandImg} sx={{width: 28, height: 28}} />
+              )}
+              <Typography sx={{fontSize: "0.9375rem", fontWeight: 700}}>
+                {ad.brandName}
+              </Typography>
             </Box>
-            <IconButton size="small" onClick={onClose}>
-              <CloseIcon sx={{fontSize: 20}} />
-            </IconButton>
+            <Box sx={{display: "flex", alignItems: "center", gap: 0.5}}>
+              <Tooltip title="공유 링크 복사" arrow>
+                <IconButton
+                  size="small"
+                  onClick={handleShare}
+                  disabled={shareLoading}
+                >
+                  {shareLoading ? (
+                    <CircularProgress size={16} />
+                  ) : (
+                    <ShareIcon sx={{fontSize: 18}} />
+                  )}
+                </IconButton>
+              </Tooltip>
+              <IconButton size="small" onClick={onClose}>
+                <CloseIcon sx={{fontSize: 20}} />
+              </IconButton>
+            </Box>
           </Box>
 
           <Box sx={{flex: 1, overflow: "auto", p: 2}}>
@@ -549,31 +812,69 @@ function AdDetailDrawer({ad, open, onClose}: {ad: any | null; open: boolean; onC
                 controls
                 src={videoUrl}
                 poster={ad.r2PosterUrl ?? undefined}
-                sx={{width: "100%", borderRadius: 1.5, mb: 2, maxHeight: 320, bgcolor: "black"}}
+                sx={{
+                  width: "100%",
+                  borderRadius: 1.5,
+                  mb: 2,
+                  maxHeight: 320,
+                  bgcolor: "black",
+                }}
               />
             ) : images.length > 0 ? (
               <Box
                 component="img"
                 src={images[0].url}
-                sx={{width: "100%", borderRadius: 1.5, mb: 2, maxHeight: 320, objectFit: "contain", bgcolor: "grey.50"}}
+                sx={{
+                  width: "100%",
+                  borderRadius: 1.5,
+                  mb: 2,
+                  maxHeight: 320,
+                  objectFit: "contain",
+                  bgcolor: "grey.50",
+                }}
               />
             ) : null}
 
             {/* Info */}
             <Box sx={{display: "flex", flexDirection: "column", gap: 2}}>
               <InfoSection label="광고 정보">
-                <InfoRow label="시작일" value={ad.adStartDate ? dayjs(ad.adStartDate).format("YYYY.M.D") : "-"} />
+                <InfoRow
+                  label="시작일"
+                  value={
+                    ad.adStartDate
+                      ? dayjs(ad.adStartDate).format("YYYY.M.D")
+                      : "-"
+                  }
+                />
                 <InfoRow label="상태" value={ad.isActive ? "활성" : "종료"} />
                 <InfoRow label="플랫폼" value={platforms.join(", ") || "-"} />
                 {lifespan !== null && (
-                  <InfoRow label="소재 수명" value={`${lifespan}일${ad.isActive ? " (운영 중)" : ""}`} />
+                  <InfoRow
+                    label="소재 수명"
+                    value={`${lifespan}일${ad.isActive ? " (운영 중)" : ""}`}
+                  />
                 )}
-                <InfoRow label="최초 발견" value={ad.firstSeenAt ? dayjs(ad.firstSeenAt).format("YYYY.M.D HH:mm") : "-"} />
+                <InfoRow
+                  label="최초 발견"
+                  value={
+                    ad.firstSeenAt
+                      ? dayjs(ad.firstSeenAt).format("YYYY.M.D HH:mm")
+                      : "-"
+                  }
+                />
               </InfoSection>
 
               {ad.body && (
                 <InfoSection label="광고 카피">
-                  <Typography sx={{fontSize: "0.8125rem", lineHeight: 1.8, whiteSpace: "pre-wrap"}}>{ad.body}</Typography>
+                  <Typography
+                    sx={{
+                      fontSize: "0.8125rem",
+                      lineHeight: 1.8,
+                      whiteSpace: "pre-wrap",
+                    }}
+                  >
+                    {ad.body}
+                  </Typography>
                 </InfoSection>
               )}
 
@@ -607,14 +908,29 @@ function AdDetailDrawer({ad, open, onClose}: {ad: any | null; open: boolean; onC
           </Box>
         </Box>
       )}
+      <Snackbar
+        open={shareSnackOpen}
+        autoHideDuration={2000}
+        onClose={() => setShareSnackOpen(false)}
+        message="공유 링크가 클립보드에 복사되었습니다"
+        anchorOrigin={{vertical: "bottom", horizontal: "center"}}
+      />
     </Drawer>
   );
 }
 
-function InfoSection({label, children}: {label: string; children: React.ReactNode}) {
+function InfoSection({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <Box>
-      <Typography sx={{fontSize: "0.8125rem", fontWeight: 700, mb: 0.75}}>{label}</Typography>
+      <Typography sx={{fontSize: "0.8125rem", fontWeight: 700, mb: 0.75}}>
+        {label}
+      </Typography>
       {children}
     </Box>
   );
@@ -623,19 +939,63 @@ function InfoSection({label, children}: {label: string; children: React.ReactNod
 function InfoRow({label, value}: {label: string; value: string}) {
   return (
     <Box sx={{display: "flex", justifyContent: "space-between", py: 0.375}}>
-      <Typography sx={{fontSize: "0.75rem", color: "text.secondary"}}>{label}</Typography>
-      <Typography sx={{fontSize: "0.75rem", fontWeight: 500}}>{value}</Typography>
+      <Typography sx={{fontSize: "0.75rem", color: "text.secondary"}}>
+        {label}
+      </Typography>
+      <Typography sx={{fontSize: "0.75rem", fontWeight: 500}}>
+        {value}
+      </Typography>
     </Box>
   );
 }
 
 /* ──── Tab 1: Brand Settings ──── */
 
+const COLLECTOR_BASE = "https://egnis-marketing-collector.egnis.workers.dev";
+const COLLECT_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6시간
+
 function BrandSettingsTab({accountId}: {accountId: string}) {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editBrand, setEditBrand] = useState<any | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<{id: number; name: string} | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: number;
+    name: string;
+  } | null>(null);
+  const [collectingBrands, setCollectingBrands] = useState<Set<number>>(new Set());
+  const [collectSnack, setCollectSnack] = useState<{open: boolean; message: string; severity: "success" | "error"}>({open: false, message: "", severity: "success"});
+
+  const handleCollect = useCallback(async (brandId: number, lastCollectedAt: string | null) => {
+    // 6시간 쿨다운 체크
+    if (lastCollectedAt) {
+      const elapsed = Date.now() - new Date(lastCollectedAt).getTime();
+      if (elapsed < COLLECT_COOLDOWN_MS) {
+        const remaining = Math.ceil((COLLECT_COOLDOWN_MS - elapsed) / (60 * 60 * 1000));
+        setCollectSnack({open: true, message: `${remaining}시간 후에 수집할 수 있습니다.`, severity: "error"});
+        return;
+      }
+    }
+
+    setCollectingBrands((prev) => new Set(prev).add(brandId));
+    try {
+      const res = await fetch(`${COLLECTOR_BASE}/competitor-collect/${brandId}`, {method: "POST"});
+      if (res.status === 409) {
+        setCollectSnack({open: true, message: "이미 수집 중입니다.", severity: "error"});
+        setCollectingBrands((prev) => { const next = new Set(prev); next.delete(brandId); return next; });
+        return;
+      }
+      if (!res.ok) throw new Error("수집 요청 실패");
+      setCollectSnack({open: true, message: "수집이 시작되었습니다. 완료까지 5~10분 소요됩니다.", severity: "success"});
+      // 수집 진행 중 로딩 유지 → 60초 후 해제 + 데이터 갱신
+      setTimeout(() => {
+        setCollectingBrands((prev) => { const next = new Set(prev); next.delete(brandId); return next; });
+        queryClient.invalidateQueries({queryKey: [["competitors"]]});
+      }, 60_000);
+    } catch {
+      setCollectSnack({open: true, message: "수집 요청에 실패했습니다.", severity: "error"});
+      setCollectingBrands((prev) => { const next = new Set(prev); next.delete(brandId); return next; });
+    }
+  }, [queryClient]);
 
   const brandsQuery = useQuery({
     ...trpc.competitors.listBrands.queryOptions({accountId}),
@@ -673,7 +1033,7 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
 
   const brands = brandsQuery.data ?? [];
   const statsMap = useMemo(() => {
-    const map = new Map<number, {totalActive: number; total: number}>();
+    const map = new Map<number, {totalActive: number; total: number; lastCollectedAt: string | null}>();
     for (const s of statsQuery.data ?? []) map.set(s.brand.id, s);
     return map;
   }, [statsQuery.data]);
@@ -696,7 +1056,13 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
   return (
     <Box sx={{display: "flex", flexDirection: "column", gap: 2}}>
       <Box sx={{display: "flex", justifyContent: "flex-end"}}>
-        <Button size="small" variant="contained" startIcon={<AddIcon />} onClick={() => setDialogOpen(true)} sx={{fontSize: "0.8125rem"}}>
+        <Button
+          size="small"
+          variant="contained"
+          startIcon={<AddIcon />}
+          onClick={() => setDialogOpen(true)}
+          sx={{fontSize: "0.8125rem"}}
+        >
           브랜드 추가
         </Button>
       </Box>
@@ -707,8 +1073,18 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
         </Box>
       ) : brands.length === 0 ? (
         <Box sx={{textAlign: "center", py: 10}}>
-          <Typography sx={{fontSize: "0.9375rem", color: "text.secondary", fontWeight: 500}}>등록된 경쟁 브랜드가 없습니다.</Typography>
-          <Typography sx={{fontSize: "0.8125rem", color: "text.disabled", mt: 1}}>
+          <Typography
+            sx={{
+              fontSize: "0.9375rem",
+              color: "text.secondary",
+              fontWeight: 500,
+            }}
+          >
+            등록된 경쟁 브랜드가 없습니다.
+          </Typography>
+          <Typography
+            sx={{fontSize: "0.8125rem", color: "text.disabled", mt: 1}}
+          >
             상단 "브랜드 추가" 버튼으로 모니터링할 브랜드를 등록하세요.
           </Typography>
         </Box>
@@ -718,14 +1094,45 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{fontSize: "0.75rem", fontWeight: 700}}>브랜드명</TableCell>
-                  <TableCell sx={{fontSize: "0.75rem", fontWeight: 700}}>키워드</TableCell>
-                  <TableCell sx={{fontSize: "0.75rem", fontWeight: 700}}>Page ID</TableCell>
-                  <TableCell sx={{fontSize: "0.75rem", fontWeight: 700}}>국가</TableCell>
-                  <TableCell align="right" sx={{fontSize: "0.75rem", fontWeight: 700}}>수집 개수</TableCell>
-                  <TableCell align="right" sx={{fontSize: "0.75rem", fontWeight: 700}}>활성 광고</TableCell>
-                  <TableCell align="center" sx={{fontSize: "0.75rem", fontWeight: 700}}>상태</TableCell>
-                  <TableCell align="center" sx={{fontSize: "0.75rem", fontWeight: 700}}>액션</TableCell>
+                  <TableCell sx={{fontSize: "0.75rem", fontWeight: 700}}>
+                    브랜드명
+                  </TableCell>
+                  <TableCell sx={{fontSize: "0.75rem", fontWeight: 700}}>
+                    키워드
+                  </TableCell>
+                  <TableCell sx={{fontSize: "0.75rem", fontWeight: 700}}>
+                    Page ID
+                  </TableCell>
+                  <TableCell sx={{fontSize: "0.75rem", fontWeight: 700}}>
+                    국가
+                  </TableCell>
+                  <TableCell
+                    align="right"
+                    sx={{fontSize: "0.75rem", fontWeight: 700}}
+                  >
+                    수집 개수
+                  </TableCell>
+                  <TableCell
+                    align="right"
+                    sx={{fontSize: "0.75rem", fontWeight: 700}}
+                  >
+                    활성 광고
+                  </TableCell>
+                  <TableCell sx={{fontSize: "0.75rem", fontWeight: 700}}>
+                    마지막 수집
+                  </TableCell>
+                  <TableCell
+                    align="center"
+                    sx={{fontSize: "0.75rem", fontWeight: 700}}
+                  >
+                    상태
+                  </TableCell>
+                  <TableCell
+                    align="center"
+                    sx={{fontSize: "0.75rem", fontWeight: 700}}
+                  >
+                    액션
+                  </TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -733,12 +1140,29 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
                   const stat = statsMap.get(brand.id);
                   return (
                     <TableRow key={brand.id} hover>
-                      <TableCell sx={{fontSize: "0.75rem", fontWeight: 600}}>{brand.displayName}</TableCell>
-                      <TableCell sx={{fontSize: "0.75rem"}}>{brand.keyword}</TableCell>
-                      <TableCell sx={{fontSize: "0.6875rem", color: "text.secondary"}}>{brand.pageId || "-"}</TableCell>
-                      <TableCell sx={{fontSize: "0.75rem"}}>{brand.country}</TableCell>
-                      <TableCell align="right" sx={{fontSize: "0.75rem"}}>{brand.maxResults}</TableCell>
-                      <TableCell align="right" sx={{fontSize: "0.75rem"}}>{stat?.totalActive ?? "-"}</TableCell>
+                      <TableCell sx={{fontSize: "0.75rem", fontWeight: 600}}>
+                        {brand.displayName}
+                      </TableCell>
+                      <TableCell sx={{fontSize: "0.75rem"}}>
+                        {brand.keyword}
+                      </TableCell>
+                      <TableCell
+                        sx={{fontSize: "0.6875rem", color: "text.secondary"}}
+                      >
+                        {brand.pageId || "-"}
+                      </TableCell>
+                      <TableCell sx={{fontSize: "0.75rem"}}>
+                        {brand.country}
+                      </TableCell>
+                      <TableCell align="right" sx={{fontSize: "0.75rem"}}>
+                        {brand.maxResults}
+                      </TableCell>
+                      <TableCell align="right" sx={{fontSize: "0.75rem"}}>
+                        {stat?.totalActive ?? "-"}
+                      </TableCell>
+                      <TableCell sx={{fontSize: "0.6875rem", color: "text.secondary", whiteSpace: "nowrap"}}>
+                        {stat?.lastCollectedAt ? dayjs(stat.lastCollectedAt).format("M.D HH:mm") : "-"}
+                      </TableCell>
                       <TableCell align="center">
                         <Chip
                           label={brand.isActive ? "활성" : "비활성"}
@@ -749,14 +1173,54 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
                         />
                       </TableCell>
                       <TableCell align="center">
-                        <Box sx={{display: "flex", justifyContent: "center", gap: 0.5}}>
+                        <Box
+                          sx={{
+                            display: "flex",
+                            justifyContent: "center",
+                            gap: 0.5,
+                          }}
+                        >
+                          {collectingBrands.has(brand.id) ? (
+                            <Box sx={{width: 60}}>
+                              <LinearProgress sx={{borderRadius: 1}} />
+                            </Box>
+                          ) : (
+                            <Tooltip title={
+                              stat?.lastCollectedAt && (Date.now() - new Date(stat.lastCollectedAt).getTime()) < COLLECT_COOLDOWN_MS
+                                ? `${Math.ceil((COLLECT_COOLDOWN_MS - (Date.now() - new Date(stat.lastCollectedAt).getTime())) / (60 * 60 * 1000))}시간 후 수집 가능`
+                                : "즉시 수집"
+                            }>
+                              <span>
+                                <IconButton
+                                  size="small"
+                                  color="primary"
+                                  disabled={!!(stat?.lastCollectedAt && (Date.now() - new Date(stat.lastCollectedAt).getTime()) < COLLECT_COOLDOWN_MS)}
+                                  onClick={() => handleCollect(brand.id, stat?.lastCollectedAt ?? null)}
+                                >
+                                  <SyncIcon sx={{fontSize: 16}} />
+                                </IconButton>
+                              </span>
+                            </Tooltip>
+                          )}
                           <Tooltip title="수정">
-                            <IconButton size="small" onClick={() => setEditBrand(brand)}>
+                            <IconButton
+                              size="small"
+                              onClick={() => setEditBrand(brand)}
+                            >
                               <EditIcon sx={{fontSize: 16}} />
                             </IconButton>
                           </Tooltip>
                           <Tooltip title="삭제">
-                            <IconButton size="small" color="error" onClick={() => setDeleteTarget({id: brand.id, name: brand.displayName})}>
+                            <IconButton
+                              size="small"
+                              color="error"
+                              onClick={() =>
+                                setDeleteTarget({
+                                  id: brand.id,
+                                  name: brand.displayName,
+                                })
+                              }
+                            >
                               <DeleteIcon sx={{fontSize: 16}} />
                             </IconButton>
                           </Tooltip>
@@ -771,13 +1235,22 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
         </Card>
       )}
 
-      <Typography sx={{fontSize: "0.6875rem", color: "text.secondary", lineHeight: 1.8}}>
-        매일 오전 6시에 자동 수집됩니다. Page ID를 입력하면 동명 브랜드 혼동을 방지합니다. Meta Ad Library에서 광고주 검색 후 URL의
-        view_all_page_id 값을 복사하세요.
+      <Typography
+        sx={{fontSize: "0.6875rem", color: "text.secondary", lineHeight: 1.8}}
+      >
+        매일 오전 6시에 자동 수집됩니다. Page ID를 입력하면 동명 브랜드 혼동을
+        방지합니다. Meta Ad Library에서 광고주 검색 후 URL의 view_all_page_id
+        값을 복사하세요.
       </Typography>
 
       {/* Add Dialog */}
-      <BrandFormDialog open={dialogOpen} title="경쟁 브랜드 추가" onClose={() => setDialogOpen(false)} onSubmit={handleAdd} loading={addMutation.isPending} />
+      <BrandFormDialog
+        open={dialogOpen}
+        title="경쟁 브랜드 추가"
+        onClose={() => setDialogOpen(false)}
+        onSubmit={handleAdd}
+        loading={addMutation.isPending}
+      />
 
       {/* Edit Dialog */}
       <BrandFormDialog
@@ -790,22 +1263,34 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
       />
 
       {/* Delete Confirm */}
-      <Dialog open={!!deleteTarget} onClose={() => setDeleteTarget(null)} maxWidth="xs" fullWidth>
+      <Dialog
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        maxWidth="xs"
+        fullWidth
+      >
         <DialogTitle sx={{fontSize: "0.9375rem"}}>브랜드 삭제</DialogTitle>
         <DialogContent>
           <Typography sx={{fontSize: "0.875rem"}}>
             <strong>{deleteTarget?.name}</strong>을(를) 삭제하시겠습니까?
           </Typography>
-          <Typography sx={{fontSize: "0.75rem", color: "error.main", mt: 1}}>수집된 모든 광고 데이터도 함께 삭제됩니다.</Typography>
+          <Typography sx={{fontSize: "0.75rem", color: "error.main", mt: 1}}>
+            수집된 모든 광고 데이터도 함께 삭제됩니다.
+          </Typography>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDeleteTarget(null)} sx={{fontSize: "0.8125rem"}}>
+          <Button
+            onClick={() => setDeleteTarget(null)}
+            sx={{fontSize: "0.8125rem"}}
+          >
             취소
           </Button>
           <Button
             variant="contained"
             color="error"
-            onClick={() => deleteTarget && deleteMutation.mutate({id: deleteTarget.id})}
+            onClick={() =>
+              deleteTarget && deleteMutation.mutate({id: deleteTarget.id})
+            }
             disabled={deleteMutation.isPending}
             sx={{fontSize: "0.8125rem"}}
           >
@@ -813,6 +1298,15 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Collect result snackbar */}
+      <Snackbar
+        open={collectSnack.open}
+        autoHideDuration={4000}
+        onClose={() => setCollectSnack((prev) => ({...prev, open: false}))}
+        message={collectSnack.message}
+        anchorOrigin={{vertical: "bottom", horizontal: "center"}}
+      />
     </Box>
   );
 }
@@ -837,7 +1331,13 @@ function BrandFormDialog({
 }: {
   open: boolean;
   title: string;
-  initialData?: {keyword: string; displayName: string; pageId?: string | null; country: string; maxResults: number};
+  initialData?: {
+    keyword: string;
+    displayName: string;
+    pageId?: string | null;
+    country: string;
+    maxResults: number;
+  };
   onClose: () => void;
   onSubmit: (data: BrandFormData) => void;
   loading: boolean;
@@ -871,16 +1371,31 @@ function BrandFormDialog({
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth PaperProps={{sx: {borderRadius: 2}}}>
-      <DialogTitle sx={{fontSize: "0.9375rem", fontWeight: 700}}>{title}</DialogTitle>
-      <DialogContent sx={{display: "flex", flexDirection: "column", gap: 2, pt: "8px !important"}}>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      maxWidth="xs"
+      fullWidth
+      PaperProps={{sx: {borderRadius: 2}}}
+    >
+      <DialogTitle sx={{fontSize: "0.9375rem", fontWeight: 700}}>
+        {title}
+      </DialogTitle>
+      <DialogContent
+        sx={{
+          display: "flex",
+          flexDirection: "column",
+          gap: 2,
+          pt: "8px !important",
+        }}
+      >
         <TextField
           label="표시 이름"
           size="small"
           required
           value={displayName}
           onChange={(e) => setDisplayName(e.target.value)}
-          placeholder="예: 클룹소다"
+          placeholder="예: 브레이"
           InputProps={{sx: {fontSize: "0.875rem"}}}
           InputLabelProps={{sx: {fontSize: "0.875rem"}}}
         />
@@ -925,7 +1440,9 @@ function BrandFormDialog({
           size="small"
           type="number"
           value={maxResults}
-          onChange={(e) => setMaxResults(Math.min(200, Math.max(1, Number(e.target.value))))}
+          onChange={(e) =>
+            setMaxResults(Math.min(200, Math.max(1, Number(e.target.value))))
+          }
           inputProps={{min: 1, max: 200}}
           helperText="키워드당 최대 수집 광고 수 (1~200)"
           InputProps={{sx: {fontSize: "0.875rem"}}}
@@ -937,7 +1454,12 @@ function BrandFormDialog({
         <Button onClick={onClose} sx={{fontSize: "0.8125rem"}}>
           취소
         </Button>
-        <Button variant="contained" onClick={handleSubmit} disabled={loading || !keyword.trim() || !displayName.trim()} sx={{fontSize: "0.8125rem"}}>
+        <Button
+          variant="contained"
+          onClick={handleSubmit}
+          disabled={loading || !keyword.trim() || !displayName.trim()}
+          sx={{fontSize: "0.8125rem"}}
+        >
           {loading ? <CircularProgress size={16} /> : "저장"}
         </Button>
       </DialogActions>
