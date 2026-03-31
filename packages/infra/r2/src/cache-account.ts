@@ -1,4 +1,4 @@
-import { eq, and, isNull, isNotNull, sql, inArray } from 'drizzle-orm'
+import { eq, and, isNull, isNotNull } from 'drizzle-orm'
 import { type D1Client, adCreatives, adVideos, ads } from '@egnis/infra-d1'
 import { cacheAssetToR2, type FreshUrlFetcher } from './cache-asset'
 
@@ -40,23 +40,24 @@ async function getActiveCreativeIds(d1: D1Client, accountId: string): Promise<Se
 
 /**
  * 광고에 연결된 videoId 목록 조회.
- * ads → ad_creatives.videoId 체인으로 실제 사용 중인 영상만.
+ * ads → ad_creatives.videoId 체인. SQL IN 대신 JS 필터 (D1 100-param 제한 회피).
  */
 async function getActiveVideoIds(d1: D1Client, accountId: string): Promise<Set<string>> {
   const creativeIds = await getActiveCreativeIds(d1, accountId)
   if (creativeIds.size === 0) return new Set()
 
   const rows = await d1
-    .select({ videoId: adCreatives.videoId })
+    .select({ creativeId: adCreatives.creativeId, videoId: adCreatives.videoId })
     .from(adCreatives)
     .where(
       and(
         eq(adCreatives.accountId, accountId),
         isNotNull(adCreatives.videoId),
-        sql`${adCreatives.creativeId} IN (${sql.join([...creativeIds].map((id) => sql`${id}`), sql`, `)})`,
       ),
     )
-  return new Set(rows.map((r) => r.videoId).filter(Boolean) as string[])
+  return new Set(
+    rows.filter((r) => creativeIds.has(r.creativeId)).map((r) => r.videoId).filter(Boolean) as string[],
+  )
 }
 
 /**
