@@ -74,10 +74,33 @@ export async function extractAds(
                 // Use ±2px tolerance — Facebook serves different sprite sheets per
                 // region/proxy, with coordinates that can differ by 1-2px.
                 const tolerance = 2;
-                const entry = platformPositions.find(
-                    (p) => Math.abs(p.x - mx) <= tolerance && Math.abs(p.y - my) <= tolerance,
+
+                // Resolve sprite URL for sprite-specific matching.
+                // Meta serves different sprite sheets per region/proxy with
+                // conflicting coordinate mappings, so we must disambiguate.
+                const computed = window.getComputedStyle(icon);
+                const maskImg = computed.getPropertyValue('mask-image')
+                    || computed.getPropertyValue('-webkit-mask-image')
+                    || '';
+
+                // First pass: try sprite-specific entries (entries with a sprite field)
+                const spriteEntry = platformPositions.find(
+                    (p) =>
+                        p.sprite &&
+                        maskImg.includes(p.sprite) &&
+                        Math.abs(p.x - mx) <= tolerance &&
+                        Math.abs(p.y - my) <= tolerance,
                 );
-                if (entry) return entry.name;
+                if (spriteEntry) return spriteEntry.name;
+
+                // Second pass: global entries (no sprite field)
+                const globalEntry = platformPositions.find(
+                    (p) =>
+                        !p.sprite &&
+                        Math.abs(p.x - mx) <= tolerance &&
+                        Math.abs(p.y - my) <= tolerance,
+                );
+                if (globalEntry) return globalEntry.name;
 
                 // ── Offset-from-bottom fallback for narrow (single-column) sprites ──
                 // Meta's narrow sprites (width ≤ 30px) place platform icons at a fixed
@@ -206,8 +229,28 @@ export async function extractAds(
                 });
 
                 // ── Platforms ─────────────────────────────────────────────────────
+                // Only collect icons inside the "플랫폼" / "Platforms" row to avoid
+                // false positives from EU transparency and other UI icons that share
+                // the same xtwfq29 class.
                 const platforms: string[] = [];
-                cardContainer.querySelectorAll(selectors.platformIcon).forEach((icon) => {
+                let platformContainer: Element | null = null;
+                cardContainer.querySelectorAll('span').forEach((span) => {
+                    if (platformContainer) return;
+                    const text = (span.textContent || '').trim();
+                    if (text === '플랫폼' || text === 'Platforms') {
+                        // Walk up to find the nearest container that holds the icons
+                        let parent = span.parentElement;
+                        for (let i = 0; i < 4 && parent && parent !== cardContainer; i++) {
+                            if (parent.querySelectorAll(selectors.platformIcon).length > 0) {
+                                platformContainer = parent;
+                                break;
+                            }
+                            parent = parent.parentElement;
+                        }
+                    }
+                });
+                const platformIconScope = platformContainer || cardContainer;
+                platformIconScope.querySelectorAll(selectors.platformIcon).forEach((icon) => {
                     const name = resolvePlatformName(icon);
                     if (name && !platforms.includes(name)) {
                         platforms.push(name);
@@ -319,6 +362,6 @@ export async function extractAds(
         pageId,
         // Serialise Node-side constants into browser context
         SELECTORS as unknown as Record<string, string>,
-        PLATFORM_MASK_POSITIONS as unknown as { x: number; y: number; name: string }[],
+        PLATFORM_MASK_POSITIONS as unknown as { x: number; y: number; name: string; sprite?: string }[],
     );
 }

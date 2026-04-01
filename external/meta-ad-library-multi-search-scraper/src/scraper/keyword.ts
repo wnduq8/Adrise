@@ -175,6 +175,13 @@ export async function processKeyword(
     const { ads, diagnostics } = await extractAds(page, keyword, maxResults, pageId);
     log.info(`[${keywordIndex + 1}/${totalKeywords}] Extracted ${ads.length} ads for "${keyword}"`);
 
+    // Log platform extraction details for every ad
+    if (ads.length > 0) {
+        for (const ad of ads) {
+            log.info(`[platform-diag] Library ID: ${ad.libraryID} | Platforms: ${JSON.stringify(ad.platforms)}`);
+        }
+    }
+
     if (diagnostics.unmatchedMaskPositions.length > 0) {
         log.warning(
             `[extract-diag] Unmatched platform mask-positions: ${JSON.stringify(diagnostics.unmatchedMaskPositions)}`,

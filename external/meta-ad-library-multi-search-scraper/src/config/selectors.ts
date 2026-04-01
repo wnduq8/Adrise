@@ -43,37 +43,61 @@ export const SELECTORS = {
  * Platform icon mappings: mask-position [x, y] (px) → platform name.
  * Derived from the sprite sheet used by Meta Ad Library icon elements.
  */
+/**
+ * Platform icon mappings: mask-position [x, y] (px) → platform name.
+ *
+ * IMPORTANT: Meta serves DIFFERENT sprite sheets to different proxy regions.
+ * The same (x, y) coordinates can mean different platforms on different sprites.
+ * Mappings are therefore keyed by sprite URL hash when ambiguous.
+ *
+ * The `sprite` field, when present, narrows the match to icons whose
+ * computed mask-image URL contains that substring. Entries without `sprite`
+ * are used as a global fallback (older/narrow sprites).
+ */
 export const PLATFORM_MASK_POSITIONS: readonly {
     x: number;
     y: number;
     name: string;
+    sprite?: string;
 }[] = [
-    // ── Facebook ─────────────────────────────────────────────────────────
+    // ═══════════════════════════════════════════════════════════════════════
+    // Wide sprite: VxR2z5llz4g (401x1306, local KR browser, Apr 2026)
+    // ═══════════════════════════════════════════════════════════════════════
+    { x: -387, y: -766, name: 'Facebook', sprite: 'VxR2z5llz4g' },
+    { x: -387, y: -805, name: 'Instagram', sprite: 'VxR2z5llz4g' },
+    { x: -387, y: -753, name: 'Audience Network', sprite: 'VxR2z5llz4g' },
+    { x: -387, y: -818, name: 'Messenger', sprite: 'VxR2z5llz4g' },
+    { x: -387, y: -831, name: 'Threads', sprite: 'VxR2z5llz4g' },
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // Wide sprite: FPcys8kMmkz (mask-size auto, RESIDENTIAL proxy, Apr 2026)
+    // Different y-offsets for the same platform slots!
+    // ═══════════════════════════════════════════════════════════════════════
+    { x: -387, y: -753, name: 'Facebook', sprite: 'FPcys8kMmkz' },
+    { x: -387, y: -792, name: 'Instagram', sprite: 'FPcys8kMmkz' },
+    { x: -388, y: -732, name: 'Audience Network', sprite: 'FPcys8kMmkz' },
+    { x: -387, y: -805, name: 'Messenger', sprite: 'FPcys8kMmkz' },
+    { x: -387, y: -818, name: 'Threads', sprite: 'FPcys8kMmkz' },
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // Older wide sprites (observed pre-Apr 2026, no sprite tag = global)
+    // ═══════════════════════════════════════════════════════════════════════
     { x: -75, y: -282, name: 'Facebook' },
-    { x: -235, y: -251, name: 'Facebook' }, // observed Mar 2026
-    { x: 0, y: -1468, name: 'Facebook' }, // narrow 25x1546 sprite — observed Mar 2026
-
-    // ── Instagram ────────────────────────────────────────────────────────
-    { x: 0, y: -822, name: 'Instagram' }, // narrow 25x887 sprite (verified visually)
-    { x: 0, y: -713, name: 'Instagram' }, // narrow 25x778 sprite — observed Feb 2026
-    { x: -238, y: -289, name: 'Instagram' }, // observed Mar 2026
-    { x: 0, y: -1481, name: 'Instagram' }, // narrow 25x1546 sprite — observed Mar 2026
-
-    // ── Audience Network ─────────────────────────────────────────────────
+    { x: -235, y: -251, name: 'Facebook' },
+    { x: -238, y: -289, name: 'Instagram' },
     { x: -75, y: -269, name: 'Audience Network' },
-    { x: -387, y: -753, name: 'Audience Network' }, // observed Mar 2026
+    { x: -238, y: -302, name: 'Threads' },
 
-    // ── Messenger ────────────────────────────────────────────────────────
+    // ═══════════════════════════════════════════════════════════════════════
+    // Narrow sprites (x ≈ 0, width ≤ 30px, single-column layout)
+    // Also resolved dynamically via offset-from-bottom in extract.ts.
+    // ═══════════════════════════════════════════════════════════════════════
+    { x: 0, y: -1468, name: 'Facebook' },
+    { x: 0, y: -822, name: 'Instagram' },
+    { x: 0, y: -713, name: 'Instagram' },
+    { x: 0, y: -1481, name: 'Instagram' },
     { x: -13, y: -863, name: 'Messenger' },
-    { x: -387, y: -792, name: 'Messenger' }, // observed Mar 2026
-
-    // ── Threads ──────────────────────────────────────────────────────────
     { x: -26, y: -863, name: 'Threads' },
-    { x: -238, y: -302, name: 'Threads' }, // observed Mar 2026
-
-    // Note: narrow sprites (width ≤ 30px, x=0) are also resolved dynamically via
-    // offset-from-bottom pattern in extract.ts. Static entries above act as a fast
-    // path for known sprite sizes; the fallback handles new sprite variants.
 ];
 
 /** Navigation timeout for page.goto() (ms). Meta Ad Library is a SPA that never
