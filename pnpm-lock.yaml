@@ -59,6 +59,9 @@ importers:
       '@egnis/core-auth':
         specifier: workspace:*
         version: link:../../packages/core/auth
+      '@egnis/core-formatting':
+        specifier: workspace:^
+        version: link:../../packages/core/formatting
       '@egnis/core-greeting':
         specifier: workspace:*
         version: link:../../packages/core/greeting
@@ -272,6 +275,8 @@ importers:
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
+
+  packages/core/formatting: {}
 
   packages/core/greeting:
     dependencies:

@@ -15,6 +15,8 @@ import {VideoPlayer} from "../video/VideoPlayer";
 import {EChartWrapper} from "../charts/EChartWrapper";
 import type {EChartsOption} from "echarts";
 import {useMemo} from "react";
+import {calcCvr, calcCpa, fmtPct, objectiveLabel, optimizationGoalLabel} from "@egnis/core-meta-ads";
+import {krwCompact} from "@egnis/core-formatting";
 
 /** Full creative data for the detail panel */
 export interface CreativeDetail {
@@ -66,45 +68,6 @@ interface CreativeDetailPanelProps {
   onClose: () => void;
   /** Creative data to display, null when closed */
   creative: CreativeDetail | null;
-}
-
-/** Map Meta objective to Korean label */
-function objectiveLabel(v?: string): string {
-  const map: Record<string, string> = {
-    OUTCOME_SALES: '구매',
-    OUTCOME_ENGAGEMENT: '참여',
-    OUTCOME_LEADS: '리드',
-    OUTCOME_AWARENESS: '인지도',
-    OUTCOME_TRAFFIC: '트래픽',
-    OUTCOME_APP_PROMOTION: '앱 설치',
-    CONVERSIONS: '전환',
-    LINK_CLICKS: '트래픽',
-    BRAND_AWARENESS: '브랜드 인지도',
-    REACH: '도달',
-  }
-  return v ? map[v] ?? v : '-'
-}
-
-/** Map Meta optimization_goal to Korean label */
-function goalLabel(v?: string): string {
-  const map: Record<string, string> = {
-    OFFSITE_CONVERSIONS: '웹사이트 전환',
-    RETURN_ON_AD_SPEND: '광고비 대비 수익 (ROAS)',
-    VALUE: '전환값 최대화',
-    LINK_CLICKS: '링크 클릭',
-    IMPRESSIONS: '노출',
-    REACH: '도달',
-    LANDING_PAGE_VIEWS: '랜딩페이지 조회',
-    CONVERSATIONS: '메시지',
-  }
-  return v ? map[v] ?? v : '-'
-}
-
-/** Format large KRW values compactly */
-function krw(v: number): string {
-  if (v >= 100_000_000) return `₩${(v / 100_000_000).toFixed(1)}억`;
-  if (v >= 10_000) return `₩${Math.round(v / 10_000)}만`;
-  return `₩${v.toLocaleString("ko-KR")}`;
 }
 
 /**
@@ -379,7 +342,7 @@ export function CreativeDetailPanel({
                 />
               )}
               <InfoRow label="캠페인 목표" value={objectiveLabel(creative.objective)} />
-              <InfoRow label="최적화 목표" value={goalLabel(creative.optimizationGoal)} />
+              <InfoRow label="최적화 목표" value={optimizationGoalLabel(creative.optimizationGoal)} />
             </Box>
 
             <Divider />
@@ -403,9 +366,9 @@ export function CreativeDetailPanel({
                   label="링크클릭"
                   value={creative.linkClicks.toLocaleString("ko-KR")}
                 />
-                <MetricCell label="CPC" value={krw(creative.cpc)} />
-                <MetricCell label="지출" value={krw(creative.spend)} />
-                <MetricCell label="CPM" value={krw(creative.cpm)} />
+                <MetricCell label="CPC" value={krwCompact(creative.cpc)} />
+                <MetricCell label="지출" value={krwCompact(creative.spend)} />
+                <MetricCell label="CPM" value={krwCompact(creative.cpm)} />
                 <MetricCell
                   label="도달"
                   value={creative.reach?.toLocaleString("ko-KR") ?? "-"}
@@ -423,6 +386,14 @@ export function CreativeDetailPanel({
                   value={`${creative.roas.toFixed(1)}x`}
                   highlight={creative.roas >= 3}
                 />
+                <MetricCell
+                  label="CVR"
+                  value={fmtPct(calcCvr(creative.conversions, creative.linkClicks))}
+                />
+                <MetricCell
+                  label="CPA"
+                  value={calcCpa(creative.spend, creative.conversions) > 0 ? krwCompact(calcCpa(creative.spend, creative.conversions)) : "-"}
+                />
                 {creative.engagement !== undefined && (
                   <MetricCell
                     label="참여"
@@ -433,7 +404,7 @@ export function CreativeDetailPanel({
                 {creative.costPerThruplay !== undefined && (
                   <MetricCell
                     label="ThruPlay 비용"
-                    value={krw(creative.costPerThruplay)}
+                    value={krwCompact(creative.costPerThruplay)}
                     tooltip="영상 완전 시청 1회당 비용"
                   />
                 )}

@@ -25,6 +25,7 @@ import TagIcon from '@mui/icons-material/Tag'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import { useAuth } from '../../auth/AuthContext'
+import { isSuperAdmin } from '@egnis/core-auth'
 import { useActiveAccount } from '../../hooks/useActiveAccount'
 
 export const Route = createFileRoute('/admin/slack')({
@@ -74,7 +75,7 @@ function SlackSettingsPage() {
       .catch(() => {})
   }, [])
 
-  if (user?.role !== 'admin') {
+  if (user?.role !== 'admin' || !isSuperAdmin(user?.email)) {
     return (
       <Box sx={{ p: 4, textAlign: 'center' }}>
         <Typography sx={{ fontSize: '1rem', fontWeight: 600, mb: 1 }}>접근 권한이 없습니다</Typography>

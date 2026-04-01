@@ -23,6 +23,8 @@ import dayjs from 'dayjs'
 import type { EChartsOption } from 'echarts'
 
 import { trpc } from '../trpc/client'
+import { krwCompact } from '@egnis/core-formatting'
+import { OBJECTIVE_LABELS, BID_LABELS } from '@egnis/core-meta-ads'
 import { useActiveAccount } from '../hooks/useActiveAccount'
 import { KpiCard } from '../components/common/KpiCard'
 import { DateRangePicker, presetToDateRange } from '../components/common/DateRangePicker'
@@ -32,12 +34,6 @@ import { EChartWrapper } from '../components/charts/EChartWrapper'
 export const Route = createFileRoute('/budget')({
   component: BudgetPage,
 })
-
-const krwCompact = (v: number) => {
-  if (v >= 100000000) return `₩${(v / 100000000).toFixed(1)}억`
-  if (v >= 10000) return `₩${(v / 10000).toFixed(0)}만`
-  return `₩${Math.round(v).toLocaleString('ko-KR')}`
-}
 
 function getUtilColor(pct: number): string {
   if (pct >= 90) return '#EF4444'
@@ -49,23 +45,6 @@ function getProgressColor(pct: number): 'error' | 'warning' | 'success' {
   if (pct >= 90) return 'error'
   if (pct >= 70) return 'warning'
   return 'success'
-}
-
-const OBJECTIVE_LABELS: Record<string, string> = {
-  OUTCOME_SALES: '구매',
-  OUTCOME_ENGAGEMENT: '참여',
-  OUTCOME_LEADS: '리드',
-  OUTCOME_AWARENESS: '인지도',
-  OUTCOME_TRAFFIC: '트래픽',
-  OUTCOME_APP_PROMOTION: '앱 설치',
-}
-
-const BID_LABELS: Record<string, string> = {
-  LOWEST_COST_WITHOUT_CAP: '최저비용',
-  LOWEST_COST_WITH_MIN_ROAS: 'ROAS 목표',
-  COST_CAP: '비용 한도 (TCPA)',
-  LOWEST_COST_WITH_BID_CAP: '입찰 한도',
-  BID_CAP: '입찰 한도',
 }
 
 function makeGaugeOption(util: number, color: string, isDark: boolean): EChartsOption {

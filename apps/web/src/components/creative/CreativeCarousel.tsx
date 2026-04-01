@@ -20,6 +20,8 @@ import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import {HoverVideoThumbnail} from "./HoverVideoThumbnail";
 import {ShareButton} from "../common/ShareButton";
+import {calcCvr, calcCpa, fmtPct} from "@egnis/core-meta-ads";
+import {krwCompact} from "@egnis/core-formatting";
 
 /** Single creative card data for the carousel */
 export interface CarouselCreative {
@@ -359,17 +361,18 @@ function CreativeRankCard({
             label="전환"
             value={creative.conversions.toLocaleString("ko-KR")}
           />
+          <MetricInline
+            label="CVR"
+            value={fmtPct(calcCvr(creative.conversions, creative.linkClicks))}
+          />
+          <MetricInline
+            label="CPA"
+            value={calcCpa(creative.spend, creative.conversions) > 0 ? krwCompact(calcCpa(creative.spend, creative.conversions)) : "-"}
+          />
         </Box>
       </Box>
     </Card>
   );
-}
-
-/** Format large KRW values compactly */
-function krwCompact(v: number): string {
-  if (v >= 100_000_000) return `₩${(v / 100_000_000).toFixed(1)}억`;
-  if (v >= 10_000) return `₩${Math.round(v / 10_000)}만`;
-  return `₩${Math.round(v).toLocaleString("ko-KR")}`;
 }
 
 function MetricInline({

@@ -8,18 +8,14 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
 import dayjs, { type Dayjs } from 'dayjs'
 import 'dayjs/locale/ko'
+import { calcCvr, calcCpa, fmtPct } from '@egnis/core-meta-ads'
+import { krwCompact } from '@egnis/core-formatting'
 import type { EChartsOption } from 'echarts'
 import { EChartWrapper } from '../components/charts/EChartWrapper'
 
 export const Route = createFileRoute('/share/$token')({
   component: SharePage,
 })
-
-function krw(v: number): string {
-  if (v >= 100_000_000) return `₩${(v / 100_000_000).toFixed(1)}억`
-  if (v >= 10_000) return `₩${Math.round(v / 10_000)}만`
-  return `₩${Math.round(v).toLocaleString('ko-KR')}`
-}
 
 interface ShareDetail {
   id: string; name: string; type: 'video' | 'image'
@@ -216,12 +212,14 @@ function SharePage() {
               <MetricCell label="노출" value={data.impressions.toLocaleString('ko-KR')} />
               <MetricCell label="CTR" value={`${data.ctr.toFixed(2)}%`} />
               <MetricCell label="링크클릭" value={data.linkClicks.toLocaleString('ko-KR')} />
-              <MetricCell label="CPC" value={krw(data.cpc)} />
-              <MetricCell label="지출" value={krw(data.spend)} />
-              <MetricCell label="CPM" value={krw(data.cpm)} />
+              <MetricCell label="CPC" value={krwCompact(data.cpc)} />
+              <MetricCell label="지출" value={krwCompact(data.spend)} />
+              <MetricCell label="CPM" value={krwCompact(data.cpm)} />
               {data.reach != null && <MetricCell label="도달" value={data.reach.toLocaleString('ko-KR')} />}
               {data.frequency != null && <MetricCell label="빈도" value={data.frequency.toFixed(1)} />}
               <MetricCell label="전환" value={data.conversions.toLocaleString('ko-KR')} />
+              <MetricCell label="CVR" value={fmtPct(calcCvr(data.conversions, data.linkClicks))} />
+              <MetricCell label="CPA" value={calcCpa(data.spend, data.conversions) > 0 ? krwCompact(calcCpa(data.spend, data.conversions)) : '-'} />
               <MetricCell label="ROAS" value={`${data.roas.toFixed(1)}x`} highlight={data.roas >= 3} />
               {data.engagement != null && <MetricCell label="참여" value={data.engagement.toLocaleString('ko-KR')} />}
             </Box>

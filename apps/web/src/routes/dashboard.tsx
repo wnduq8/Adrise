@@ -7,6 +7,8 @@ import type {EChartsOption} from "echarts";
 import dayjs from "dayjs";
 
 import {trpc} from "../trpc/client";
+import {calcCtr, calcCvr, calcCpa, calcRoas, calcAdCostRatio, fmtPct, fmtMultiplier} from "@egnis/core-meta-ads";
+import {krwCompact, numCompact} from "@egnis/core-formatting";
 import {useActiveAccount} from "../hooks/useActiveAccount";
 import {DateRangeContext} from "../hooks/useDateRange";
 import {KpiCard} from "../components/common/KpiCard";
@@ -26,20 +28,6 @@ import type {CreativeDetail} from "../components/creative/CreativeDetailPanel";
 export const Route = createFileRoute("/dashboard")({
   component: DashboardPage,
 });
-
-/* ──── Formatters ──── */
-
-function krwCompact(v: number): string {
-  if (v >= 100_000_000) return `₩${(v / 100_000_000).toFixed(1)}억`;
-  if (v >= 10_000) return `₩${Math.round(v / 10_000)}만`;
-  return `₩${v.toLocaleString("ko-KR")}`;
-}
-
-function numCompact(v: number): string {
-  if (v >= 100_000_000) return `${(v / 100_000_000).toFixed(1)}억`;
-  if (v >= 10_000) return `${(v / 10_000).toFixed(1)}만`;
-  return v.toLocaleString("ko-KR");
-}
 
 /* ──── Dashboard page component ──── */
 
@@ -116,9 +104,11 @@ function DashboardPage() {
       spend,
       conversions,
       revenue,
-      roas: spend > 0 ? revenue / spend : 0,
-      ctr: impressions > 0 ? (clicks / impressions) * 100 : 0,
-      adCostRatio: revenue > 0 ? (spend / revenue) * 100 : 0,
+      roas: calcRoas(revenue, spend),
+      ctr: calcCtr(clicks, impressions),
+      cvr: calcCvr(conversions, clicks),
+      cpa: calcCpa(spend, conversions),
+      adCostRatio: calcAdCostRatio(spend, revenue),
     };
   }, [trend]);
 
@@ -201,6 +191,7 @@ function DashboardPage() {
         cpm: a.cpm,
         cpc: a.cpc,
         roas: a.roas,
+        conversions: a.conversions,
       })),
     [allAds],
   );
@@ -390,7 +381,7 @@ function DashboardPage() {
         ]}
       />
 
-      {/* ── KPI cards (4열 × 2행) ── */}
+      {/* ── KPI cards ── */}
       <Box
         sx={{
           display: "grid",
@@ -413,11 +404,11 @@ function DashboardPage() {
         />
         <KpiCard
           label="ROAS"
-          value={`${periodTotals.roas.toFixed(1)}x`}
+          value={fmtMultiplier(periodTotals.roas)}
         />
         <KpiCard
           label="광고비율"
-          value={`${periodTotals.adCostRatio.toFixed(1)}%`}
+          value={fmtPct(periodTotals.adCostRatio)}
         />
         {/* 2행: 전환 퍼널 */}
         <KpiCard
@@ -434,7 +425,15 @@ function DashboardPage() {
         />
         <KpiCard
           label="CTR"
-          value={`${periodTotals.ctr.toFixed(2)}%`}
+          value={fmtPct(periodTotals.ctr)}
+        />
+        <KpiCard
+          label="CVR"
+          value={fmtPct(periodTotals.cvr)}
+        />
+        <KpiCard
+          label="CPA"
+          value={krwCompact(periodTotals.cpa)}
         />
       </Box>
 

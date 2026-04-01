@@ -37,6 +37,7 @@ import { Link, useRouterState } from '@tanstack/react-router'
 import { ThemeToggle } from '../common/ThemeToggle'
 import { DataScheduleButton } from '../common/DataScheduleModal'
 import { useAuth } from '../../auth/AuthContext'
+import { isSuperAdmin } from '@egnis/core-auth'
 import { useActiveAccount } from '../../hooks/useActiveAccount'
 
 const DRAWER_EXPANDED = 200
@@ -145,8 +146,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           <NavLink item={{ label: '사용자 관리', path: '/user', icon: <PeopleIcon sx={{ fontSize: 20 }} /> }} expanded={expanded} isActive={isActive('/user')} onMobileClose={() => !isDesktop && setMobileOpen(false)} />
         )}
 
-        {/* Admin-only: 관리 메뉴 (collapsible) */}
-        {user?.role === 'admin' && (
+        {/* Admin-only: 관리 메뉴 (collapsible) — super admin만 접근 */}
+        {user?.role === 'admin' && isSuperAdmin(user?.email) && (
           <>
             <Tooltip title={expanded ? '' : '관리'} placement="right" arrow>
               <ListItemButton

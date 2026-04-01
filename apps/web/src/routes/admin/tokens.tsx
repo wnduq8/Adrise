@@ -27,6 +27,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import VpnKeyIcon from "@mui/icons-material/VpnKey";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import {useAuth} from "../../auth/AuthContext";
+import {isSuperAdmin} from "@egnis/core-auth";
 import {trpc} from "../../trpc/client";
 
 export const Route = createFileRoute("/admin/tokens")({
@@ -78,7 +79,7 @@ function TokenSettingsPage() {
     saveMutation.mutate({accountId: tokenDialog.accountId, token: tokenInput.trim()});
   }, [tokenInput, tokenDialog.accountId, saveMutation]);
 
-  if (user?.role !== "admin") {
+  if (user?.role !== "admin" || !isSuperAdmin(user?.email)) {
     return (
       <Box sx={{p: 4, textAlign: "center"}}>
         <Typography sx={{fontSize: "1rem", fontWeight: 600, mb: 1}}>접근 권한이 없습니다</Typography>

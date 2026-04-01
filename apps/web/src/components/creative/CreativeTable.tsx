@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { ShareButton } from '../common/ShareButton'
+import { calcCvr, calcCpa, fmtPct } from '@egnis/core-meta-ads'
+import { krwCompact } from '@egnis/core-formatting'
 import {
   Box,
   Table,
@@ -28,9 +30,10 @@ export interface CreativeTableRow {
   cpm: number
   cpc: number
   roas: number
+  conversions?: number
 }
 
-type SortableColumn = 'ctr' | 'impressions' | 'linkClicks' | 'spend' | 'cpm' | 'cpc' | 'roas'
+type SortableColumn = 'ctr' | 'cvr' | 'impressions' | 'linkClicks' | 'spend' | 'cpm' | 'cpc' | 'cpa' | 'roas'
 type SortOrder = 'asc' | 'desc'
 
 interface CreativeTableProps {
@@ -38,13 +41,6 @@ interface CreativeTableProps {
   rows: CreativeTableRow[]
   /** Fires when a row is clicked (e.g. to open detail panel) */
   onRowClick?: (id: string) => void
-}
-
-/** Format large KRW values with 만/억 suffixes */
-function krwCompact(v: number): string {
-  if (v >= 100_000_000) return `₩${(v / 100_000_000).toFixed(1)}억`
-  if (v >= 10_000) return `₩${Math.round(v / 10_000)}만`
-  return `₩${v.toLocaleString('ko-KR')}`
 }
 
 /** Table column definitions */
@@ -64,6 +60,8 @@ const COLUMNS: {
   { id: 'spend', label: '지출', sortable: true, align: 'right', width: 90 },
   { id: 'cpm', label: 'CPM', sortable: true, align: 'right', width: 80 },
   { id: 'cpc', label: 'CPC', sortable: true, align: 'right', width: 80 },
+  { id: 'cvr', label: 'CVR', sortable: true, align: 'right', width: 70 },
+  { id: 'cpa', label: 'CPA', sortable: true, align: 'right', width: 80 },
   { id: 'roas', label: 'ROAS', sortable: true, align: 'right', width: 70 },
   { id: 'share', label: '', sortable: false, align: 'center', width: 40 },
 ]
@@ -90,10 +88,16 @@ export function CreativeTable({ rows, onRowClick }: CreativeTableProps) {
     }
   }
 
+  const getVal = (row: CreativeTableRow, key: SortableColumn): number => {
+    if (key === 'cvr') return calcCvr(row.conversions ?? 0, row.linkClicks)
+    if (key === 'cpa') return calcCpa(row.spend, row.conversions ?? 0)
+    return (row as any)[key] ?? 0
+  }
+
   const sorted = [...rows].sort((a, b) => {
-    const aVal = a[sortBy]
-    const bVal = b[sortBy]
-    return sortOrder === 'desc' ? (bVal as number) - (aVal as number) : (aVal as number) - (bVal as number)
+    const aVal = getVal(a, sortBy)
+    const bVal = getVal(b, sortBy)
+    return sortOrder === 'desc' ? bVal - aVal : aVal - bVal
   })
 
   const paginated = sorted.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)
@@ -191,6 +195,12 @@ export function CreativeTable({ rows, onRowClick }: CreativeTableProps) {
         return krwCompact(row.cpm)
       case 'cpc':
         return krwCompact(row.cpc)
+      case 'cvr':
+        return fmtPct(calcCvr(row.conversions ?? 0, row.linkClicks))
+      case 'cpa': {
+        const cpa = calcCpa(row.spend, row.conversions ?? 0)
+        return cpa > 0 ? krwCompact(cpa) : '-'
+      }
       case 'roas':
         return (
           <Typography

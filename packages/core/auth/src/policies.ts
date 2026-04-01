@@ -21,3 +21,13 @@ export function isSessionExpired(expiresAt: string): boolean {
 export function computeSessionExpiry(): string {
   return new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString()
 }
+
+/** Super admin emails — /admin 메뉴 접근 가능 */
+const SUPER_ADMIN_EMAILS: ReadonlySet<string> = new Set([
+  'juyeoppark@egnis.kr',
+])
+
+/** Check if email is a super admin (admin role + email whitelist) */
+export function isSuperAdmin(email: string | undefined | null): boolean {
+  return !!email && SUPER_ADMIN_EMAILS.has(email)
+}

@@ -6,5 +6,6 @@ export {
   isAllowedDomain,
   isSessionExpired,
   computeSessionExpiry,
+  isSuperAdmin,
 } from './policies'
 export { hasMinRole, isAdmin } from './permissions'
