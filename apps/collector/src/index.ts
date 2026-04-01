@@ -318,7 +318,18 @@ export default {
             params: {},
           });
         } catch (error) {
-          console.error(`[orchestrator] Competitor Workflow creation failed: ${error}`);
+          const msg = error instanceof Error ? error.message : String(error);
+          console.error(`[orchestrator] Competitor Workflow creation failed: ${msg}`);
+          await sendItSlackMessage({
+            text: `[Collector] *Competitor Workflow* 생성 실패`,
+            attachments: [{
+              color: "#e01e5a",
+              fields: [
+                {title: "Error", value: msg, short: false},
+              ],
+              footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
+            }],
+          });
         }
         break;
       }

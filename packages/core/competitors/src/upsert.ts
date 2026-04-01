@@ -41,12 +41,12 @@ export async function upsertCompetitorAds(
 ): Promise<{ inserted: number; updated: number }> {
   const now = new Date().toISOString()
 
-  // 유효 아이템 필터 + 브랜드 매핑
+  // 유효 아이템 필터 + 브랜드 매핑 (대소문자 무시, trim)
   const validItems = items
-    .filter((item) => item.libraryID)
+    .filter((item) => item.libraryID?.trim())
     .map((item) => ({
       item,
-      brand: brands.find((b) => b.keyword === item.keyword),
+      brand: brands.find((b) => b.keyword.toLowerCase().trim() === item.keyword?.toLowerCase().trim()),
     }))
     .filter((v) => v.brand)
 
@@ -87,9 +87,14 @@ export async function upsertCompetitorAds(
       firstSeenAt: now,
       lastSeenAt: now,
     }))
-    // D1 100-param 제한 회피: 청크별 INSERT
+    // D1 100-param 제한 회피: 청크별 INSERT (개별 실패 허용)
     for (let i = 0; i < values.length; i += 5) {
-      await d1.insert(competitorAds).values(values.slice(i, i + 5))
+      try {
+        await d1.insert(competitorAds).values(values.slice(i, i + 5))
+      } catch (e) {
+        // unique constraint 등 개별 청크 실패 시 다음 청크 계속 진행
+        console.error(`[competitor-upsert] INSERT chunk failed: ${e}`)
+      }
     }
   }
 
@@ -122,6 +127,13 @@ export async function markMissingAsInactive(
   if (brandIds.length === 0) return 0
 
   const collectedSet = new Set(items.map((i) => i.libraryID).filter(Boolean))
+
+  // 수집 결과가 비어있으면 비활성 처리 skip (Apify 오류로 전체 광고 비활성 방지)
+  if (collectedSet.size === 0) {
+    console.warn('[competitor-upsert] Empty collection result, skipping inactive marking')
+    return 0
+  }
+
   const now = new Date().toISOString()
 
   // 전체 브랜드 active 광고 한번에 조회 (N+M → 1 쿼리)
