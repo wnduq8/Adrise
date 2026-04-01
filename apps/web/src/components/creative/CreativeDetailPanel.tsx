@@ -15,7 +15,7 @@ import {VideoPlayer} from "../video/VideoPlayer";
 import {EChartWrapper} from "../charts/EChartWrapper";
 import type {EChartsOption} from "echarts";
 import {useMemo} from "react";
-import {calcCvr, calcCpa, fmtPct, objectiveLabel, optimizationGoalLabel} from "@egnis/core-meta-ads";
+import {calcCtr, calcCvr, calcCpc, calcCpa, calcRoas, fmtPct, objectiveLabel, optimizationGoalLabel} from "@egnis/core-meta-ads";
 import {krwCompact} from "@egnis/core-formatting";
 
 /** Full creative data for the detail panel */
@@ -57,8 +57,8 @@ export interface CreativeDetail {
   videoP100?: number;
   avgWatchTime?: number;
   costPerThruplay?: number;
-  /* Daily trend (last 7 days) */
-  dailyTrend?: {date: string; impressions: number; linkClicks: number}[];
+  /* Daily trend */
+  dailyTrend?: {date: string; impressions: number; reach: number; linkClicks: number; spend: number; conversions: number; revenue: number}[];
 }
 
 interface CreativeDetailPanelProps {
@@ -128,64 +128,75 @@ export function CreativeDetailPanel({
   }, [creative, isVideo, isDark]);
 
   /* ──── Daily trend mini line chart ──── */
-  const trendOption = useMemo<EChartsOption | null>(() => {
-    if (!creative?.dailyTrend?.length) return null;
-    const dates = creative.dailyTrend.map((d) => d.date);
-    const impressions = creative.dailyTrend.map((d) => d.impressions);
-    const clicks = creative.dailyTrend.map((d) => d.linkClicks);
+  // ── 일별 추이 차트 데이터 ──
+  const trend = creative?.dailyTrend ?? [];
+  const hasTrend = trend.length > 0;
+  const trendDates = useMemo(() => trend.map((d) => d.date), [trend]);
+  const labelColor = isDark ? "#CBD5E1" : "#475569";
+  const gridColor = isDark ? "#1E293B" : "#F1F5F9";
+  const axisLineColor = isDark ? "#475569" : "#E8ECF1";
 
+  // 추세 계산: 최근 3일 vs 이전 3일
+  const trendBadges = useMemo(() => {
+    if (trend.length < 4) return null;
+    const recent = trend.slice(-3);
+    const prev = trend.slice(-6, -3);
+    if (prev.length === 0) return null;
+
+    const avg = (arr: number[]) => arr.reduce((s, v) => s + v, 0) / arr.length;
+    const pctChange = (r: number, p: number) => p > 0 ? ((r - p) / p) * 100 : 0;
+
+    const impR = avg(recent.map(d => d.impressions));
+    const impP = avg(prev.map(d => d.impressions));
+    const ctrR = avg(recent.map(d => calcCtr(d.linkClicks, d.impressions)));
+    const ctrP = avg(prev.map(d => calcCtr(d.linkClicks, d.impressions)));
+    const roasR = avg(recent.map(d => calcRoas(d.revenue, d.spend)));
+    const roasP = avg(prev.map(d => calcRoas(d.revenue, d.spend)));
+
+    const badge = (val: number) => val > 5 ? "up" : val < -5 ? "down" : "flat";
     return {
-      tooltip: {
-        trigger: "axis",
-        textStyle: {fontSize: 13},
-      },
-      legend: {
-        data: ["노출", "링크클릭"],
-        bottom: 0,
-        textStyle: {fontSize: 12, color: isDark ? "#CBD5E1" : "#475569"},
-        itemWidth: 12,
-        itemHeight: 10,
-      },
-      grid: {left: 48, right: 16, top: 12, bottom: 40},
-      xAxis: {
-        type: "category",
-        data: dates,
-        axisLabel: {fontSize: 12, color: isDark ? "#CBD5E1" : "#475569"},
-        axisLine: {lineStyle: {color: isDark ? "#475569" : "#E8ECF1"}},
-        axisTick: {show: false},
-      },
-      yAxis: [
-        {
-          type: "value",
-          axisLine: {show: false},
-          splitLine: {lineStyle: {color: isDark ? "#1E293B" : "#F1F5F9"}},
-          axisLabel: {fontSize: 12, color: isDark ? "#CBD5E1" : "#475569"},
-        },
-      ],
-      series: [
-        {
-          name: "노출",
-          type: "line",
-          data: impressions,
-          smooth: true,
-          symbol: "circle",
-          symbolSize: 3,
-          lineStyle: {color: "#2563EB", width: 1.5},
-          itemStyle: {color: "#2563EB"},
-        },
-        {
-          name: "링크클릭",
-          type: "line",
-          data: clicks,
-          smooth: true,
-          symbol: "circle",
-          symbolSize: 3,
-          lineStyle: {color: "#22C55E", width: 1.5},
-          itemStyle: {color: "#22C55E"},
-        },
-      ],
+      impressions: { dir: badge(pctChange(impR, impP)), pct: pctChange(impR, impP) },
+      ctr: { dir: badge(pctChange(ctrR, ctrP)), pct: pctChange(ctrR, ctrP) },
+      roas: { dir: badge(pctChange(roasR, roasP)), pct: pctChange(roasR, roasP) },
     };
-  }, [creative, isDark]);
+  }, [trend]);
+
+  // 개별 독립 차트 생성 헬퍼
+  const makeChart = (
+    data: number[],
+    color: string,
+    yFormatter?: (v: number) => string,
+    type: "line" | "bar" = "line",
+  ): EChartsOption => ({
+    tooltip: { trigger: "axis", textStyle: { fontSize: 11 } },
+    grid: { left: 48, right: 12, top: 8, bottom: 4 },
+    xAxis: { type: "category", data: trendDates, show: false },
+    yAxis: {
+      type: "value",
+      axisLine: { show: false },
+      splitLine: { lineStyle: { color: gridColor } },
+      axisLabel: { fontSize: 9, color: labelColor, formatter: yFormatter },
+    },
+    series: [
+      type === "bar"
+        ? { type: "bar", data, barWidth: 10, itemStyle: { color, borderRadius: [2, 2, 0, 0] } }
+        : { type: "line", data, smooth: true, symbol: "circle", symbolSize: 3, lineStyle: { color, width: 1.5 }, itemStyle: { color }, areaStyle: { color: `${color}15` } },
+    ],
+  });
+
+  const trendCharts = useMemo(() => {
+    if (!hasTrend) return null;
+    return {
+      impressions: makeChart(trend.map(d => d.impressions), "#2563EB", undefined, "bar"),
+      clicks: makeChart(trend.map(d => d.linkClicks), "#22C55E"),
+      conversions: makeChart(trend.map(d => d.conversions), "#7C3AED"),
+      ctr: makeChart(trend.map(d => calcCtr(d.linkClicks, d.impressions)), "#2563EB", (v: number) => `${v.toFixed(1)}%`),
+      cvr: makeChart(trend.map(d => calcCvr(d.conversions, d.linkClicks)), "#22C55E", (v: number) => `${v.toFixed(1)}%`),
+      cpc: makeChart(trend.map(d => calcCpc(d.spend, d.linkClicks)), "#EF4444"),
+      roas: makeChart(trend.map(d => calcRoas(d.revenue, d.spend)), "#22C55E", (v: number) => `${v.toFixed(1)}x`),
+      frequency: makeChart(trend.map(d => d.reach > 0 ? d.impressions / d.reach : 0), "#F59E0B"),
+    };
+  }, [trend, hasTrend, trendDates, labelColor, gridColor]);
 
   return (
     <Drawer
@@ -194,7 +205,7 @@ export function CreativeDetailPanel({
       onClose={onClose}
       PaperProps={{
         sx: {
-          width: {xs: "100%", sm: 560},
+          width: {xs: "100%", sm: 680},
           bgcolor: "background.paper",
         },
       }}
@@ -433,13 +444,58 @@ export function CreativeDetailPanel({
               </>
             )}
 
-            {/* Daily trend */}
-            {trendOption && (
+            {/* Daily trend — 소재 생명주기 */}
+            {hasTrend && (
               <>
                 <Divider />
                 <Box>
-                  <SectionLabel>일별 추이 (최근 7일)</SectionLabel>
-                  <EChartWrapper option={trendOption} height={240} />
+                  <SectionLabel>소재 생명주기 추이</SectionLabel>
+
+                  {/* 추세 요약 배지 */}
+                  {trendBadges && (
+                    <Box sx={{display: "flex", gap: 1.5, mb: 1.5, flexWrap: "wrap"}}>
+                      {([
+                        {label: "노출", ...trendBadges.impressions},
+                        {label: "CTR", ...trendBadges.ctr},
+                        {label: "ROAS", ...trendBadges.roas},
+                      ] as const).map(({label, dir, pct}) => (
+                        <Box key={label} sx={{display: "flex", alignItems: "center", gap: 0.5, fontSize: "0.6875rem"}}>
+                          <Typography sx={{fontSize: "0.6875rem", color: "text.secondary"}}>{label}</Typography>
+                          <Typography sx={{
+                            fontSize: "0.6875rem",
+                            fontWeight: 700,
+                            color: dir === "up" ? "#22C55E" : dir === "down" ? "#EF4444" : "text.disabled",
+                          }}>
+                            {dir === "up" ? "▲" : dir === "down" ? "▼" : "—"} {Math.abs(pct).toFixed(0)}%
+                          </Typography>
+                        </Box>
+                      ))}
+                    </Box>
+                  )}
+
+                  {trendCharts && (
+                    <Box sx={{display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1.5}}>
+                      {([
+                        {label: "노출", chart: trendCharts.impressions, color: "#2563EB"},
+                        {label: "클릭", chart: trendCharts.clicks, color: "#22C55E"},
+                        {label: "전환", chart: trendCharts.conversions, color: "#7C3AED"},
+                        {label: "CTR", chart: trendCharts.ctr, color: "#2563EB"},
+                        {label: "CVR", chart: trendCharts.cvr, color: "#22C55E"},
+                        {label: "CPC", chart: trendCharts.cpc, color: "#EF4444"},
+                        {label: "ROAS", chart: trendCharts.roas, color: "#22C55E"},
+                        {label: "빈도", chart: trendCharts.frequency, color: "#F59E0B"},
+                      ]).map(({label, chart, color}) => (
+                        <Box key={label} sx={{border: "1px solid", borderColor: "divider", borderRadius: 1, p: 1}}>
+                          <Typography sx={{fontSize: "0.625rem", fontWeight: 600, color, mb: 0.25}}>{label}</Typography>
+                          <EChartWrapper option={chart} height={80} />
+                        </Box>
+                      ))}
+                    </Box>
+                  )}
+
+                  <Typography sx={{fontSize: "0.5625rem", color: "text.disabled", mt: 1, lineHeight: 1.6}}>
+                    추세: 최근 3일 vs 이전 3일 평균 비교. 빈도 상승 + CTR/ROAS 하락 시 소재 교체를 권장합니다.
+                  </Typography>
                 </Box>
               </>
             )}

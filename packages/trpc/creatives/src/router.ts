@@ -825,20 +825,24 @@ export const creativesRouter = router({
         if (cpt > 0) { totalCostPerThruplay += cpt; thruplayCount++ }
       }
 
-      // Daily trend (last 7 days)
-      const trendRows = insightRows
-        .filter((r) => r.dateStart >= trendStart)
-      const trendMap = new Map<string, { impressions: number; linkClicks: number }>()
-      for (const row of trendRows) {
+      // Daily trend (선택 기간 전체)
+      const trendMap = new Map<string, {
+        impressions: number; reach: number; linkClicks: number; spend: number; conversions: number; revenue: number
+      }>()
+      for (const row of insightRows) {
         const d = row.dateStart
-        const existing = trendMap.get(d) ?? { impressions: 0, linkClicks: 0 }
+        const existing = trendMap.get(d) ?? { impressions: 0, reach: 0, linkClicks: 0, spend: 0, conversions: 0, revenue: 0 }
         existing.impressions += row.impressions ?? 0
+        existing.reach += row.reach ?? 0
         existing.linkClicks += row.clicks ?? 0
+        existing.spend += row.spend ?? 0
+        existing.conversions += extractActionValue(row.actions, 'omni_purchase')
+        existing.revenue += extractActionValue(row.actionValues, 'omni_purchase')
         trendMap.set(d, existing)
       }
       const dailyTrend = [...trendMap.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([date, stats]) => ({ date, impressions: stats.impressions, linkClicks: stats.linkClicks }))
+        .map(([date, stats]) => ({ date, ...stats }))
 
       const isVideo = !!creative?.videoId
       const frequency = totalReach > 0 ? totalImpressions / totalReach : 0

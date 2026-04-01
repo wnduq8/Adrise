@@ -438,7 +438,7 @@ function DashboardPage() {
       </Box>
 
       {/* ── 소재 랭킹 ── */}
-      <ChartCard title="🏆 소재 랭킹 — 영상별 광고 성과" tooltip="동일 영상이 여러 입찰 전략(전환값최대화, TCPA 등)으로 집행 중인 경우 성과가 합산되어 표시됩니다.">
+      <ChartCard title="🏆 소재 랭킹 — 영상별 광고 성과" tooltip="동일 영상이 여러 입찰 전략(전환값최대화, TCPA 등)으로 집행 중인 경우 성과가 합산되어 표시됩니다. 지출 20만원 미만 영상은 랭킹에서 제외됩니다.">
         {allAdsQuery.isLoading ? (
           <LoadingPlaceholder height={400} />
         ) : (

@@ -43,7 +43,7 @@ export interface CarouselCreative {
   campaignId?: string;
 }
 
-type SortTab = "ctr" | "roas" | "conversions";
+type SortTab = "ctr" | "roas" | "conversions" | "spend";
 
 interface CreativeCarouselProps {
   /** Array of creative items to rank and display */
@@ -55,6 +55,7 @@ interface CreativeCarouselProps {
 }
 
 const TAB_LABELS: Record<SortTab, string> = {
+  spend: "지출 기준",
   ctr: "CTR 기준",
   roas: "ROAS 기준",
   conversions: "전환수 기준",
@@ -80,12 +81,14 @@ export function CreativeCarousel({
 
   const visibleCount = isMobile ? 1 : isTablet ? 3 : 5;
 
-  const [tab, setTab] = useState<SortTab>("ctr");
+  const [tab, setTab] = useState<SortTab>("spend");
   const [startIdx, setStartIdx] = useState(0);
   const [activeOnly, setActiveOnly] = useState(false);
 
+  const MIN_SPEND_FOR_RANKING = 200_000; // 지출 20만원 미만 제외
+
   const sorted = useMemo(() => {
-    let copy = [...items];
+    let copy = items.filter((c) => c.spend >= MIN_SPEND_FOR_RANKING);
     if (activeOnly && todayActiveCampaigns) {
       const activeSet = new Set(todayActiveCampaigns);
       copy = copy.filter(
@@ -104,6 +107,9 @@ export function CreativeCarousel({
         break;
       case "conversions":
         copy.sort((a, b) => b.conversions - a.conversions);
+        break;
+      case "spend":
+        copy.sort((a, b) => b.spend - a.spend);
         break;
     }
     return copy;
