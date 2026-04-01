@@ -1,6 +1,6 @@
 import { WorkflowEntrypoint, type WorkflowStep, type WorkflowEvent } from 'cloudflare:workers'
 import { kstNow } from '@egnis/core-datetime'
-import { createMetaClientFromDeps } from '@egnis/core-meta-ads'
+import { createMetaClientFromDeps, getAccountToken } from '@egnis/core-meta-ads'
 import { createD1Client } from '@egnis/infra-d1'
 import { sendItSlackMessage } from '@egnis/infra-slack'
 import {
@@ -27,8 +27,8 @@ interface Env {
   DB: D1Database
   MEDIA_BUCKET: R2Bucket
   R2_PUBLIC_URL: string
-  META_ACCESS_TOKEN: string
   META_API_VERSION: string
+  ENCRYPTION_SECRET: string
 }
 
 /**
@@ -62,7 +62,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
 
   private async processAccount(step: WorkflowStep, accountId: string) {
     // 클라이언트를 1회 생성하여 전체 배치에서 재사용 (객체 생성은 I/O가 아니므로 step 바깥 안전)
-    const cacheOpts = this.buildCacheOpts(accountId, BATCH_SIZE)
+    const cacheOpts = await this.buildCacheOpts(accountId, BATCH_SIZE)
     const d1 = createD1Client(this.env.DB)
 
     try {
@@ -154,17 +154,18 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
     }
   }
 
-  private buildCacheOpts(accountId: string, batchSize?: number): CacheAccountOpts {
+  private async buildCacheOpts(accountId: string, batchSize?: number): Promise<CacheAccountOpts> {
     const d1 = createD1Client(this.env.DB)
     const bucket = this.env.MEDIA_BUCKET
     const r2PublicBase = this.env.R2_PUBLIC_URL || 'https://marketing-cdn.egnis.net'
 
-    const metaClient = createMetaClientFromDeps({
-      META_ACCESS_TOKEN: this.env.META_ACCESS_TOKEN,
-      META_API_VERSION: this.env.META_API_VERSION || 'v25.0',
-    })
+    const token = await getAccountToken(d1, accountId, this.env.ENCRYPTION_SECRET)
+    const metaClient = token
+      ? createMetaClientFromDeps({ META_ACCESS_TOKEN: token, META_API_VERSION: this.env.META_API_VERSION || 'v25.0' })
+      : null
 
     const fetchFreshUrl: FreshUrlFetcher = async (assetId, assetType) => {
+      if (!metaClient) return null
       try {
         const fields = assetType === 'video' ? 'source'
           : assetType === 'poster' ? 'picture'

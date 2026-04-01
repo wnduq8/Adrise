@@ -2,7 +2,7 @@ import { eq, sql, inArray } from 'drizzle-orm'
 import { metaAdAccounts, todaySpend, campaigns } from '@egnis/infra-d1'
 import { withRetry, type CollectorJob, type AccountResult } from '@egnis/core-collector'
 import { MetaClient, isRetryableMetaError } from '../client'
-import { todayForTz } from '../utils'
+import { todayForTz, getAllAccountTokens } from '../utils'
 
 const TODAY_FIELDS = 'campaign_id,campaign_name,spend,impressions,clicks'
 const INTER_ACCOUNT_DELAY_MS = 1_000
@@ -18,12 +18,7 @@ export const todaySpendFetchJob: CollectorJob = {
   crons: ['*/15 * * * *'],
 
   async execute(deps) {
-    const client = new MetaClient({
-      token: deps.env.META_ACCESS_TOKEN,
-      apiVersion: deps.env.META_API_VERSION,
-    })
-
-    await client.verifyToken()
+    const tokenMap = await getAllAccountTokens(deps.d1, deps.env.ENCRYPTION_SECRET ?? '')
 
     const activeAccounts = await deps.d1
       .select({ accountId: metaAdAccounts.accountId, name: metaAdAccounts.name, timezoneName: metaAdAccounts.timezoneName })
@@ -36,6 +31,12 @@ export const todaySpendFetchJob: CollectorJob = {
     const accountResults: AccountResult[] = []
 
     for (const { accountId, name, timezoneName } of activeAccounts) {
+      const token = tokenMap.get(accountId)
+      if (!token) {
+        accountResults.push({ accountId, accountName: name ?? undefined, status: 'failed', records: 0, error: 'No access token' })
+        continue
+      }
+      const client = new MetaClient({ token, apiVersion: deps.env.META_API_VERSION })
       const today = todayForTz(timezoneName ?? 'Asia/Seoul')
       const timeRange = JSON.stringify({ since: today, until: today })
       const accountName = name ?? undefined

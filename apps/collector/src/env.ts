@@ -21,8 +21,6 @@ export const envSchema = z.object({
   COMPETITOR_AD_WORKFLOW: z.custom<any>(),
   /** Apify API token for competitor ad scraping. */
   APIFY_API_TOKEN: z.string().min(1),
-  /** Meta System User Access Token. */
-  META_ACCESS_TOKEN: z.string().min(1),
   /** Meta Graph API version (e.g., "v25.0"). */
   META_API_VERSION: z.string().default('v25.0'),
   /** Meta Graph API base URL. */

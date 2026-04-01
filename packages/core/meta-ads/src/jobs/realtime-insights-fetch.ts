@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { dailyInsights } from '@egnis/infra-d1'
 import { withRetry, type CollectorJob, type CollectorDeps, type AccountResult } from '@egnis/core-collector'
 import { isRetryableMetaError } from '../client'
-import { createMetaClientFromDeps, getActiveAccounts, todayForTz } from '../utils'
+import { createMetaClientFromDeps, getActiveAccounts, getAllAccountTokens, todayForTz } from '../utils'
 
 /**
  * 실시간 수집용 핵심 필드 21개.
@@ -122,8 +122,7 @@ export const realtimeInsightsFetchJob: CollectorJob = {
   crons: ['*/30 * * * *'],
 
   async execute(deps) {
-    const client = createMetaClientFromDeps(deps.env)
-    await client.verifyToken()
+    const tokenMap = await getAllAccountTokens(deps.d1, deps.env.ENCRYPTION_SECRET ?? '')
 
     const activeAccounts = await getActiveAccounts(deps.d1)
     let totalProcessed = 0
@@ -131,6 +130,12 @@ export const realtimeInsightsFetchJob: CollectorJob = {
 
     for (const { accountId, name, timezoneName } of activeAccounts) {
       const accountName = name ?? undefined
+
+      const token = tokenMap.get(accountId)
+      if (!token) {
+        accounts.push({ accountId, accountName, status: 'failed', records: 0, error: 'No access token' })
+        continue
+      }
 
       // KV dedup: 25분 이내 수집 완료 → skip
       const lastSync = await deps.kv.get(`realtime-insights-last:${accountId}`, z.number())
@@ -140,8 +145,11 @@ export const realtimeInsightsFetchJob: CollectorJob = {
         continue
       }
 
+      // per-account deps with account-specific token
+      const accountDeps = { ...deps, env: { ...deps.env, META_ACCESS_TOKEN: token } }
+
       try {
-        const processed = await fetchRealtimeInsightsForAccount(deps, accountId, timezoneName)
+        const processed = await fetchRealtimeInsightsForAccount(accountDeps, accountId, timezoneName)
         totalProcessed += processed
 
         // KV에 마지막 수집 시간 기록 (TTL 1시간 자동 정리)

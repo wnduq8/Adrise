@@ -12,6 +12,7 @@ import {
   fetchInsightsChunk,
   buildBackfillChunks,
   fetchBreakdownsForAccount,
+  getAccountToken,
 } from '@egnis/core-meta-ads'
 
 interface AccountWorkflowParams {
@@ -25,9 +26,9 @@ interface AccountWorkflowParams {
 interface Env {
   DB: D1Database
   KV: KVNamespace
-  META_ACCESS_TOKEN: string
   META_API_VERSION: string
   META_API_BASE_URL: string
+  ENCRYPTION_SECRET: string
 }
 
 /**
@@ -56,11 +57,18 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
   private async processAccount(step: WorkflowStep, accountId: string, isBackfill: boolean, throwOnError: boolean) {
     const workflowType = isBackfill ? 'Backfill(D-30)' : 'Daily(D-5)'
 
+    const d1 = createD1Client(this.env.DB)
+    const token = await getAccountToken(d1, accountId, this.env.ENCRYPTION_SECRET)
+    if (!token) {
+      console.error(`[workflow:${accountId}] No access token found, skipping`)
+      return
+    }
+
     const deps = {
-      d1: createD1Client(this.env.DB),
+      d1,
       kv: createKVClient(this.env.KV),
       env: {
-        META_ACCESS_TOKEN: this.env.META_ACCESS_TOKEN,
+        META_ACCESS_TOKEN: token,
         META_API_VERSION: this.env.META_API_VERSION,
         META_API_BASE_URL: this.env.META_API_BASE_URL,
       },

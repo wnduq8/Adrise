@@ -1,7 +1,8 @@
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { metaAdAccounts } from '@egnis/infra-d1'
 import { withRetry, type CollectorJob } from '@egnis/core-collector'
 import { MetaClient, isRetryableMetaError } from '../client'
+import { getAllAccountTokens } from '../utils'
 
 const ACCOUNT_FIELDS = 'account_id,name,currency,timezone_name,account_status,amount_spent,spend_cap'
 
@@ -16,12 +17,19 @@ export const accountDiscoverJob: CollectorJob = {
   crons: ['0 18 * * *'],
 
   async execute(deps) {
+    // 첫 번째 활성 계정의 토큰으로 /me/adaccounts 호출
+    const tokenMap = await getAllAccountTokens(deps.d1, deps.env.ENCRYPTION_SECRET ?? '')
+    const firstToken = tokenMap.values().next().value
+    if (!firstToken) {
+      console.error('[account-discover] No account tokens found in D1, skipping')
+      return { success: false, recordsProcessed: 0 }
+    }
+
     const client = new MetaClient({
-      token: deps.env.META_ACCESS_TOKEN,
+      token: firstToken,
       apiVersion: deps.env.META_API_VERSION,
     })
 
-    // 토큰 유효성 확인
     await client.verifyToken()
 
     // /me/adaccounts 로 접근 가능한 전체 계정 조회

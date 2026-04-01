@@ -192,7 +192,6 @@ export default {
     const d1 = createD1Client(env.DB);
     const kv = createKVClient(env.KV);
     const envMap = {
-      META_ACCESS_TOKEN: env.META_ACCESS_TOKEN,
       META_API_VERSION: env.META_API_VERSION,
       META_API_BASE_URL: env.META_API_BASE_URL,
       ENCRYPTION_SECRET: env.ENCRYPTION_SECRET,
@@ -324,7 +323,7 @@ export default {
         break;
       }
 
-      case "10,40 * * * *": {
+      case "*/30 * * * *": {
         ctx.waitUntil(
           runWithSlack("Realtime Insights", () =>
             realtimeInsightsFetchJob.execute({d1, kv, env: envMap}),
@@ -375,7 +374,7 @@ export default {
         break
       }
 
-      case "20 * * * *": {
+      case "0 * * * *": {
         // 매 정시 — 성과 이상감지 (전일 대비)
         ctx.waitUntil(
           (async () => {
