@@ -160,6 +160,9 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
     const r2PublicBase = this.env.R2_PUBLIC_URL || 'https://marketing-cdn.egnis.net'
 
     const token = await getAccountToken(d1, accountId, this.env.ENCRYPTION_SECRET)
+    if (!token) {
+      console.warn(`[r2-cache:${accountId}] No access token found, fresh URL fetch disabled`)
+    }
     const metaClient = token
       ? createMetaClientFromDeps({ META_ACCESS_TOKEN: token, META_API_VERSION: this.env.META_API_VERSION || 'v25.0' })
       : null

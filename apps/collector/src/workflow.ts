@@ -60,7 +60,9 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
     const d1 = createD1Client(this.env.DB)
     const token = await getAccountToken(d1, accountId, this.env.ENCRYPTION_SECRET)
     if (!token) {
-      console.error(`[workflow:${accountId}] No access token found, skipping`)
+      const msg = `No access token found for account ${accountId}`
+      console.error(`[workflow:${accountId}] ${msg}, skipping`)
+      if (throwOnError) throw new Error(msg)
       return
     }
 
