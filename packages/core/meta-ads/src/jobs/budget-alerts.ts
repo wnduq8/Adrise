@@ -1,5 +1,5 @@
 import {z} from "zod";
-import {eq, and} from "drizzle-orm";
+import {eq, and, inArray} from "drizzle-orm";
 import {
   metaAdAccounts,
   todaySpend,
@@ -60,6 +60,18 @@ export async function checkBudgetAlerts(
     .from(metaAdAccounts)
     .where(eq(metaAdAccounts.isActive, true));
 
+  // 전체 active 계정의 todaySpend를 한번에 조회 (N 쿼리 → 1 쿼리)
+  const accountIds = accounts.map((a) => a.accountId);
+  const allSpendRows = accountIds.length > 0
+    ? await deps.d1.select().from(todaySpend).where(inArray(todaySpend.accountId, accountIds))
+    : [];
+  const spendByAccount = new Map<string, typeof allSpendRows>();
+  for (const row of allSpendRows) {
+    const arr = spendByAccount.get(row.accountId) ?? [];
+    arr.push(row);
+    spendByAccount.set(row.accountId, arr);
+  }
+
   let sent = 0;
 
   for (const account of accounts) {
@@ -75,10 +87,7 @@ export async function checkBudgetAlerts(
       const channelId = channelMap.get(account.accountId);
       if (!channelId) continue;
 
-      const spendRows = await deps.d1
-        .select()
-        .from(todaySpend)
-        .where(eq(todaySpend.accountId, account.accountId));
+      const spendRows = spendByAccount.get(account.accountId) ?? [];
 
       const alertItems: BudgetAlertItem[] = [];
 

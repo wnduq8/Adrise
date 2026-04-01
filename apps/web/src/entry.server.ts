@@ -358,20 +358,23 @@ app.get('/share/:token', async (c) => {
       return c.html('<html><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>광고를 찾을 수 없습니다</h2></body></html>', 404)
     }
 
-    const creative = ad.creativeId
-      ? (await d1.select().from(adCreatives).where(eq(adCreatives.creativeId, ad.creativeId)).limit(1))[0]
-      : null
-    const video = creative?.videoId
-      ? (await d1.select().from(adVideos).where(eq(adVideos.videoId, creative.videoId)).limit(1))[0]
-      : null
-    const campaign = ad.campaignId
-      ? (await d1.select().from(campaignsTable).where(eq(campaignsTable.campaignId, ad.campaignId)).limit(1))[0]
+    // 관련 데이터 병렬 조회
+    const [ogCreative, ogCampaign] = await Promise.all([
+      ad.creativeId
+        ? d1.select().from(adCreatives).where(eq(adCreatives.creativeId, ad.creativeId)).limit(1).then(r => r[0] ?? null)
+        : Promise.resolve(null),
+      ad.campaignId
+        ? d1.select().from(campaignsTable).where(eq(campaignsTable.campaignId, ad.campaignId)).limit(1).then(r => r[0] ?? null)
+        : Promise.resolve(null),
+    ])
+    const ogVideo = ogCreative?.videoId
+      ? (await d1.select().from(adVideos).where(eq(adVideos.videoId, ogCreative.videoId)).limit(1))[0] ?? null
       : null
 
-    title = creative?.title || ad.name
-    thumbnailUrl = creative?.r2ImageUrl ?? creative?.imageUrl ?? video?.r2PictureUrl ?? video?.pictureUrl ?? creative?.r2ThumbnailUrl ?? creative?.thumbnailUrl ?? ''
-    videoUrl = video?.r2SourceUrl ?? video?.sourceUrl ?? ''
-    campaignName = campaign?.name || ''
+    title = ogCreative?.title || ad.name
+    thumbnailUrl = ogCreative?.r2ImageUrl ?? ogCreative?.imageUrl ?? ogVideo?.r2PictureUrl ?? ogVideo?.pictureUrl ?? ogCreative?.r2ThumbnailUrl ?? ogCreative?.thumbnailUrl ?? ''
+    videoUrl = ogVideo?.r2SourceUrl ?? ogVideo?.sourceUrl ?? ''
+    campaignName = ogCampaign?.name || ''
   } else {
     return c.html('<html><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>광고를 찾을 수 없습니다</h2></body></html>', 404)
   }
@@ -470,18 +473,26 @@ app.get('/api/share/:token/data', async (c) => {
   const ad = (await d1.select().from(ads).where(eq(ads.adId, shareData.adId!)).limit(1))[0]
   if (!ad) return c.json({ error: 'not found' }, 404)
 
-  const creative = ad.creativeId
-    ? (await d1.select().from(adCreatives).where(eq(adCreatives.creativeId, ad.creativeId)).limit(1))[0]
-    : null
-  const video = creative?.videoId
-    ? (await d1.select().from(adVideos).where(eq(adVideos.videoId, creative.videoId)).limit(1))[0]
-    : null
-  const campaign = ad.campaignId
-    ? (await d1.select().from(campaignsTable).where(eq(campaignsTable.campaignId, ad.campaignId)).limit(1))[0]
-    : null
-  const adsetRow = ad.adsetId
-    ? (await d1.select().from(adsets).where(eq(adsets.adsetId, ad.adsetId)).limit(1))[0]
-    : null
+  // 관련 데이터 병렬 조회 (순차 5쿼리 → 병렬)
+  const [creative, video, campaign, adsetRow] = await Promise.all([
+    ad.creativeId
+      ? d1.select().from(adCreatives).where(eq(adCreatives.creativeId, ad.creativeId)).limit(1).then(r => r[0] ?? null)
+      : Promise.resolve(null),
+    ad.creativeId
+      ? d1.select().from(adCreatives).where(eq(adCreatives.creativeId, ad.creativeId)).limit(1).then(async (cRows) => {
+          const c = cRows[0]
+          return c?.videoId
+            ? d1.select().from(adVideos).where(eq(adVideos.videoId, c.videoId)).limit(1).then(r => r[0] ?? null)
+            : null
+        })
+      : Promise.resolve(null),
+    ad.campaignId
+      ? d1.select().from(campaignsTable).where(eq(campaignsTable.campaignId, ad.campaignId)).limit(1).then(r => r[0] ?? null)
+      : Promise.resolve(null),
+    ad.adsetId
+      ? d1.select().from(adsets).where(eq(adsets.adsetId, ad.adsetId)).limit(1).then(r => r[0] ?? null)
+      : Promise.resolve(null),
+  ])
 
   // Aggregate insights for date range
   const insightRows = await d1.select().from(dailyInsights).where(
