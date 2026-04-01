@@ -17,6 +17,7 @@ export const competitorsRouter = router({
         .orderBy(competitorBrands.displayName)
     }),
 
+  // #8: 중복 keyword 방지
   addBrand: protectedProcedure
     .input(z.object({
       accountId: z.string(),
@@ -27,6 +28,19 @@ export const competitorsRouter = router({
       maxResults: z.number().min(1).max(200).default(200),
     }))
     .mutation(async ({ ctx, input }) => {
+      const existing = await ctx.d1
+        .select({ id: competitorBrands.id })
+        .from(competitorBrands)
+        .where(and(
+          eq(competitorBrands.accountId, input.accountId),
+          eq(competitorBrands.keyword, input.keyword),
+        ))
+        .limit(1)
+
+      if (existing.length > 0) {
+        throw new Error('이미 등록된 키워드입니다')
+      }
+
       return ctx.d1.insert(competitorBrands).values({
         accountId: input.accountId,
         keyword: input.keyword,
@@ -63,10 +77,27 @@ export const competitorsRouter = router({
         .where(eq(competitorBrands.id, id))
     }),
 
+  // #1: cascade 삭제 (favorites 포함)
   deleteBrand: protectedProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ ctx, input }) => {
+      // 해당 브랜드의 광고 ID 조회
+      const adRows = await ctx.d1
+        .select({ id: competitorAds.id })
+        .from(competitorAds)
+        .where(eq(competitorAds.brandId, input.id))
+
+      // 즐겨찾기 삭제 (D1 90-param 청크)
+      const adIds = adRows.map((a) => a.id)
+      for (let i = 0; i < adIds.length; i += 90) {
+        await ctx.d1.delete(competitorAdFavorites)
+          .where(inArray(competitorAdFavorites.adId, adIds.slice(i, i + 90)))
+      }
+
+      // 광고 삭제
       await ctx.d1.delete(competitorAds).where(eq(competitorAds.brandId, input.id))
+
+      // 브랜드 삭제
       await ctx.d1.delete(competitorBrands).where(eq(competitorBrands.id, input.id))
     }),
 
@@ -100,10 +131,13 @@ export const competitorsRouter = router({
       if (input.dateEnd) conditions.push(sql`${competitorAds.adStartDate} <= ${input.dateEnd}`)
       if (input.search) conditions.push(sql`${competitorAds.body} LIKE ${'%' + input.search + '%'}`)
 
+      // #5: and() 단일 조건 호환성
+      const whereClause = conditions.length > 1 ? and(...conditions) : conditions[0]
+
       const rows = await ctx.d1
         .select()
         .from(competitorAds)
-        .where(and(...conditions))
+        .where(whereClause)
         .orderBy(
           input.sortBy === 'oldest' ? competitorAds.adStartDate : desc(competitorAds.adStartDate),
           input.sortBy === 'oldest' ? competitorAds.id : desc(competitorAds.id),
@@ -143,7 +177,6 @@ export const competitorsRouter = router({
 
       const brandIds = brands.map((b) => b.id)
 
-      // 단일 GROUP BY 쿼리로 모든 브랜드 통계 집계 (3N → 1 쿼리)
       const adStats = await ctx.d1
         .select({
           brandId: competitorAds.brandId,
@@ -171,11 +204,12 @@ export const competitorsRouter = router({
       })
     }),
 
+  // #7: days 범위 검증
   getAdTrend: protectedProcedure
     .input(z.object({
       accountId: z.string(),
       brandId: z.number().optional(),
-      days: z.number().default(30),
+      days: z.number().min(1).max(365).default(30),
     }))
     .query(async ({ ctx, input }) => {
       const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
@@ -185,13 +219,15 @@ export const competitorsRouter = router({
       ]
       if (input.brandId) conditions.push(eq(competitorAds.brandId, input.brandId))
 
+      const whereClause = conditions.length > 1 ? and(...conditions) : conditions[0]
+
       const rows = await ctx.d1
         .select({
           date: sql<string>`DATE(${competitorAds.firstSeenAt})`,
           newAds: sql<number>`COUNT(*)`,
         })
         .from(competitorAds)
-        .where(and(...conditions))
+        .where(whereClause)
         .groupBy(sql`DATE(${competitorAds.firstSeenAt})`)
         .orderBy(sql`DATE(${competitorAds.firstSeenAt})`)
 
@@ -200,10 +236,13 @@ export const competitorsRouter = router({
 
   // ── 즐겨찾기 ──
 
+  // #2: 삭제 먼저 시도 → 없으면 추가 (race condition 방지)
   toggleFavorite: protectedProcedure
     .input(z.object({ adId: z.number(), memo: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.user!.userId
+
+      // 먼저 삭제 시도
       const existing = await ctx.d1
         .select({ id: competitorAdFavorites.id })
         .from(competitorAdFavorites)
@@ -215,6 +254,7 @@ export const competitorsRouter = router({
         return { favorited: false }
       }
 
+      // 광고 존재 확인
       const ad = await ctx.d1
         .select({ accountId: competitorAds.accountId })
         .from(competitorAds)
@@ -222,13 +262,22 @@ export const competitorsRouter = router({
         .limit(1)
       if (!ad[0]) throw new Error('Ad not found')
 
-      await ctx.d1.insert(competitorAdFavorites).values({
-        userId,
-        adId: input.adId,
-        accountId: ad[0].accountId,
-        memo: input.memo ?? null,
-      })
-      return { favorited: true }
+      // INSERT (unique 위반 시 = 동시 요청 → 삭제로 폴백)
+      try {
+        await ctx.d1.insert(competitorAdFavorites).values({
+          userId,
+          adId: input.adId,
+          accountId: ad[0].accountId,
+          memo: input.memo ?? null,
+        })
+        return { favorited: true }
+      } catch {
+        // unique 제약 위반: 동시 요청으로 이미 추가됨 → 삭제 (토글 완료)
+        await ctx.d1
+          .delete(competitorAdFavorites)
+          .where(and(eq(competitorAdFavorites.adId, input.adId), eq(competitorAdFavorites.userId, userId)))
+        return { favorited: false }
+      }
     }),
 
   checkFavorites: protectedProcedure

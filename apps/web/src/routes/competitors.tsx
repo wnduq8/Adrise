@@ -324,7 +324,8 @@ function GalleryTab({accountId}: {accountId: string}) {
   const toggleFavMutation = useMutation({
     ...trpc.competitors.toggleFavorite.mutationOptions(),
     onSuccess: (data) => {
-      queryClient.invalidateQueries({queryKey: [["competitors"]]});
+      queryClient.invalidateQueries({queryKey: [["competitors", "checkFavorites"]]});
+      queryClient.invalidateQueries({queryKey: [["competitors", "listFavorites"]]});
       setFavoriteSnack({
         open: true,
         message: data.favorited
@@ -773,7 +774,8 @@ function FavoritesTab({
   const toggleFavMutation = useMutation({
     ...trpc.competitors.toggleFavorite.mutationOptions(),
     onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({queryKey: [["competitors"]]});
+      queryClient.invalidateQueries({queryKey: [["competitors", "checkFavorites"]]});
+      queryClient.invalidateQueries({queryKey: [["competitors", "listFavorites"]]});
       if (selectedAdId === variables.adId) {
         updateRouteSearch((prev) => ({...prev, ad: null}), false);
       }
@@ -962,6 +964,11 @@ interface AdCardProps {
 
 function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
   const [skipClick, setSkipClick] = useState(false);
+  const skipTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    return () => { if (skipTimerRef.current) clearTimeout(skipTimerRef.current); };
+  }, []);
   const [shareLoading, setShareLoading] = useState(false);
   const [snackOpen, setSnackOpen] = useState(false);
   const [shareMessage, setShareMessage] = useState("");
@@ -1053,7 +1060,7 @@ function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
   const handleFullscreenChange = useCallback((open: boolean) => {
     setSkipClick(true);
     if (!open) {
-      setTimeout(() => setSkipClick(false), 500);
+      skipTimerRef.current = setTimeout(() => setSkipClick(false), 500);
     }
   }, []);
 
@@ -1309,7 +1316,7 @@ function AdDetailDrawer({
       }
     }
     return null;
-  }, [adId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ad?.id, ad?.r2VideoUrl, ad?.videos]);
 
   const images: {url: string}[] = useMemo(() => {
     if (!ad?.images) return [];
@@ -1319,7 +1326,7 @@ function AdDetailDrawer({
     } catch {
       return [];
     }
-  }, [adId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ad?.id, ad?.images]);
 
   const platforms: string[] = useMemo(() => {
     if (!ad?.platforms) return [];
@@ -1329,13 +1336,13 @@ function AdDetailDrawer({
     } catch {
       return [];
     }
-  }, [adId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ad?.id, ad?.platforms]);
 
   const lifespan = useMemo(() => {
     if (!ad?.adStartDate) return null;
     const end = ad.becameInactiveAt ? dayjs(ad.becameInactiveAt) : dayjs();
     return end.diff(dayjs(ad.adStartDate), "day");
-  }, [adId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ad?.id, ad?.adStartDate, ad?.becameInactiveAt]);
 
   return (
     <Drawer
@@ -1587,6 +1594,11 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
   } | null>(null);
   const [collectingBrands, setCollectingBrands] = useState<Set<number>>(new Set());
   const [collectSnack, setCollectSnack] = useState<{open: boolean; message: string; severity: "success" | "error"}>({open: false, message: "", severity: "success"});
+  const collectTimers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
+
+  useEffect(() => {
+    return () => { collectTimers.current.forEach((t) => clearTimeout(t)); };
+  }, []);
 
   const handleCollect = useCallback(async (brandId: number, lastCollectedAt: string | null) => {
     // 6시간 쿨다운 체크
@@ -1610,10 +1622,13 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
       if (!res.ok) throw new Error("수집 요청 실패");
       setCollectSnack({open: true, message: "수집이 시작되었습니다. 완료까지 5~10분 소요됩니다.", severity: "success"});
       // 수집 진행 중 로딩 유지 → 60초 후 해제 + 데이터 갱신
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         setCollectingBrands((prev) => { const next = new Set(prev); next.delete(brandId); return next; });
-        queryClient.invalidateQueries({queryKey: [["competitors"]]});
+        queryClient.invalidateQueries({queryKey: [["competitors", "getBrandStats"]]});
+        queryClient.invalidateQueries({queryKey: [["competitors", "listAds"]]});
+        collectTimers.current.delete(brandId);
       }, 60_000);
+      collectTimers.current.set(brandId, timer);
     } catch {
       setCollectSnack({open: true, message: "수집 요청에 실패했습니다.", severity: "error"});
       setCollectingBrands((prev) => { const next = new Set(prev); next.delete(brandId); return next; });
@@ -1633,7 +1648,8 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
   const addMutation = useMutation({
     ...trpc.competitors.addBrand.mutationOptions(),
     onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: [["competitors"]]});
+      queryClient.invalidateQueries({queryKey: [["competitors", "listBrands"]]});
+      queryClient.invalidateQueries({queryKey: [["competitors", "getBrandStats"]]});
       setDialogOpen(false);
     },
   });
@@ -1641,7 +1657,8 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
   const updateMutation = useMutation({
     ...trpc.competitors.updateBrand.mutationOptions(),
     onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: [["competitors"]]});
+      queryClient.invalidateQueries({queryKey: [["competitors", "listBrands"]]});
+      queryClient.invalidateQueries({queryKey: [["competitors", "getBrandStats"]]});
       setEditBrand(null);
     },
   });
@@ -1649,7 +1666,10 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
   const deleteMutation = useMutation({
     ...trpc.competitors.deleteBrand.mutationOptions(),
     onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: [["competitors"]]});
+      queryClient.invalidateQueries({queryKey: [["competitors", "listBrands"]]});
+      queryClient.invalidateQueries({queryKey: [["competitors", "getBrandStats"]]});
+      queryClient.invalidateQueries({queryKey: [["competitors", "listAds"]]});
+      queryClient.invalidateQueries({queryKey: [["competitors", "checkFavorites"]]});
       setDeleteTarget(null);
     },
   });
