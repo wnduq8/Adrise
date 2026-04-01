@@ -649,7 +649,7 @@ app.all('/api/trpc/*', async (c) => {
     endpoint: '/api/trpc',
     req: c.req.raw,
     router: appRouter,
-    createContext: () => ({ d1, kv: c.env.KV, user }),
+    createContext: () => ({ d1, kv: c.env.KV, user, encryptionSecret: c.env.ENCRYPTION_SECRET }),
   })
 })
 

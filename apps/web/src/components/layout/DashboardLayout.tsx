@@ -173,6 +173,13 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                   onMobileClose={() => !isDesktop && setMobileOpen(false)}
                   nested
                 />
+                <NavLink
+                  item={{ label: 'API 토큰', path: '/admin/tokens', icon: <VpnKeyIcon sx={{ fontSize: 18 }} /> }}
+                  expanded={expanded}
+                  isActive={isActive('/admin/tokens')}
+                  onMobileClose={() => !isDesktop && setMobileOpen(false)}
+                  nested
+                />
               </List>
             </Collapse>
           </>

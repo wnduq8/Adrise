@@ -2,17 +2,18 @@ import { router, protectedProcedure } from '@egnis/trpc-context'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { eq } from 'drizzle-orm'
-import { metaAdAccounts } from '@egnis/infra-d1'
+import { metaAdAccounts, encrypt } from '@egnis/infra-d1'
 
 /**
  * tRPC router for account settings management.
- * Provides listing and toggling of Meta ad accounts.
+ * Provides listing, toggling, and per-account token management.
  * @see docs/api.md
  */
 
 export const settingsRouter = router({
   /**
-   * List all Meta ad accounts with their sync status.
+   * List all Meta ad accounts with sync status and token status.
+   * Token value is never returned — only hasToken boolean.
    */
   listAccounts: protectedProcedure.query(async ({ ctx }) => {
     const rows = await ctx.d1
@@ -29,13 +30,13 @@ export const settingsRouter = router({
       amountSpent: row.amountSpent,
       spendCap: row.spendCap,
       isActive: row.isActive,
+      hasToken: !!row.metaAccessToken,
       syncedAt: row.syncedAt,
     }))
   }),
 
   /**
    * Toggle an ad account's is_active status.
-   * Controls whether the account is synced and visible in the dashboard.
    */
   toggleAccount: protectedProcedure
     .input(
@@ -50,7 +51,6 @@ export const settingsRouter = router({
         .set({ isActive: input.isActive })
         .where(eq(metaAdAccounts.accountId, input.accountId))
 
-      // Return the updated account
       const rows = await ctx.d1
         .select()
         .from(metaAdAccounts)
@@ -67,5 +67,53 @@ export const settingsRouter = router({
         name: account.name,
         isActive: account.isActive,
       }
+    }),
+
+  /**
+   * Save encrypted Meta Access Token for an account.
+   * Admin only. Token is AES-GCM encrypted with ENCRYPTION_SECRET.
+   */
+  saveToken: protectedProcedure
+    .input(z.object({
+      accountId: z.string(),
+      token: z.string().min(1),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user?.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '관리자 권한이 필요합니다' })
+      }
+
+      const encSecret = ctx.encryptionSecret
+      if (!encSecret) {
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'ENCRYPTION_SECRET not configured' })
+      }
+
+      const { encrypted, iv } = await encrypt(input.token, encSecret)
+
+      await ctx.d1
+        .update(metaAdAccounts)
+        .set({ metaAccessToken: encrypted, metaAccessTokenIv: iv })
+        .where(eq(metaAdAccounts.accountId, input.accountId))
+
+      return { success: true }
+    }),
+
+  /**
+   * Delete Meta Access Token for an account.
+   * Admin only.
+   */
+  deleteToken: protectedProcedure
+    .input(z.object({ accountId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user?.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '관리자 권한이 필요합니다' })
+      }
+
+      await ctx.d1
+        .update(metaAdAccounts)
+        .set({ metaAccessToken: null, metaAccessTokenIv: null })
+        .where(eq(metaAdAccounts.accountId, input.accountId))
+
+      return { success: true }
     }),
 })

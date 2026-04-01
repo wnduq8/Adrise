@@ -22,6 +22,7 @@ export interface TRPCContext {
   d1: D1Client
   kv?: KVNamespace
   user: AuthUser | null
+  encryptionSecret?: string
 }
 
 const t = initTRPC.context<TRPCContext>().create()
