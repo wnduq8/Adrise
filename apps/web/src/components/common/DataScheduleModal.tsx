@@ -92,6 +92,30 @@ const SCHEDULE_DATA: ScheduleItem[] = [
     source: '내부 집계',
     description: '캠페인별 일일 예산 대비 소진율을 확인하고 임계치 초과 시 Slack 알림을 발송합니다.',
   },
+  {
+    category: '금일 지출 초기화',
+    name: '전일 금일 지출 데이터 리셋',
+    cycle: '1일 1회',
+    time: '00:05',
+    source: '내부 처리',
+    description: '매일 자정에 금일 지출(today_spend) 데이터를 초기화합니다.',
+  },
+  {
+    category: '경쟁사 광고',
+    name: '경쟁 브랜드 광고 소재 수집',
+    cycle: '1일 1회',
+    time: '06:00',
+    source: 'Apify (Meta Ad Library)',
+    description: '등록된 경쟁 브랜드의 광고 소재를 Meta Ad Library에서 수집합니다.',
+  },
+  {
+    category: '미디어 캐싱',
+    name: '영상·이미지 R2 캐싱',
+    cycle: '1일 1회',
+    time: '06:00 (수집 완료 후)',
+    source: 'Meta CDN → R2',
+    description: 'Meta CDN URL 만료에 대비하여 영상/이미지를 R2에 캐싱합니다.',
+  },
 ]
 
 function getCycleColor(cycle: string): 'error' | 'warning' | 'info' | 'success' | 'default' {
