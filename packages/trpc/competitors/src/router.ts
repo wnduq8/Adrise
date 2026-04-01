@@ -100,11 +100,6 @@ export const competitorsRouter = router({
       if (input.dateEnd) conditions.push(sql`${competitorAds.adStartDate} <= ${input.dateEnd}`)
       if (input.search) conditions.push(sql`${competitorAds.body} LIKE ${'%' + input.search + '%'}`)
 
-      const countRow = await ctx.d1
-        .select({ count: sql<number>`COUNT(*)` })
-        .from(competitorAds)
-        .where(and(...conditions))
-
       const rows = await ctx.d1
         .select()
         .from(competitorAds)
@@ -116,14 +111,10 @@ export const competitorsRouter = router({
         .limit(input.limit)
         .offset(input.offset)
 
-      const totalCount = countRow[0]?.count ?? 0
-      const nextOffset = input.offset + rows.length
-
       return {
         items: rows,
-        totalCount,
-        hasMore: nextOffset < totalCount,
-        nextOffset: nextOffset < totalCount ? nextOffset : null,
+        hasMore: rows.length >= input.limit,
+        nextOffset: rows.length >= input.limit ? input.offset + rows.length : null,
       }
     }),
 
@@ -148,38 +139,36 @@ export const competitorsRouter = router({
         .from(competitorBrands)
         .where(eq(competitorBrands.accountId, input.accountId))
 
-      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+      if (brands.length === 0) return []
 
-      const stats = []
-      for (const brand of brands) {
-        const totalAds = await ctx.d1
-          .select({ count: sql<number>`COUNT(*)` })
-          .from(competitorAds)
-          .where(eq(competitorAds.brandId, brand.id))
+      const brandIds = brands.map((b) => b.id)
 
-        const activeAds = await ctx.d1
-          .select({ count: sql<number>`COUNT(*)` })
-          .from(competitorAds)
-          .where(and(eq(competitorAds.brandId, brand.id), eq(competitorAds.isActive, true)))
+      // 단일 GROUP BY 쿼리로 모든 브랜드 통계 집계 (3N → 1 쿼리)
+      const adStats = await ctx.d1
+        .select({
+          brandId: competitorAds.brandId,
+          total: sql<number>`COUNT(*)`,
+          totalActive: sql<number>`SUM(CASE WHEN ${competitorAds.isActive} THEN 1 ELSE 0 END)`,
+          lastCollectedAt: sql<string | null>`MAX(${competitorAds.lastSeenAt})`,
+        })
+        .from(competitorAds)
+        .where(inArray(competitorAds.brandId, brandIds))
+        .groupBy(competitorAds.brandId)
 
-        const lastSeen = await ctx.d1
-          .select({ maxSeen: sql<string | null>`MAX(${competitorAds.lastSeenAt})` })
-          .from(competitorAds)
-          .where(eq(competitorAds.brandId, brand.id))
+      const statsMap = new Map(adStats.map((s) => [s.brandId, s]))
 
-        const total = totalAds[0]?.count ?? 0
-        const active = activeAds[0]?.count ?? 0
-
-        stats.push({
+      return brands.map((brand) => {
+        const s = statsMap.get(brand.id)
+        const total = s?.total ?? 0
+        const active = s?.totalActive ?? 0
+        return {
           brand,
           total,
           totalActive: active,
           totalInactive: total - active,
-          lastCollectedAt: lastSeen[0]?.maxSeen ?? null,
-        })
-      }
-
-      return stats
+          lastCollectedAt: s?.lastCollectedAt ?? null,
+        }
+      })
     }),
 
   getAdTrend: protectedProcedure
@@ -265,13 +254,6 @@ export const competitorsRouter = router({
     }))
     .query(async ({ ctx, input }) => {
       const userId = ctx.user!.userId
-      const countRow = await ctx.d1
-        .select({ count: sql<number>`COUNT(*)` })
-        .from(competitorAdFavorites)
-        .where(and(
-          eq(competitorAdFavorites.userId, userId),
-          eq(competitorAdFavorites.accountId, input.accountId),
-        ))
 
       const favRows = await ctx.d1
         .select()
@@ -284,15 +266,8 @@ export const competitorsRouter = router({
         .limit(input.limit)
         .offset(input.offset)
 
-      const totalCount = countRow[0]?.count ?? 0
-
       if (favRows.length === 0) {
-        return {
-          items: [],
-          totalCount,
-          hasMore: false,
-          nextOffset: null,
-        }
+        return { items: [], hasMore: false, nextOffset: null }
       }
 
       const adIds = favRows.map((f) => f.adId)
@@ -310,13 +285,10 @@ export const competitorsRouter = router({
         })
         .filter(Boolean)
 
-      const nextOffset = input.offset + favRows.length
-
       return {
         items,
-        totalCount,
-        hasMore: nextOffset < totalCount,
-        nextOffset: nextOffset < totalCount ? nextOffset : null,
+        hasMore: favRows.length >= input.limit,
+        nextOffset: favRows.length >= input.limit ? input.offset + favRows.length : null,
       }
     }),
 })

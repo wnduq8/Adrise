@@ -64,6 +64,7 @@ export const dailyInsights = sqliteTable('daily_insights', {
   accountDateIdx: index('idx_di_account').on(table.accountId, table.dateStart),
   campaignDateIdx: index('idx_di_campaign').on(table.campaignId, table.dateStart),
   levelDateIdx: index('idx_di_level').on(table.level, table.dateStart),
+  adLevelDateIdx: index('idx_di_ad_level_date').on(table.adId, table.level, table.dateStart),
 }))
 
 export type DailyInsight = typeof dailyInsights.$inferSelect

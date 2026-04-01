@@ -1,4 +1,4 @@
-import { sqliteTable, text, real } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, real, index } from 'drizzle-orm/sqlite-core'
 import { sql } from 'drizzle-orm'
 import { metaAdAccounts } from './meta-ad-accounts'
 
@@ -23,7 +23,9 @@ export const campaigns = sqliteTable('campaigns', {
   createdTime: text('created_time'),
   updatedTime: text('updated_time'),
   syncedAt: text('synced_at').default(sql`(datetime('now'))`),
-})
+}, (table) => ({
+  idx_camp_account: index('idx_camp_account').on(table.accountId),
+}))
 
 export type Campaign = typeof campaigns.$inferSelect
 export type NewCampaign = typeof campaigns.$inferInsert

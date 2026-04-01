@@ -1,4 +1,4 @@
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, index } from 'drizzle-orm/sqlite-core'
 import { sql } from 'drizzle-orm'
 import { metaAdAccounts } from './meta-ad-accounts'
 
@@ -23,7 +23,10 @@ export const adCreatives = sqliteTable('ad_creatives', {
   r2ImageUrl: text('r2_image_url'),
   r2ThumbnailUrl: text('r2_thumbnail_url'),
   syncedAt: text('synced_at').default(sql`(datetime('now'))`),
-})
+}, (table) => ({
+  idx_ac_video: index('idx_ac_video').on(table.videoId),
+  idx_ac_account: index('idx_ac_account').on(table.accountId),
+}))
 
 export type AdCreative = typeof adCreatives.$inferSelect
 export type NewAdCreative = typeof adCreatives.$inferInsert

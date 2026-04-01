@@ -221,7 +221,6 @@ function GalleryTab({accountId}: {accountId: string}) {
   const queryClient = useQueryClient();
   const [offset, setOffset] = useState(0);
   const [accumulated, setAccumulated] = useState<any[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [favoriteSnack, setFavoriteSnack] = useState<{open: boolean; message: string}>({
     open: false,
@@ -241,7 +240,7 @@ function GalleryTab({accountId}: {accountId: string}) {
   const filterKey = `${accountId}-${routeSearch.brands.join(",")}-${mediaType}-${activeOnly}-${searchTerm}-${sortBy}`;
   const lastDataRef = useRef<{
     items: any[];
-    totalCount: number;
+
     hasMore: boolean;
     nextOffset: number | null;
   } | null>(null);
@@ -249,7 +248,6 @@ function GalleryTab({accountId}: {accountId: string}) {
   useEffect(() => {
     setAccumulated([]);
     setOffset(0);
-    setTotalCount(0);
     setHasMore(true);
     lastDataRef.current = null;
   }, [filterKey]);
@@ -306,7 +304,7 @@ function GalleryTab({accountId}: {accountId: string}) {
         return [...prev, ...data.items.filter((a: any) => !seen.has(a.id))];
       });
     }
-    setTotalCount(data.totalCount);
+
     setHasMore(data.hasMore);
   }, [adsQuery.data, offset]);
 
@@ -574,7 +572,7 @@ function GalleryTab({accountId}: {accountId: string}) {
         }}
       >
         <Typography sx={{fontSize: "0.75rem", fontWeight: 600}}>
-          총 {totalCount.toLocaleString("ko-KR")}개 중 {allAds.length.toLocaleString("ko-KR")}개 표시
+          {allAds.length.toLocaleString("ko-KR")}개 표시
         </Typography>
         <Box sx={{display: "flex", gap: 0.5, flexWrap: "wrap"}}>
           {activeFilterLabels.length > 0 ? activeFilterLabels.map((label) => (
@@ -708,7 +706,6 @@ function FavoritesTab({
   const queryClient = useQueryClient();
   const [offset, setOffset] = useState(0);
   const [accumulated, setAccumulated] = useState<any[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [favoriteSnack, setFavoriteSnack] = useState<{
     open: boolean;
@@ -718,7 +715,7 @@ function FavoritesTab({
   const selectedAdId = routeSearch.ad;
   const lastDataRef = useRef<{
     items: any[];
-    totalCount: number;
+
     hasMore: boolean;
     nextOffset: number | null;
   } | null>(null);
@@ -726,7 +723,6 @@ function FavoritesTab({
   useEffect(() => {
     setAccumulated([]);
     setOffset(0);
-    setTotalCount(0);
     setHasMore(true);
     lastDataRef.current = null;
   }, [accountId]);
@@ -764,7 +760,7 @@ function FavoritesTab({
         return [...prev, ...data.items.filter((item: any) => !seen.has(item.id))];
       });
     }
-    setTotalCount(data.totalCount);
+
     setHasMore(data.hasMore);
   }, [favoritesQuery.data, offset]);
 
@@ -850,7 +846,7 @@ function FavoritesTab({
             }}
           >
             <Typography sx={{fontSize: "0.75rem", fontWeight: 600}}>
-              총 {totalCount.toLocaleString("ko-KR")}개 중 {favoriteAds.length.toLocaleString("ko-KR")}개 표시
+              {favoriteAds.length.toLocaleString("ko-KR")}개 표시
             </Typography>
             <Chip
               label="저장순 정렬"

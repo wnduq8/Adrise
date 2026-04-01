@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real, primaryKey } from 'drizzle-orm/sqlite-core'
+import { sqliteTable, text, integer, real, primaryKey, index } from 'drizzle-orm/sqlite-core'
 import { sql } from 'drizzle-orm'
 
 /** @see docs/api.md — 실시간 당일 지출 현황 */
@@ -15,6 +15,7 @@ export const todaySpend = sqliteTable('today_spend', {
   syncedAt: text('synced_at').default(sql`(datetime('now'))`),
 }, (table) => ({
   pk: primaryKey({ columns: [table.accountId, table.campaignId] }),
+  idx_ts_account: index('idx_ts_account').on(table.accountId),
 }))
 
 export type TodaySpend = typeof todaySpend.$inferSelect

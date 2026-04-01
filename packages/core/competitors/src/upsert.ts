@@ -1,4 +1,4 @@
-import { eq, and, notInArray } from 'drizzle-orm'
+import { eq, and, inArray } from 'drizzle-orm'
 import { type D1Client, competitorAds, type CompetitorBrand } from '@egnis/infra-d1'
 import type { ApifyAdItem } from './types'
 
@@ -25,11 +25,13 @@ function detectMediaType(item: ApifyAdItem): string {
   return 'text'
 }
 
+const BATCH_SIZE = 90
+
 /**
  * Apify 결과를 D1에 upsert.
- * - libraryId 기준 중복 체크
- * - 기존: lastSeenAt 갱신 + 변경 감지 (body, ctaLink, isActive)
- * - 신규: INSERT
+ * - 배치 SELECT로 기존 존재 여부 확인 (2N → N+2 쿼리 최적화)
+ * - 신규: 배치 INSERT
+ * - 기존: 개별 UPDATE (SQL에 배치 UPDATE 없음)
  */
 export async function upsertCompetitorAds(
   d1: D1Client,
@@ -37,61 +39,79 @@ export async function upsertCompetitorAds(
   brands: CompetitorBrand[],
   accountId: string,
 ): Promise<{ inserted: number; updated: number }> {
-  let inserted = 0
-  let updated = 0
   const now = new Date().toISOString()
 
-  for (const item of items) {
-    if (!item.libraryID) continue
+  // 유효 아이템 필터 + 브랜드 매핑
+  const validItems = items
+    .filter((item) => item.libraryID)
+    .map((item) => ({
+      item,
+      brand: brands.find((b) => b.keyword === item.keyword),
+    }))
+    .filter((v) => v.brand)
 
-    const brand = brands.find((b) => b.keyword === item.keyword)
-    if (!brand) continue
+  if (validItems.length === 0) return { inserted: 0, updated: 0 }
 
-    const existing = await d1
-      .select({ id: competitorAds.id })
+  // 배치 SELECT: 기존 libraryId 존재 여부 확인
+  const allLibraryIds = validItems.map((v) => v.item.libraryID)
+  const existingSet = new Set<string>()
+  for (let i = 0; i < allLibraryIds.length; i += BATCH_SIZE) {
+    const batch = allLibraryIds.slice(i, i + BATCH_SIZE)
+    const rows = await d1
+      .select({ libraryId: competitorAds.libraryId })
       .from(competitorAds)
-      .where(eq(competitorAds.libraryId, item.libraryID))
-      .limit(1)
+      .where(inArray(competitorAds.libraryId, batch))
+    for (const r of rows) existingSet.add(r.libraryId)
+  }
 
-    if (existing.length > 0) {
-      await d1
-        .update(competitorAds)
-        .set({
-          lastSeenAt: now,
-          isActive: item.isActive,
-          body: item.body,
-          ctaLink: item.ctaLink,
-        })
-        .where(eq(competitorAds.libraryId, item.libraryID))
-      updated++
-    } else {
-      await d1.insert(competitorAds).values({
-        libraryId: item.libraryID,
-        brandId: brand.id,
-        accountId,
-        brandName: item.brand,
-        brandImg: item.brandImg,
-        body: item.body,
-        ctaLink: item.ctaLink,
-        platforms: JSON.stringify(item.platforms),
-        images: JSON.stringify(item.images),
-        videos: JSON.stringify(item.videos),
-        mediaType: detectMediaType(item),
-        adStartDate: parseAdStartDate(item.startDate),
-        isActive: item.isActive,
-        firstSeenAt: now,
-        lastSeenAt: now,
-      })
-      inserted++
+  // 분리: 신규 vs 기존
+  const toInsert = validItems.filter((v) => !existingSet.has(v.item.libraryID))
+  const toUpdate = validItems.filter((v) => existingSet.has(v.item.libraryID))
+
+  // 배치 INSERT
+  if (toInsert.length > 0) {
+    const values = toInsert.map((v) => ({
+      libraryId: v.item.libraryID,
+      brandId: v.brand!.id,
+      accountId,
+      brandName: v.item.brand,
+      brandImg: v.item.brandImg,
+      body: v.item.body,
+      ctaLink: v.item.ctaLink,
+      platforms: JSON.stringify(v.item.platforms),
+      images: JSON.stringify(v.item.images),
+      videos: JSON.stringify(v.item.videos),
+      mediaType: detectMediaType(v.item),
+      adStartDate: parseAdStartDate(v.item.startDate),
+      isActive: v.item.isActive,
+      firstSeenAt: now,
+      lastSeenAt: now,
+    }))
+    // D1 100-param 제한 회피: 청크별 INSERT
+    for (let i = 0; i < values.length; i += 5) {
+      await d1.insert(competitorAds).values(values.slice(i, i + 5))
     }
   }
 
-  return { inserted, updated }
+  // 개별 UPDATE (배치 불가)
+  for (const v of toUpdate) {
+    await d1
+      .update(competitorAds)
+      .set({
+        lastSeenAt: now,
+        isActive: v.item.isActive,
+        body: v.item.body,
+        ctaLink: v.item.ctaLink,
+      })
+      .where(eq(competitorAds.libraryId, v.item.libraryID))
+  }
+
+  return { inserted: toInsert.length, updated: toUpdate.length }
 }
 
 /**
  * 이번 수집에서 사라진 광고를 비활성 처리.
- * 기존에 active였지만 이번 결과에 없는 광고 → isActive=false, becameInactiveAt 기록.
+ * 전체 브랜드 active 광고를 한번에 조회 → missing 판별 → 청크별 배치 UPDATE.
  */
 export async function markMissingAsInactive(
   d1: D1Client,
@@ -99,36 +119,36 @@ export async function markMissingAsInactive(
   items: ApifyAdItem[],
 ): Promise<number> {
   const brandIds = brands.map((b) => b.id)
-  const collectedLibraryIds = items.map((i) => i.libraryID).filter(Boolean)
-
   if (brandIds.length === 0) return 0
 
+  const collectedSet = new Set(items.map((i) => i.libraryID).filter(Boolean))
   const now = new Date().toISOString()
-  let marked = 0
 
-  // 브랜드별로 처리 (D1 100-param 제한 회피)
-  for (const brandId of brandIds) {
-    const activeAds = await d1
-      .select({ id: competitorAds.id, libraryId: competitorAds.libraryId })
-      .from(competitorAds)
-      .where(
-        and(
-          eq(competitorAds.brandId, brandId),
-          eq(competitorAds.isActive, true),
-        ),
-      )
+  // 전체 브랜드 active 광고 한번에 조회 (N+M → 1 쿼리)
+  const activeAds = await d1
+    .select({ id: competitorAds.id, libraryId: competitorAds.libraryId })
+    .from(competitorAds)
+    .where(
+      and(
+        inArray(competitorAds.brandId, brandIds),
+        eq(competitorAds.isActive, true),
+      ),
+    )
 
-    const collectedSet = new Set(collectedLibraryIds)
-    const missingAds = activeAds.filter((a) => !collectedSet.has(a.libraryId))
+  const missingIds = activeAds
+    .filter((a) => !collectedSet.has(a.libraryId))
+    .map((a) => a.id)
 
-    for (const ad of missingAds) {
-      await d1
-        .update(competitorAds)
-        .set({ isActive: false, becameInactiveAt: now })
-        .where(eq(competitorAds.id, ad.id))
-      marked++
-    }
+  if (missingIds.length === 0) return 0
+
+  // 청크별 배치 UPDATE (D1 100-param 제한 회피)
+  for (let i = 0; i < missingIds.length; i += BATCH_SIZE) {
+    const chunk = missingIds.slice(i, i + BATCH_SIZE)
+    await d1
+      .update(competitorAds)
+      .set({ isActive: false, becameInactiveAt: now })
+      .where(inArray(competitorAds.id, chunk))
   }
 
-  return marked
+  return missingIds.length
 }
