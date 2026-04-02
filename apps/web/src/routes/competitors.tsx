@@ -94,11 +94,13 @@ function parsePositiveInts(value: unknown): number[] {
       ? value.split(",")
       : [];
 
-  return [...new Set(
-    rawValues
-      .map((item) => Number(item))
-      .filter((item) => Number.isInteger(item) && item > 0),
-  )];
+  return [
+    ...new Set(
+      rawValues
+        .map((item) => Number(item))
+        .filter((item) => Number.isInteger(item) && item > 0),
+    ),
+  ];
 }
 
 function parseTab(value: unknown): CompetitorsTab {
@@ -191,7 +193,7 @@ function CompetitorsPage() {
       >
         <Tab label="소재 갤러리" />
         <Tab label="즐겨찾기" />
-        <Tab label="브랜드 설정" />
+        {/* <Tab label="브랜드 설정" /> */}
       </Tabs>
       {search.tab === 0 && <GalleryTab accountId={accountId} />}
       {search.tab === 1 && (
@@ -222,7 +224,10 @@ function GalleryTab({accountId}: {accountId: string}) {
   const [offset, setOffset] = useState(0);
   const [accumulated, setAccumulated] = useState<any[]>([]);
   const [hasMore, setHasMore] = useState(true);
-  const [favoriteSnack, setFavoriteSnack] = useState<{open: boolean; message: string}>({
+  const [favoriteSnack, setFavoriteSnack] = useState<{
+    open: boolean;
+    message: string;
+  }>({
     open: false,
     message: "",
   });
@@ -252,15 +257,18 @@ function GalleryTab({accountId}: {accountId: string}) {
     lastDataRef.current = null;
   }, [filterKey]);
 
-  const updateRouteSearch = useCallback((
-    updater: (prev: CompetitorsSearch) => CompetitorsSearch,
-    replace = true,
-  ) => {
-    navigate({
-      replace,
-      search: (prev) => updater(prev as CompetitorsSearch),
-    });
-  }, [navigate]);
+  const updateRouteSearch = useCallback(
+    (
+      updater: (prev: CompetitorsSearch) => CompetitorsSearch,
+      replace = true,
+    ) => {
+      navigate({
+        replace,
+        search: (prev) => updater(prev as CompetitorsSearch),
+      });
+    },
+    [navigate],
+  );
 
   const statsQuery = useQuery({
     ...trpc.competitors.getBrandStats.queryOptions({accountId}),
@@ -319,13 +327,20 @@ function GalleryTab({accountId}: {accountId: string}) {
     enabled: adIds.length > 0,
     staleTime: 30_000,
   });
-  const favoriteSet = useMemo(() => new Set(favCheckQuery.data ?? []), [favCheckQuery.data]);
+  const favoriteSet = useMemo(
+    () => new Set(favCheckQuery.data ?? []),
+    [favCheckQuery.data],
+  );
 
   const toggleFavMutation = useMutation({
     ...trpc.competitors.toggleFavorite.mutationOptions(),
     onSuccess: (data) => {
-      queryClient.invalidateQueries({queryKey: [["competitors", "checkFavorites"]]});
-      queryClient.invalidateQueries({queryKey: [["competitors", "listFavorites"]]});
+      queryClient.invalidateQueries({
+        queryKey: [["competitors", "checkFavorites"]],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [["competitors", "listFavorites"]],
+      });
       setFavoriteSnack({
         open: true,
         message: data.favorited
@@ -346,18 +361,21 @@ function GalleryTab({accountId}: {accountId: string}) {
     enabled: !!selectedAdId,
   });
 
-  const handleBrandToggle = useCallback((brandId: number) => {
-    updateRouteSearch((prev) => {
-      const next = new Set(prev.brands);
-      if (next.has(brandId)) next.delete(brandId);
-      else next.add(brandId);
-      return {
-        ...prev,
-        brands: [...next].sort((a, b) => a - b),
-        ad: null,
-      };
-    });
-  }, [updateRouteSearch]);
+  const handleBrandToggle = useCallback(
+    (brandId: number) => {
+      updateRouteSearch((prev) => {
+        const next = new Set(prev.brands);
+        if (next.has(brandId)) next.delete(brandId);
+        else next.add(brandId);
+        return {
+          ...prev,
+          brands: [...next].sort((a, b) => a - b),
+          ad: null,
+        };
+      });
+    },
+    [updateRouteSearch],
+  );
 
   const handleSelectAll = useCallback(() => {
     updateRouteSearch((prev) => ({
@@ -381,8 +399,10 @@ function GalleryTab({accountId}: {accountId: string}) {
 
   const activeFilterLabels = useMemo(() => {
     const labels: string[] = [];
-    if (routeSearch.brands.length > 0) labels.push(`브랜드 ${routeSearch.brands.length}개`);
-    if (mediaType !== "all") labels.push(mediaType === "video" ? "영상" : "이미지");
+    if (routeSearch.brands.length > 0)
+      labels.push(`브랜드 ${routeSearch.brands.length}개`);
+    if (mediaType !== "all")
+      labels.push(mediaType === "video" ? "영상" : "이미지");
     if (!activeOnly) labels.push("전체 상태");
     if (searchTerm.trim()) labels.push(`검색: ${searchTerm.trim()}`);
     if (sortBy === "oldest") labels.push("오래된순");
@@ -471,11 +491,13 @@ function GalleryTab({accountId}: {accountId: string}) {
               size="small"
               variant={mediaType === t ? "filled" : "outlined"}
               color={mediaType === t ? "primary" : "default"}
-              onClick={() => updateRouteSearch((prev) => ({
-                ...prev,
-                media: t,
-                ad: null,
-              }))}
+              onClick={() =>
+                updateRouteSearch((prev) => ({
+                  ...prev,
+                  media: t,
+                  ad: null,
+                }))
+              }
               sx={{fontSize: "0.6875rem", height: 26}}
             />
           ))}
@@ -487,22 +509,26 @@ function GalleryTab({accountId}: {accountId: string}) {
           size="small"
           variant="outlined"
           color={activeOnly ? "success" : "default"}
-          onClick={() => updateRouteSearch((prev) => ({
-            ...prev,
-            active: !prev.active,
-            ad: null,
-          }))}
+          onClick={() =>
+            updateRouteSearch((prev) => ({
+              ...prev,
+              active: !prev.active,
+              ad: null,
+            }))
+          }
           sx={{fontSize: "0.6875rem", height: 26}}
         />
 
         {/* Sort */}
         <Select
           value={sortBy}
-          onChange={(e) => updateRouteSearch((prev) => ({
-            ...prev,
-            sort: e.target.value as SortBy,
-            ad: null,
-          }))}
+          onChange={(e) =>
+            updateRouteSearch((prev) => ({
+              ...prev,
+              sort: e.target.value as SortBy,
+              ad: null,
+            }))
+          }
           size="small"
           sx={{
             "& .MuiSelect-select": {py: 0.5, fontSize: "0.75rem"},
@@ -523,11 +549,13 @@ function GalleryTab({accountId}: {accountId: string}) {
           placeholder="광고 카피 검색..."
           size="small"
           value={searchTerm}
-          onChange={(e) => updateRouteSearch((prev) => ({
-            ...prev,
-            q: e.target.value,
-            ad: null,
-          }))}
+          onChange={(e) =>
+            updateRouteSearch((prev) => ({
+              ...prev,
+              q: e.target.value,
+              ad: null,
+            }))
+          }
           slotProps={{
             htmlInput: {
               "aria-label": "경쟁사 광고 카피 검색",
@@ -576,15 +604,17 @@ function GalleryTab({accountId}: {accountId: string}) {
           {allAds.length.toLocaleString("ko-KR")}개 표시
         </Typography>
         <Box sx={{display: "flex", gap: 0.5, flexWrap: "wrap"}}>
-          {activeFilterLabels.length > 0 ? activeFilterLabels.map((label) => (
-            <Chip
-              key={label}
-              label={label}
-              size="small"
-              variant="outlined"
-              sx={{fontSize: "0.625rem", height: 22}}
-            />
-          )) : (
+          {activeFilterLabels.length > 0 ? (
+            activeFilterLabels.map((label) => (
+              <Chip
+                key={label}
+                label={label}
+                size="small"
+                variant="outlined"
+                sx={{fontSize: "0.625rem", height: 22}}
+              />
+            ))
+          ) : (
             <Chip
               label="기본 필터"
               size="small"
@@ -635,10 +665,15 @@ function GalleryTab({accountId}: {accountId: string}) {
                 ad={ad}
                 isFavorited={favoriteSet.has(ad.id)}
                 onToggleFavorite={() => toggleFavMutation.mutate({adId: ad.id})}
-                onClick={() => updateRouteSearch((prev) => ({
-                  ...prev,
-                  ad: ad.id,
-                }), false)}
+                onClick={() =>
+                  updateRouteSearch(
+                    (prev) => ({
+                      ...prev,
+                      ad: ad.id,
+                    }),
+                    false,
+                  )
+                }
               />
             ))}
           </Box>
@@ -678,9 +713,13 @@ function GalleryTab({accountId}: {accountId: string}) {
       <AdDetailDrawer
         ad={detailQuery.data ?? null}
         open={!!selectedAdId}
-        onClose={() => updateRouteSearch((prev) => ({...prev, ad: null}), false)}
+        onClose={() =>
+          updateRouteSearch((prev) => ({...prev, ad: null}), false)
+        }
         isFavorited={selectedAdId ? favoriteSet.has(selectedAdId) : false}
-        onToggleFavorite={() => selectedAdId && toggleFavMutation.mutate({adId: selectedAdId})}
+        onToggleFavorite={() =>
+          selectedAdId && toggleFavMutation.mutate({adId: selectedAdId})
+        }
       />
       <Snackbar
         open={favoriteSnack.open}
@@ -728,15 +767,18 @@ function FavoritesTab({
     lastDataRef.current = null;
   }, [accountId]);
 
-  const updateRouteSearch = useCallback((
-    updater: (prev: CompetitorsSearch) => CompetitorsSearch,
-    replace = false,
-  ) => {
-    navigate({
-      replace,
-      search: (prev) => updater(prev as CompetitorsSearch),
-    });
-  }, [navigate]);
+  const updateRouteSearch = useCallback(
+    (
+      updater: (prev: CompetitorsSearch) => CompetitorsSearch,
+      replace = false,
+    ) => {
+      navigate({
+        replace,
+        search: (prev) => updater(prev as CompetitorsSearch),
+      });
+    },
+    [navigate],
+  );
 
   const favoritesQuery = useQuery({
     ...trpc.competitors.listFavorites.queryOptions({
@@ -758,7 +800,10 @@ function FavoritesTab({
     } else {
       setAccumulated((prev) => {
         const seen = new Set(prev.map((item) => item.id));
-        return [...prev, ...data.items.filter((item: any) => !seen.has(item.id))];
+        return [
+          ...prev,
+          ...data.items.filter((item: any) => !seen.has(item.id)),
+        ];
       });
     }
 
@@ -774,8 +819,12 @@ function FavoritesTab({
   const toggleFavMutation = useMutation({
     ...trpc.competitors.toggleFavorite.mutationOptions(),
     onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({queryKey: [["competitors", "checkFavorites"]]});
-      queryClient.invalidateQueries({queryKey: [["competitors", "listFavorites"]]});
+      queryClient.invalidateQueries({
+        queryKey: [["competitors", "checkFavorites"]],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [["competitors", "listFavorites"]],
+      });
       if (selectedAdId === variables.adId) {
         updateRouteSearch((prev) => ({...prev, ad: null}), false);
       }
@@ -876,10 +925,15 @@ function FavoritesTab({
                 ad={ad}
                 isFavorited={favoriteSet.has(ad.id)}
                 onToggleFavorite={() => toggleFavMutation.mutate({adId: ad.id})}
-                onClick={() => updateRouteSearch((prev) => ({
-                  ...prev,
-                  ad: ad.id,
-                }), false)}
+                onClick={() =>
+                  updateRouteSearch(
+                    (prev) => ({
+                      ...prev,
+                      ad: ad.id,
+                    }),
+                    false,
+                  )
+                }
               />
             ))}
           </Box>
@@ -905,7 +959,9 @@ function FavoritesTab({
       <AdDetailDrawer
         ad={detailQuery.data ?? null}
         open={!!selectedAdId}
-        onClose={() => updateRouteSearch((prev) => ({...prev, ad: null}), false)}
+        onClose={() =>
+          updateRouteSearch((prev) => ({...prev, ad: null}), false)
+        }
         isFavorited={selectedAdId ? favoriteSet.has(selectedAdId) : false}
         onToggleFavorite={() =>
           selectedAdId && toggleFavMutation.mutate({adId: selectedAdId})
@@ -916,19 +972,25 @@ function FavoritesTab({
         autoHideDuration={4000}
         onClose={() => setFavoriteSnack((prev) => ({...prev, open: false}))}
         message={favoriteSnack.message}
-        action={favoriteSnack.undoAdId ? (
-          <Button
-            color="secondary"
-            size="small"
-            onClick={() => {
-              const adId = favoriteSnack.undoAdId;
-              setFavoriteSnack((prev) => ({...prev, open: false, undoAdId: null}));
-              if (adId) toggleFavMutation.mutate({adId});
-            }}
-          >
-            실행 취소
-          </Button>
-        ) : undefined}
+        action={
+          favoriteSnack.undoAdId ? (
+            <Button
+              color="secondary"
+              size="small"
+              onClick={() => {
+                const adId = favoriteSnack.undoAdId;
+                setFavoriteSnack((prev) => ({
+                  ...prev,
+                  open: false,
+                  undoAdId: null,
+                }));
+                if (adId) toggleFavMutation.mutate({adId});
+              }}
+            >
+              실행 취소
+            </Button>
+          ) : undefined
+        }
         anchorOrigin={{vertical: "bottom", horizontal: "center"}}
       />
     </Box>
@@ -964,10 +1026,14 @@ interface AdCardProps {
 
 function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
   const [skipClick, setSkipClick] = useState(false);
-  const skipTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const skipTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
 
   useEffect(() => {
-    return () => { if (skipTimerRef.current) clearTimeout(skipTimerRef.current); };
+    return () => {
+      if (skipTimerRef.current) clearTimeout(skipTimerRef.current);
+    };
   }, []);
   const [shareLoading, setShareLoading] = useState(false);
   const [snackOpen, setSnackOpen] = useState(false);
@@ -1064,12 +1130,15 @@ function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
     }
   }, []);
 
-  const handleCardKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      handleCardClick();
-    }
-  }, [handleCardClick]);
+  const handleCardKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        handleCardClick();
+      }
+    },
+    [handleCardClick],
+  );
 
   return (
     <Card
@@ -1135,13 +1204,18 @@ function AdCard({ad, onClick, isFavorited, onToggleFavorite}: AdCardProps) {
           </Typography>
           <IconButton
             size="small"
-            onClick={(e) => { e.stopPropagation(); onToggleFavorite?.(); }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavorite?.();
+            }}
             aria-label={isFavorited ? "즐겨찾기 해제" : "즐겨찾기 추가"}
             sx={{p: 0.25}}
           >
-            {isFavorited
-              ? <StarIcon sx={{fontSize: 16, color: "#FBBF24"}} />
-              : <StarBorderIcon sx={{fontSize: 16, color: "text.disabled"}} />}
+            {isFavorited ? (
+              <StarIcon sx={{fontSize: 16, color: "#FBBF24"}} />
+            ) : (
+              <StarBorderIcon sx={{fontSize: 16, color: "text.disabled"}} />
+            )}
           </IconButton>
           <Tooltip title="공유 링크 복사" arrow>
             <IconButton
@@ -1349,7 +1423,9 @@ function AdDetailDrawer({
       anchor="right"
       open={open}
       onClose={onClose}
-      PaperProps={{sx: {width: {xs: "100%", sm: 440}, overscrollBehavior: "contain"}}}
+      PaperProps={{
+        sx: {width: {xs: "100%", sm: 440}, overscrollBehavior: "contain"},
+      }}
     >
       {ad && (
         <Box sx={{display: "flex", flexDirection: "column", height: "100%"}}>
@@ -1368,7 +1444,9 @@ function AdDetailDrawer({
               borderColor: "divider",
             }}
           >
-            <Box sx={{display: "flex", alignItems: "center", gap: 1, minWidth: 0}}>
+            <Box
+              sx={{display: "flex", alignItems: "center", gap: 1, minWidth: 0}}
+            >
               {ad.brandImg && (
                 <Avatar src={ad.brandImg} sx={{width: 28, height: 28}} />
               )}
@@ -1376,7 +1454,9 @@ function AdDetailDrawer({
                 <Typography sx={{fontSize: "0.9375rem", fontWeight: 700}}>
                   {ad.brandName}
                 </Typography>
-                <Box sx={{display: "flex", gap: 0.5, flexWrap: "wrap", mt: 0.5}}>
+                <Box
+                  sx={{display: "flex", gap: 0.5, flexWrap: "wrap", mt: 0.5}}
+                >
                   <Chip
                     label={ad.isActive ? "활성" : "종료"}
                     size="small"
@@ -1392,7 +1472,11 @@ function AdDetailDrawer({
                       sx={{fontSize: "0.625rem", height: 20}}
                     />
                   )}
-                  {formatLifespanLabel(ad.adStartDate, ad.becameInactiveAt, ad.isActive) && (
+                  {formatLifespanLabel(
+                    ad.adStartDate,
+                    ad.becameInactiveAt,
+                    ad.isActive,
+                  ) && (
                     <Chip
                       label={`수명 ${formatLifespanLabel(ad.adStartDate, ad.becameInactiveAt, ad.isActive)}`}
                       size="small"
@@ -1410,9 +1494,11 @@ function AdDetailDrawer({
                   onClick={onToggleFavorite}
                   aria-label={isFavorited ? "즐겨찾기 해제" : "즐겨찾기 추가"}
                 >
-                  {isFavorited
-                    ? <StarIcon sx={{fontSize: 20, color: "#FBBF24"}} />
-                    : <StarBorderIcon sx={{fontSize: 20}} />}
+                  {isFavorited ? (
+                    <StarIcon sx={{fontSize: 20, color: "#FBBF24"}} />
+                  ) : (
+                    <StarBorderIcon sx={{fontSize: 20}} />
+                  )}
                 </IconButton>
               </Tooltip>
               <Tooltip title="공유 링크 복사" arrow>
@@ -1429,7 +1515,11 @@ function AdDetailDrawer({
                   )}
                 </IconButton>
               </Tooltip>
-              <IconButton size="small" onClick={onClose} aria-label="상세 패널 닫기">
+              <IconButton
+                size="small"
+                onClick={onClose}
+                aria-label="상세 패널 닫기"
+              >
                 <CloseIcon sx={{fontSize: 20}} />
               </IconButton>
             </Box>
@@ -1592,48 +1682,97 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
     id: number;
     name: string;
   } | null>(null);
-  const [collectingBrands, setCollectingBrands] = useState<Set<number>>(new Set());
-  const [collectSnack, setCollectSnack] = useState<{open: boolean; message: string; severity: "success" | "error"}>({open: false, message: "", severity: "success"});
-  const collectTimers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
+  const [collectingBrands, setCollectingBrands] = useState<Set<number>>(
+    new Set(),
+  );
+  const [collectSnack, setCollectSnack] = useState<{
+    open: boolean;
+    message: string;
+    severity: "success" | "error";
+  }>({open: false, message: "", severity: "success"});
+  const collectTimers = useRef<Map<number, ReturnType<typeof setTimeout>>>(
+    new Map(),
+  );
 
   useEffect(() => {
-    return () => { collectTimers.current.forEach((t) => clearTimeout(t)); };
+    return () => {
+      collectTimers.current.forEach((t) => clearTimeout(t));
+    };
   }, []);
 
-  const handleCollect = useCallback(async (brandId: number, lastCollectedAt: string | null) => {
-    // 6시간 쿨다운 체크
-    if (lastCollectedAt) {
-      const elapsed = Date.now() - new Date(lastCollectedAt).getTime();
-      if (elapsed < COLLECT_COOLDOWN_MS) {
-        const remaining = Math.ceil((COLLECT_COOLDOWN_MS - elapsed) / (60 * 60 * 1000));
-        setCollectSnack({open: true, message: `${remaining}시간 후에 수집할 수 있습니다.`, severity: "error"});
-        return;
+  const handleCollect = useCallback(
+    async (brandId: number, lastCollectedAt: string | null) => {
+      // 6시간 쿨다운 체크
+      if (lastCollectedAt) {
+        const elapsed = Date.now() - new Date(lastCollectedAt).getTime();
+        if (elapsed < COLLECT_COOLDOWN_MS) {
+          const remaining = Math.ceil(
+            (COLLECT_COOLDOWN_MS - elapsed) / (60 * 60 * 1000),
+          );
+          setCollectSnack({
+            open: true,
+            message: `${remaining}시간 후에 수집할 수 있습니다.`,
+            severity: "error",
+          });
+          return;
+        }
       }
-    }
 
-    setCollectingBrands((prev) => new Set(prev).add(brandId));
-    try {
-      const res = await fetch(`/api/competitor-collect/${brandId}`, {method: "POST"});
-      if (res.status === 409) {
-        setCollectSnack({open: true, message: "이미 수집 중입니다.", severity: "error"});
-        setCollectingBrands((prev) => { const next = new Set(prev); next.delete(brandId); return next; });
-        return;
+      setCollectingBrands((prev) => new Set(prev).add(brandId));
+      try {
+        const res = await fetch(`/api/competitor-collect/${brandId}`, {
+          method: "POST",
+        });
+        if (res.status === 409) {
+          setCollectSnack({
+            open: true,
+            message: "이미 수집 중입니다.",
+            severity: "error",
+          });
+          setCollectingBrands((prev) => {
+            const next = new Set(prev);
+            next.delete(brandId);
+            return next;
+          });
+          return;
+        }
+        if (!res.ok) throw new Error("수집 요청 실패");
+        setCollectSnack({
+          open: true,
+          message: "수집이 시작되었습니다. 완료까지 5~10분 소요됩니다.",
+          severity: "success",
+        });
+        // 수집 진행 중 로딩 유지 → 60초 후 해제 + 데이터 갱신
+        const timer = setTimeout(() => {
+          setCollectingBrands((prev) => {
+            const next = new Set(prev);
+            next.delete(brandId);
+            return next;
+          });
+          queryClient.invalidateQueries({
+            queryKey: [["competitors", "getBrandStats"]],
+          });
+          queryClient.invalidateQueries({
+            queryKey: [["competitors", "listAds"]],
+          });
+          collectTimers.current.delete(brandId);
+        }, 60_000);
+        collectTimers.current.set(brandId, timer);
+      } catch {
+        setCollectSnack({
+          open: true,
+          message: "수집 요청에 실패했습니다.",
+          severity: "error",
+        });
+        setCollectingBrands((prev) => {
+          const next = new Set(prev);
+          next.delete(brandId);
+          return next;
+        });
       }
-      if (!res.ok) throw new Error("수집 요청 실패");
-      setCollectSnack({open: true, message: "수집이 시작되었습니다. 완료까지 5~10분 소요됩니다.", severity: "success"});
-      // 수집 진행 중 로딩 유지 → 60초 후 해제 + 데이터 갱신
-      const timer = setTimeout(() => {
-        setCollectingBrands((prev) => { const next = new Set(prev); next.delete(brandId); return next; });
-        queryClient.invalidateQueries({queryKey: [["competitors", "getBrandStats"]]});
-        queryClient.invalidateQueries({queryKey: [["competitors", "listAds"]]});
-        collectTimers.current.delete(brandId);
-      }, 60_000);
-      collectTimers.current.set(brandId, timer);
-    } catch {
-      setCollectSnack({open: true, message: "수집 요청에 실패했습니다.", severity: "error"});
-      setCollectingBrands((prev) => { const next = new Set(prev); next.delete(brandId); return next; });
-    }
-  }, [queryClient]);
+    },
+    [queryClient],
+  );
 
   const brandsQuery = useQuery({
     ...trpc.competitors.listBrands.queryOptions({accountId}),
@@ -1648,8 +1787,12 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
   const addMutation = useMutation({
     ...trpc.competitors.addBrand.mutationOptions(),
     onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: [["competitors", "listBrands"]]});
-      queryClient.invalidateQueries({queryKey: [["competitors", "getBrandStats"]]});
+      queryClient.invalidateQueries({
+        queryKey: [["competitors", "listBrands"]],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [["competitors", "getBrandStats"]],
+      });
       setDialogOpen(false);
     },
   });
@@ -1657,8 +1800,12 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
   const updateMutation = useMutation({
     ...trpc.competitors.updateBrand.mutationOptions(),
     onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: [["competitors", "listBrands"]]});
-      queryClient.invalidateQueries({queryKey: [["competitors", "getBrandStats"]]});
+      queryClient.invalidateQueries({
+        queryKey: [["competitors", "listBrands"]],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [["competitors", "getBrandStats"]],
+      });
       setEditBrand(null);
     },
   });
@@ -1666,17 +1813,26 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
   const deleteMutation = useMutation({
     ...trpc.competitors.deleteBrand.mutationOptions(),
     onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: [["competitors", "listBrands"]]});
-      queryClient.invalidateQueries({queryKey: [["competitors", "getBrandStats"]]});
+      queryClient.invalidateQueries({
+        queryKey: [["competitors", "listBrands"]],
+      });
+      queryClient.invalidateQueries({
+        queryKey: [["competitors", "getBrandStats"]],
+      });
       queryClient.invalidateQueries({queryKey: [["competitors", "listAds"]]});
-      queryClient.invalidateQueries({queryKey: [["competitors", "checkFavorites"]]});
+      queryClient.invalidateQueries({
+        queryKey: [["competitors", "checkFavorites"]],
+      });
       setDeleteTarget(null);
     },
   });
 
   const brands = brandsQuery.data ?? [];
   const statsMap = useMemo(() => {
-    const map = new Map<number, {totalActive: number; total: number; lastCollectedAt: string | null}>();
+    const map = new Map<
+      number,
+      {totalActive: number; total: number; lastCollectedAt: string | null}
+    >();
     for (const s of statsQuery.data ?? []) map.set(s.brand.id, s);
     return map;
   }, [statsQuery.data]);
@@ -1803,8 +1959,16 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
                       <TableCell align="right" sx={{fontSize: "0.75rem"}}>
                         {stat?.totalActive ?? "-"}
                       </TableCell>
-                      <TableCell sx={{fontSize: "0.6875rem", color: "text.secondary", whiteSpace: "nowrap"}}>
-                        {stat?.lastCollectedAt ? dayjs(stat.lastCollectedAt).format("M.D HH:mm") : "-"}
+                      <TableCell
+                        sx={{
+                          fontSize: "0.6875rem",
+                          color: "text.secondary",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {stat?.lastCollectedAt
+                          ? dayjs(stat.lastCollectedAt).format("M.D HH:mm")
+                          : "-"}
                       </TableCell>
                       <TableCell align="center">
                         <Chip
@@ -1828,18 +1992,37 @@ function BrandSettingsTab({accountId}: {accountId: string}) {
                               <LinearProgress sx={{borderRadius: 1}} />
                             </Box>
                           ) : (
-                            <Tooltip title={
-                              stat?.lastCollectedAt && (Date.now() - new Date(stat.lastCollectedAt).getTime()) < COLLECT_COOLDOWN_MS
-                                ? `${Math.ceil((COLLECT_COOLDOWN_MS - (Date.now() - new Date(stat.lastCollectedAt).getTime())) / (60 * 60 * 1000))}시간 후 수집 가능`
-                                : "즉시 수집"
-                            }>
+                            <Tooltip
+                              title={
+                                stat?.lastCollectedAt &&
+                                Date.now() -
+                                  new Date(stat.lastCollectedAt).getTime() <
+                                  COLLECT_COOLDOWN_MS
+                                  ? `${Math.ceil((COLLECT_COOLDOWN_MS - (Date.now() - new Date(stat.lastCollectedAt).getTime())) / (60 * 60 * 1000))}시간 후 수집 가능`
+                                  : "즉시 수집"
+                              }
+                            >
                               <span>
                                 <IconButton
                                   size="small"
                                   color="primary"
                                   aria-label={`${brand.displayName} 즉시 수집`}
-                                  disabled={!!(stat?.lastCollectedAt && (Date.now() - new Date(stat.lastCollectedAt).getTime()) < COLLECT_COOLDOWN_MS)}
-                                  onClick={() => handleCollect(brand.id, stat?.lastCollectedAt ?? null)}
+                                  disabled={
+                                    !!(
+                                      stat?.lastCollectedAt &&
+                                      Date.now() -
+                                        new Date(
+                                          stat.lastCollectedAt,
+                                        ).getTime() <
+                                        COLLECT_COOLDOWN_MS
+                                    )
+                                  }
+                                  onClick={() =>
+                                    handleCollect(
+                                      brand.id,
+                                      stat?.lastCollectedAt ?? null,
+                                    )
+                                  }
                                 >
                                   <SyncIcon sx={{fontSize: 16}} />
                                 </IconButton>
