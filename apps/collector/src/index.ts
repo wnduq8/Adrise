@@ -334,7 +334,7 @@ export default {
         break;
       }
 
-      case "*/30 * * * *": {
+      case "10,40 * * * *": {
         ctx.waitUntil(
           runWithSlack("Realtime Insights", () =>
             realtimeInsightsFetchJob.execute({d1, kv, env: envMap}),
@@ -385,7 +385,7 @@ export default {
         break
       }
 
-      case "0 * * * *": {
+      case "20 * * * *": {
         // 매 정시 — 성과 이상감지 (전일 대비)
         ctx.waitUntil(
           (async () => {
