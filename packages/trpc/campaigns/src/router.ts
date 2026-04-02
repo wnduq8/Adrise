@@ -2,7 +2,7 @@ import { router, protectedProcedure } from '@egnis/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, desc, asc, sum } from 'drizzle-orm'
 import { dayjs } from '@egnis/core-datetime'
-import { extractActionValue, extractRoas } from '@egnis/core-meta-ads'
+import { extractActionValue, extractRoas, calcCtr, calcCvr, calcCpc, calcCpm, calcCpa, calcRoas } from '@egnis/core-meta-ads'
 import {
   campaigns,
   adsets,
@@ -91,11 +91,14 @@ export const campaignsRouter = router({
         )
 
       const revenueMap = new Map<string, number>()
+      const conversionsMap = new Map<string, number>()
       const spendMapForRoas = new Map<string, number>()
       for (const row of rawInsights) {
         const cid = row.campaignId ?? ''
         const revenue = extractActionValue(row.actionValues, 'omni_purchase')
+        const conversions = extractActionValue(row.actions, 'omni_purchase')
         revenueMap.set(cid, (revenueMap.get(cid) ?? 0) + revenue)
+        conversionsMap.set(cid, (conversionsMap.get(cid) ?? 0) + conversions)
         spendMapForRoas.set(
           cid,
           (spendMapForRoas.get(cid) ?? 0) + (row.spend ?? 0),
@@ -111,6 +114,8 @@ export const campaignsRouter = router({
         const rev = revenueMap.get(c.campaignId) ?? 0
         const sp = spendMapForRoas.get(c.campaignId) ?? 0
 
+        const conversions = conversionsMap.get(c.campaignId) ?? 0
+
         return {
           campaignId: c.campaignId,
           name: c.name,
@@ -123,8 +128,14 @@ export const campaignsRouter = router({
           spend,
           impressions,
           clicks,
-          ctr: impressions > 0 ? (clicks / impressions) * 100 : 0,
-          roas: sp > 0 ? rev / sp : 0,
+          conversions,
+          revenue: rev,
+          ctr: calcCtr(clicks, impressions),
+          cpc: calcCpc(spend, clicks),
+          cpm: calcCpm(spend, impressions),
+          cvr: calcCvr(conversions, clicks),
+          cpa: calcCpa(spend, conversions),
+          roas: calcRoas(rev, sp),
           startTime: c.startTime,
           stopTime: c.stopTime,
         }

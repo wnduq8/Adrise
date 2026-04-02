@@ -46,10 +46,12 @@ export function calcSpendRatio(todaySpend: number, dailyBudget: number): number 
 
 /** 지표 포맷: 퍼센트 (소수점 2자리) */
 export function fmtPct(value: number): string {
+  if (!Number.isFinite(value)) return '0.00%'
   return `${value.toFixed(2)}%`
 }
 
 /** 지표 포맷: 배수 (소수점 1자리) */
 export function fmtMultiplier(value: number): string {
+  if (!Number.isFinite(value)) return '0.0x'
   return `${value.toFixed(1)}x`
 }

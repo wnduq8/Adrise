@@ -1,7 +1,7 @@
 import { router, protectedProcedure } from '@egnis/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, sum } from 'drizzle-orm'
-import { extractActionValue } from '@egnis/core-meta-ads'
+import { extractActionValue, calcCtr, calcCpc } from '@egnis/core-meta-ads'
 import { dailyInsightsBreakdowns } from '@egnis/infra-d1'
 
 /**
@@ -115,8 +115,8 @@ function aggregateAgeGender(rows: BreakdownRow[]) {
   return [...groups.values()]
     .map((g) => ({
       ...g,
-      ctr: g.impressions > 0 ? (g.clicks / g.impressions) * 100 : 0,
-      cpc: g.clicks > 0 ? g.spend / g.clicks : 0,
+      ctr: calcCtr(g.clicks, g.impressions),
+      cpc: calcCpc(g.spend, g.clicks),
       spendShare: totalSpend > 0 ? (g.spend / totalSpend) * 100 : 0,
     }))
     .sort((a, b) => b.spend - a.spend)
@@ -162,8 +162,8 @@ function aggregatePublisherPlatform(rows: BreakdownRow[]) {
   return [...groups.values()]
     .map((g) => ({
       ...g,
-      ctr: g.impressions > 0 ? (g.clicks / g.impressions) * 100 : 0,
-      cpc: g.clicks > 0 ? g.spend / g.clicks : 0,
+      ctr: calcCtr(g.clicks, g.impressions),
+      cpc: calcCpc(g.spend, g.clicks),
       spendShare: totalSpend > 0 ? (g.spend / totalSpend) * 100 : 0,
     }))
     .sort((a, b) => b.spend - a.spend)
@@ -213,8 +213,8 @@ function aggregatePlatformPosition(rows: BreakdownRow[]) {
   return [...groups.values()]
     .map((g) => ({
       ...g,
-      ctr: g.impressions > 0 ? (g.clicks / g.impressions) * 100 : 0,
-      cpc: g.clicks > 0 ? g.spend / g.clicks : 0,
+      ctr: calcCtr(g.clicks, g.impressions),
+      cpc: calcCpc(g.spend, g.clicks),
       spendShare: totalSpend > 0 ? (g.spend / totalSpend) * 100 : 0,
     }))
     .sort((a, b) => b.spend - a.spend)
@@ -260,8 +260,8 @@ function aggregateCountry(rows: BreakdownRow[]) {
   return [...groups.values()]
     .map((g) => ({
       ...g,
-      ctr: g.impressions > 0 ? (g.clicks / g.impressions) * 100 : 0,
-      cpc: g.clicks > 0 ? g.spend / g.clicks : 0,
+      ctr: calcCtr(g.clicks, g.impressions),
+      cpc: calcCpc(g.spend, g.clicks),
       spendShare: totalSpend > 0 ? (g.spend / totalSpend) * 100 : 0,
     }))
     .sort((a, b) => b.spend - a.spend)

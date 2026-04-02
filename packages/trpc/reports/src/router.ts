@@ -2,7 +2,7 @@ import { router, protectedProcedure } from '@egnis/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, sum } from 'drizzle-orm'
 import { getAccountTimezone, tzNow } from '@egnis/core-datetime'
-import { extractActionValue, extractRoas } from '@egnis/core-meta-ads'
+import { extractActionValue, extractRoas, calcCtr, calcCpc, calcCpm, calcRoas } from '@egnis/core-meta-ads'
 import type { D1Client } from '@egnis/infra-d1'
 import {
   dailyInsights,
@@ -76,10 +76,10 @@ async function aggregateAccountKpis(
     clicks,
     conversions,
     revenue,
-    roas: spend > 0 ? revenue / spend : 0,
-    ctr: impressions > 0 ? (clicks / impressions) * 100 : 0,
-    cpc: clicks > 0 ? spend / clicks : 0,
-    cpm: impressions > 0 ? (spend / impressions) * 1000 : 0,
+    roas: calcRoas(revenue, spend),
+    ctr: calcCtr(clicks, impressions),
+    cpc: calcCpc(spend, clicks),
+    cpm: calcCpm(spend, impressions),
   }
 }
 
@@ -157,16 +157,10 @@ async function aggregateCampaignKpis(
       clicks: stats.clicks,
       conversions: stats.conversions,
       revenue: stats.revenue,
-      roas: stats.spend > 0 ? stats.revenue / stats.spend : 0,
-      ctr:
-        stats.impressions > 0
-          ? (stats.clicks / stats.impressions) * 100
-          : 0,
-      cpc: stats.clicks > 0 ? stats.spend / stats.clicks : 0,
-      cpm:
-        stats.impressions > 0
-          ? (stats.spend / stats.impressions) * 1000
-          : 0,
+      roas: calcRoas(stats.revenue, stats.spend),
+      ctr: calcCtr(stats.clicks, stats.impressions),
+      cpc: calcCpc(stats.spend, stats.clicks),
+      cpm: calcCpm(stats.spend, stats.impressions),
     }))
     .sort((a, b) => b.spend - a.spend)
 }
@@ -260,6 +254,8 @@ export const reportsRouter = router({
       )
 
       return {
+        currentDate: today,
+        previousDate: yesterday,
         current: currentKpis,
         previous: previousKpis,
         change: calculateChanges(currentKpis, previousKpis),

@@ -5,7 +5,7 @@ import {
   defaultStreamHandler,
 } from '@tanstack/react-start/server'
 import { eq, and, sql } from 'drizzle-orm'
-import { extractActionValue } from '@egnis/core-meta-ads'
+import { extractActionValue, calcCtr, calcCpc, calcCpm, calcRoas } from '@egnis/core-meta-ads'
 import { createD1Client, emaUsers, ads, adsets, adCreatives, adVideos, campaigns as campaignsTable, dailyInsights, slackConfig, competitorAds, encrypt, decrypt } from '@egnis/infra-d1'
 import {
   isAllowedDomain,
@@ -578,15 +578,15 @@ app.get('/api/share/:token/data', async (c) => {
     objective: campaign?.objective ?? null,
     optimizationGoal: adsetRow?.optimizationGoal ?? null,
     impressions: totalImp,
-    ctr: totalImp > 0 ? (totalClicks / totalImp) * 100 : 0,
+    ctr: calcCtr(totalClicks, totalImp),
     linkClicks: totalClicks,
-    cpc: totalClicks > 0 ? totalSpend / totalClicks : 0,
+    cpc: calcCpc(totalSpend, totalClicks),
     spend: totalSpend,
-    cpm: totalImp > 0 ? (totalSpend / totalImp) * 1000 : 0,
+    cpm: calcCpm(totalSpend, totalImp),
     reach: totalReach || null,
     frequency: frequency || null,
     conversions: totalConv,
-    roas: totalSpend > 0 ? totalRevenue / totalSpend : 0,
+    roas: calcRoas(totalRevenue, totalSpend),
     engagement: totalEngagement || null,
     videoPlays: totalPlays || null,
     videoP25: totalP25 || null,

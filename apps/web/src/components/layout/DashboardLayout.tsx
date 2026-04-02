@@ -30,6 +30,7 @@ import AccountBalanceIcon from '@mui/icons-material/AccountBalance'
 import NotificationsIcon from '@mui/icons-material/Notifications'
 import SettingsIcon from '@mui/icons-material/Settings'
 import PeopleIcon from '@mui/icons-material/People'
+import BarChartIcon from '@mui/icons-material/BarChart'
 import SearchIcon from '@mui/icons-material/Search'
 import VpnKeyIcon from '@mui/icons-material/VpnKey'
 import LogoutIcon from '@mui/icons-material/Logout'
@@ -52,6 +53,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { label: '메타 광고', path: '/dashboard', icon: <VideoLibraryIcon sx={{ fontSize: 20 }} /> },
+  { label: '데이터 분석', path: '/analytics', icon: <BarChartIcon sx={{ fontSize: 20 }} /> },
   { label: '예산', path: '/budget', icon: <AccountBalanceIcon sx={{ fontSize: 20 }} /> },
   { label: '경쟁사 광고', path: '/competitors', icon: <SearchIcon sx={{ fontSize: 20 }} /> },
   { label: '알림 설정', path: '/alerts', icon: <NotificationsIcon sx={{ fontSize: 20 }} /> },

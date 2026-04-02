@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { eq, and, sql, desc, sum } from 'drizzle-orm'
 import { getAccountTimezone, tzNow } from '@egnis/core-datetime'
-import { extractActionValue } from '@egnis/core-meta-ads'
+import { extractActionValue, calcRoas, calcCpc } from '@egnis/core-meta-ads'
 import {
   todaySpend,
   dailyInsights,
@@ -149,7 +149,7 @@ export const dashboardRouter = router({
               clicks: stats.clicks,
               conversions: stats.conversions,
               revenue: stats.revenue,
-              roas: stats.spend > 0 ? stats.revenue / stats.spend : 0,
+              roas: calcRoas(stats.revenue, stats.spend),
             }))
         }
 
@@ -166,7 +166,7 @@ export const dashboardRouter = router({
           clicks: row.clicks ?? 0,
           conversions: extractActionValue(row.actions, 'omni_purchase'),
           revenue,
-          roas: spend > 0 ? revenue / spend : 0,
+          roas: calcRoas(revenue, spend),
         }
       })
     }),
@@ -426,7 +426,7 @@ export const dashboardRouter = router({
           thumbnailUrl: info?.thumbnailUrl ?? null,
           spend,
           ctr: row.ctr,
-          cpc: clicks > 0 ? spend / clicks : 0,
+          cpc: calcCpc(spend, clicks),
           roas: roasMap.get(row.adId ?? '') ?? 0,
         }
       })
