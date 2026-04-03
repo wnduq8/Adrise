@@ -30,12 +30,16 @@ export const competitorAds = sqliteTable('competitor_ads', {
   firstSeenAt: text('first_seen_at').default(sql`(datetime('now'))`),
   lastSeenAt: text('last_seen_at').default(sql`(datetime('now'))`),
   becameInactiveAt: text('became_inactive_at'),
+
+  // 노출 순위 (Apify sortBy=total_impressions 결과의 브랜드별 인덱스, 0 = 최다 노출)
+  impressionRank: integer('impression_rank'),
 }, (table) => ({
   libraryUniq: uniqueIndex('idx_ca_library').on(table.libraryId),
   brandIdx: index('idx_ca_brand').on(table.brandId),
   accountIdx: index('idx_ca_account').on(table.accountId),
   activeIdx: index('idx_ca_active').on(table.accountId, table.isActive),
   startDateIdx: index('idx_ca_start').on(table.accountId, table.adStartDate),
+  impressionRankIdx: index('idx_ca_impression_rank').on(table.brandId, table.impressionRank),
 }))
 
 export type CompetitorAd = typeof competitorAds.$inferSelect

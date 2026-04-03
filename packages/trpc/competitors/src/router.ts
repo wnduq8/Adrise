@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { eq, and, sql, desc, inArray } from 'drizzle-orm'
+import { eq, and, asc, sql, desc, inArray } from 'drizzle-orm'
 import { competitorBrands, competitorAds, competitorAdFavorites } from '@egnis/infra-d1'
 import { router, protectedProcedure } from '@egnis/trpc-context'
 
@@ -113,7 +113,7 @@ export const competitorsRouter = router({
       dateStart: z.string().optional(),
       dateEnd: z.string().optional(),
       search: z.string().optional(),
-      sortBy: z.enum(['newest', 'oldest']).default('newest'),
+      sortBy: z.enum(['newest', 'oldest', 'impressions']).default('newest'),
       limit: z.number().min(1).max(100).default(30),
       offset: z.number().default(0),
     }))
@@ -134,14 +134,18 @@ export const competitorsRouter = router({
       // #5: and() 단일 조건 호환성
       const whereClause = conditions.length > 1 ? and(...conditions) : conditions[0]
 
+      const orderClauses =
+        input.sortBy === 'impressions'
+          ? [asc(competitorAds.impressionRank), desc(competitorAds.id)]
+          : input.sortBy === 'oldest'
+            ? [asc(competitorAds.adStartDate), asc(competitorAds.id)]
+            : [desc(competitorAds.adStartDate), desc(competitorAds.id)]
+
       const rows = await ctx.d1
         .select()
         .from(competitorAds)
         .where(whereClause)
-        .orderBy(
-          input.sortBy === 'oldest' ? competitorAds.adStartDate : desc(competitorAds.adStartDate),
-          input.sortBy === 'oldest' ? competitorAds.id : desc(competitorAds.id),
-        )
+        .orderBy(...orderClauses)
         .limit(input.limit)
         .offset(input.offset)
 

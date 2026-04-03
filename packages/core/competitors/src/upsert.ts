@@ -52,6 +52,16 @@ export async function upsertCompetitorAds(
 
   if (validItems.length === 0) return { inserted: 0, updated: 0 }
 
+  // 브랜드별 노출 순위 부여 (Apify 결과가 total_impressions 순 → 배열 인덱스 = rank)
+  const brandRankCounter = new Map<number, number>()
+  const rankMap = new Map<string, number>() // libraryID → rank
+  for (const v of validItems) {
+    const brandId = v.brand!.id
+    const rank = brandRankCounter.get(brandId) ?? 0
+    rankMap.set(v.item.libraryID, rank)
+    brandRankCounter.set(brandId, rank + 1)
+  }
+
   // 배치 SELECT: 기존 libraryId 존재 여부 확인
   const allLibraryIds = validItems.map((v) => v.item.libraryID)
   const existingSet = new Set<string>()
@@ -84,6 +94,7 @@ export async function upsertCompetitorAds(
       mediaType: detectMediaType(v.item),
       adStartDate: parseAdStartDate(v.item.startDate),
       isActive: v.item.isActive,
+      impressionRank: rankMap.get(v.item.libraryID) ?? null,
       firstSeenAt: now,
       lastSeenAt: now,
     }))
@@ -107,6 +118,7 @@ export async function upsertCompetitorAds(
         isActive: v.item.isActive,
         body: v.item.body,
         ctaLink: v.item.ctaLink,
+        impressionRank: rankMap.get(v.item.libraryID) ?? null,
       })
       .where(eq(competitorAds.libraryId, v.item.libraryID))
   }
