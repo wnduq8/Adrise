@@ -224,6 +224,7 @@ function CampaignTab({accountId, dateRange}: TabProps) {
       conversions: makeChart(trend.map(d => d.conversions), "#7C3AED"),
       ctr: makeChart(trend.map(d => d.ctr), "#F59E0B", (v: number) => `${v.toFixed(1)}%`),
       cpa: makeChart(trend.map(d => d.conversions > 0 ? d.spend / d.conversions : 0), "#EF4444"),
+      cpm: makeChart(trend.map(d => d.cpm), "#F97316"),
     };
   }, [trend, isDark, labelColor]);
 
@@ -403,6 +404,7 @@ function CampaignTab({accountId, dateRange}: TabProps) {
                     {label: "전환", chart: trendCharts.conversions, color: "#7C3AED"},
                     {label: "CTR", chart: trendCharts.ctr, color: "#F59E0B"},
                     {label: "CPA", chart: trendCharts.cpa, color: "#EF4444"},
+                    {label: "CPM", chart: trendCharts.cpm, color: "#F97316"},
                   ]).map(({label, chart, color}) => (
                     <Box key={label} sx={{border: "1px solid", borderColor: "divider", borderRadius: 1, p: 1}}>
                       <Typography sx={{fontSize: "0.625rem", fontWeight: 600, color, mb: 0.25}}>{label}</Typography>

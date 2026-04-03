@@ -15,7 +15,7 @@ import {VideoPlayer} from "../video/VideoPlayer";
 import {EChartWrapper} from "../charts/EChartWrapper";
 import type {EChartsOption} from "echarts";
 import {useMemo} from "react";
-import {calcCtr, calcCvr, calcCpc, calcCpa, calcRoas, fmtPct, objectiveLabel, optimizationGoalLabel} from "@egnis/core-meta-ads";
+import {calcCtr, calcCvr, calcCpc, calcCpa, calcCpm, calcRoas, fmtPct, objectiveLabel, optimizationGoalLabel} from "@egnis/core-meta-ads";
 import {krwCompact} from "@egnis/core-formatting";
 
 /** Full creative data for the detail panel */
@@ -195,6 +195,7 @@ export function CreativeDetailPanel({
       cpc: makeChart(trend.map(d => calcCpc(d.spend, d.linkClicks)), "#EF4444"),
       roas: makeChart(trend.map(d => calcRoas(d.revenue, d.spend)), "#22C55E", (v: number) => `${v.toFixed(1)}x`),
       frequency: makeChart(trend.map(d => d.reach > 0 ? d.impressions / d.reach : 0), "#F59E0B"),
+      cpm: makeChart(trend.map(d => calcCpm(d.spend, d.impressions)), "#F97316"),
     };
   }, [trend, hasTrend, trendDates, labelColor, gridColor]);
 
@@ -483,6 +484,7 @@ export function CreativeDetailPanel({
                         {label: "CVR", chart: trendCharts.cvr, color: "#22C55E"},
                         {label: "CPC", chart: trendCharts.cpc, color: "#EF4444"},
                         {label: "ROAS", chart: trendCharts.roas, color: "#22C55E"},
+                        {label: "CPM", chart: trendCharts.cpm, color: "#F97316"},
                         {label: "빈도", chart: trendCharts.frequency, color: "#F59E0B"},
                       ]).map(({label, chart, color}) => (
                         <Box key={label} sx={{border: "1px solid", borderColor: "divider", borderRadius: 1, p: 1}}>
