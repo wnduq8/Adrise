@@ -360,7 +360,7 @@ function CreativeRankCard({
           <MetricInline label="CPM" value={krwCompact(creative.cpm)} />
           <MetricInline
             label="ROAS"
-            value={`${creative.roas.toFixed(1)}x`}
+            value={`${(creative.roas * 100).toFixed(0)}`}
             highlight={creative.roas >= 3}
           />
           <MetricInline

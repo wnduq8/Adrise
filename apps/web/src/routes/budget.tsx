@@ -204,7 +204,7 @@ function BudgetPage() {
         axisLabel: {
           fontSize: 11,
           color: labelColor,
-          formatter: (v: number) => Number.isInteger(v) ? `${v}` : `${v.toFixed(1)}x`,
+          formatter: (v: number) => `${v.toFixed(0)}`,
         },
       },
     ],
@@ -239,7 +239,7 @@ function BudgetPage() {
         name: 'ROAS',
         type: 'line',
         yAxisIndex: 1,
-        data: trend.map((d) => d.spend > 0 ? d.roas : 0),
+        data: trend.map((d) => d.spend > 0 ? d.roas * 100 : 0),
         smooth: true,
         lineStyle: { color: '#22C55E', width: 2 },
         itemStyle: { color: '#22C55E' },
@@ -277,7 +277,7 @@ function BudgetPage() {
         <KpiCard label="잔여 예산" value={krwCompact(totals?.remaining ?? 0)} />
         <KpiCard label="소진율" value={`${(totals?.utilizationPct ?? 0).toFixed(1)}%`} />
         <KpiCard label="기간 총 지출" value={krwCompact(totals?.periodSpend ?? 0)} />
-        <KpiCard label="기간 ROAS" value={`${(totals?.avgRoas7d ?? 0).toFixed(1)}x`} />
+        <KpiCard label="기간 ROAS" value={`${((totals?.avgRoas7d ?? 0) * 100).toFixed(0)}`} />
         <KpiCard label="기간 CPA" value={krwCompact(totals?.avgCpa7d ?? 0)} />
       </Box>
       <Typography sx={{ fontSize: '0.625rem', color: 'text.secondary', mt: -0.5 }}>
@@ -342,7 +342,7 @@ function BudgetPage() {
                 <Box sx={{ fontSize: '0.6875rem', lineHeight: 1.6 }}>
                   <div><strong>실 지출</strong>: 일별 실제 광고비</div>
                   <div><strong>전환수</strong>: 일별 구매 건수 (막대)</div>
-                  <div><strong>ROAS</strong>: 광고비 대비 매출 비율 (1.0x 이상이면 투자 대비 이득)</div>
+                  <div><strong>ROAS</strong>: 광고비 대비 매출 비율 (100 이상이면 투자 대비 이득)</div>
                 </Box>
               }
               arrow
@@ -511,7 +511,7 @@ function BudgetPage() {
                               color: row.roas7d >= 3 ? '#22C55E' : row.roas7d >= 1 ? 'text.primary' : '#EF4444',
                             }}
                           >
-                            {row.roas7d > 0 ? `${row.roas7d.toFixed(1)}x` : '-'}
+                            {row.roas7d > 0 ? `${(row.roas7d * 100).toFixed(0)}` : '-'}
                           </Typography>
                         </TableCell>
                         <TableCell align="right">

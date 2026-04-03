@@ -50,8 +50,8 @@ export function fmtPct(value: number): string {
   return `${value.toFixed(2)}%`
 }
 
-/** 지표 포맷: 배수 (소수점 1자리) */
+/** 지표 포맷: ROAS 백분율 (배수 → %) */
 export function fmtMultiplier(value: number): string {
-  if (!Number.isFinite(value)) return '0.0x'
-  return `${value.toFixed(1)}x`
+  if (!Number.isFinite(value)) return '0'
+  return `${(value * 100).toFixed(0)}`
 }

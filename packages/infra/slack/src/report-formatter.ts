@@ -87,7 +87,7 @@ function buildTrendChartUrl(trend: DailyTrendPoint[]): string {
     return `${t.date.slice(5)}(${DAYS[d.getDay()]})`;
   });
   const spendData = trend.map((t) => Math.round(t.spend / 10000));
-  const roasData = trend.map((t) => parseFloat(t.roas.toFixed(1)));
+  const roasData = trend.map((t) => Math.round(t.roas * 100));
 
   const config = {
     type: "bar",
@@ -164,7 +164,7 @@ export function formatSlackReport(data: ReportData): SlackMessageOptions {
       {title: "지출", value: `${krwCompact(c.spend)}  (${pctChange(c.spend, p.spend)})`, short: true},
       {title: "매출", value: `${krwCompact(c.revenue)}  (${pctChange(c.revenue, p.revenue)})`, short: true},
       {title: "광고비율", value: `${adCostRatio.toFixed(1)}%  (${pctChange(adCostRatio, prevAdCostRatio)})`, short: true},
-      {title: "ROAS", value: `${c.roas.toFixed(1)}x  (${pctChange(c.roas, p.roas)})`, short: true},
+      {title: "ROAS", value: `${(c.roas * 100).toFixed(0)}  (${pctChange(c.roas, p.roas)})`, short: true},
     ],
   });
 
@@ -206,7 +206,7 @@ export function formatSlackReport(data: ReportData): SlackMessageOptions {
   if (data.campaignPerformance.length > 0) {
     const lines = data.campaignPerformance.map((cp, i) => {
       const warn = cp.roas < 1 ? " ⚠️" : "";
-      return `${i + 1}. ${cp.name}\n    지출 ${krwCompact(cp.spend)} | ROAS ${cp.roas.toFixed(1)}x | 전환 ${cp.conversions}건${warn}`;
+      return `${i + 1}. ${cp.name}\n    지출 ${krwCompact(cp.spend)} | ROAS ${(cp.roas * 100).toFixed(0)} | 전환 ${cp.conversions}건${warn}`;
     });
     attachments.push({
       color: "#dddddd",

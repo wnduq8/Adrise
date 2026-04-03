@@ -247,7 +247,7 @@ async function getAlertCampaigns(
       if (alerts.some((a) => a.name === cp.name)) continue;
       alerts.push({
         name: cp.name,
-        reason: `ROAS ${cp.roas.toFixed(1)}x (수익 미달)`,
+        reason: `ROAS ${(cp.roas * 100).toFixed(0)} (수익 미달)`,
         severity: "warning",
       });
     }

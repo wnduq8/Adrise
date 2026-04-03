@@ -30,7 +30,7 @@ const ALERT_TYPE_LABELS: Record<string, string> = {
 };
 
 function formatMetricValue(alertType: string, value: number): string {
-  if (alertType === "roasDrop30") return `${value.toFixed(1)}x`;
+  if (alertType === "roasDrop30") return `${(value * 100).toFixed(0)}`;
   if (alertType === "ctrDrop50") return `${value.toFixed(2)}%`;
   if (alertType === "cpcSpike50") return krwCompact(value);
   return value.toLocaleString("ko-KR");

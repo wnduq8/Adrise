@@ -121,7 +121,7 @@ export function VideoCard({
           <MetricCell label="비용" value={`₩${krwCompact(spend)}`} />
           <MetricCell label="노출" value={impressions ? impressions.toLocaleString('ko-KR') : '-'} />
           <MetricCell label="CTR" value={`${ctr.toFixed(1)}%`} />
-          <MetricCell label={completionRate !== undefined ? '완료율' : 'ROAS'} value={completionRate !== undefined ? `${completionRate.toFixed(0)}%` : `${roas.toFixed(1)}x`} />
+          <MetricCell label={completionRate !== undefined ? '완료율' : 'ROAS'} value={completionRate !== undefined ? `${completionRate.toFixed(0)}%` : `${(roas * 100).toFixed(0)}`} />
         </Box>
       </Box>
     </Card>

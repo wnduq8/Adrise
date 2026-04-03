@@ -211,7 +211,7 @@ export function CreativeTable({ rows, onRowClick }: CreativeTableProps) {
               color: row.roas >= 3 ? '#22C55E' : row.roas >= 1 ? 'text.primary' : '#EF4444',
             }}
           >
-            {row.roas.toFixed(1)}x
+            {(row.roas * 100).toFixed(0)}
           </Typography>
         )
       case 'share':

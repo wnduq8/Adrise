@@ -220,7 +220,7 @@ function SharePage() {
               <MetricCell label="전환" value={data.conversions.toLocaleString('ko-KR')} />
               <MetricCell label="CVR" value={fmtPct(calcCvr(data.conversions, data.linkClicks))} />
               <MetricCell label="CPA" value={calcCpa(data.spend, data.conversions) > 0 ? krwCompact(calcCpa(data.spend, data.conversions)) : '-'} />
-              <MetricCell label="ROAS" value={`${data.roas.toFixed(1)}x`} highlight={data.roas >= 3} />
+              <MetricCell label="ROAS" value={`${(data.roas * 100).toFixed(0)}`} highlight={data.roas >= 3} />
               {data.engagement != null && <MetricCell label="참여" value={data.engagement.toLocaleString('ko-KR')} />}
             </Box>
 

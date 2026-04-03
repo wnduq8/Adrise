@@ -220,7 +220,7 @@ function CampaignTab({accountId, dateRange}: TabProps) {
     });
     return {
       spend: makeChart(trend.map(d => d.spend), "#2563EB"),
-      roas: makeChart(trend.map(d => d.roas), "#22C55E", (v: number) => `${v.toFixed(1)}x`),
+      roas: makeChart(trend.map(d => d.roas * 100), "#22C55E", (v: number) => `${v.toFixed(0)}`),
       conversions: makeChart(trend.map(d => d.conversions), "#7C3AED"),
       ctr: makeChart(trend.map(d => d.ctr), "#F59E0B", (v: number) => `${v.toFixed(1)}%`),
       cpa: makeChart(trend.map(d => d.conversions > 0 ? d.spend / d.conversions : 0), "#EF4444"),

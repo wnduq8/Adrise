@@ -127,6 +127,37 @@ export function CreativeDetailPanel({
     };
   }, [creative, isVideo, isDark]);
 
+  /* ──── Video retention bar chart (%) ──── */
+  const retentionOption = useMemo<EChartsOption | null>(() => {
+    if (!creative || !isVideo || !creative.videoPlays) return null;
+    const plays = creative.videoPlays;
+    const dur = creative.videoLength; // seconds (optional)
+    const fmtSec = (s: number) => s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : `${Math.round(s)}초`;
+    const colors = ["#2563EB", "#60A5FA", "#7C3AED", "#A78BFA", "#C4B5FD"];
+    const stages = [
+      {name: dur ? `시작 (0초)` : "재생시작", pct: 100},
+      {name: dur ? `25% (${fmtSec(dur * 0.25)})` : "25%", pct: +((creative.videoP25 ?? 0) / plays * 100).toFixed(1)},
+      {name: dur ? `50% (${fmtSec(dur * 0.5)})` : "50%", pct: +((creative.videoP50 ?? 0) / plays * 100).toFixed(1)},
+      {name: dur ? `75% (${fmtSec(dur * 0.75)})` : "75%", pct: +((creative.videoP75 ?? 0) / plays * 100).toFixed(1)},
+      {name: dur ? `완료 (${fmtSec(dur)})` : "완료", pct: +((creative.videoP100 ?? 0) / plays * 100).toFixed(1)},
+    ];
+    return {
+      tooltip: {trigger: "axis", axisPointer: {type: "shadow"}, textStyle: {fontSize: 12}, formatter: (params: any) => {
+        const p = Array.isArray(params) ? params[0] : params;
+        return `${p.name}: ${p.value}%`;
+      }},
+      grid: {left: dur ? 100 : 56, right: 48, top: 4, bottom: 4},
+      xAxis: {type: "value", max: 100, show: false},
+      yAxis: {type: "category", data: stages.map(s => s.name).reverse(), axisTick: {show: false}, axisLine: {show: false}, axisLabel: {fontSize: 10, color: isDark ? "#CBD5E1" : "#475569"}},
+      series: [{
+        type: "bar",
+        data: stages.map((s, i) => ({value: s.pct, itemStyle: {color: colors[i], borderRadius: [0, 3, 3, 0]}})).reverse(),
+        barWidth: 18,
+        label: {show: true, position: "insideRight", fontSize: 11, fontWeight: 600, color: "#FFFFFF", formatter: (p: any) => `${p.value}%`, textShadowColor: "rgba(0,0,0,0.4)", textShadowBlur: 2},
+      }],
+    };
+  }, [creative, isVideo, isDark]);
+
   /* ──── Daily trend mini line chart ──── */
   // ── 일별 추이 차트 데이터 ──
   const trend = creative?.dailyTrend ?? [];
@@ -193,7 +224,7 @@ export function CreativeDetailPanel({
       ctr: makeChart(trend.map(d => calcCtr(d.linkClicks, d.impressions)), "#2563EB", (v: number) => `${v.toFixed(1)}%`),
       cvr: makeChart(trend.map(d => calcCvr(d.conversions, d.linkClicks)), "#22C55E", (v: number) => `${v.toFixed(1)}%`),
       cpc: makeChart(trend.map(d => calcCpc(d.spend, d.linkClicks)), "#EF4444"),
-      roas: makeChart(trend.map(d => calcRoas(d.revenue, d.spend)), "#22C55E", (v: number) => `${v.toFixed(1)}x`),
+      roas: makeChart(trend.map(d => calcRoas(d.revenue, d.spend) * 100), "#22C55E", (v: number) => `${v.toFixed(0)}`),
       frequency: makeChart(trend.map(d => d.reach > 0 ? d.impressions / d.reach : 0), "#F59E0B"),
       cpm: makeChart(trend.map(d => calcCpm(d.spend, d.impressions)), "#F97316"),
     };
@@ -395,7 +426,7 @@ export function CreativeDetailPanel({
                 />
                 <MetricCell
                   label="ROAS"
-                  value={`${creative.roas.toFixed(1)}x`}
+                  value={`${(creative.roas * 100).toFixed(0)}`}
                   highlight={creative.roas >= 3}
                 />
                 <MetricCell
@@ -430,6 +461,14 @@ export function CreativeDetailPanel({
                 <Box>
                   <SectionLabel>영상 시청 퍼널</SectionLabel>
                   <EChartWrapper option={funnelOption} height={240} />
+                  {retentionOption && (
+                    <Box sx={{mt: 1.5}}>
+                      <Typography sx={{fontSize: "0.6875rem", fontWeight: 600, color: "text.secondary", mb: 0.5}}>
+                        시청 잔존율
+                      </Typography>
+                      <EChartWrapper option={retentionOption} height={160} />
+                    </Box>
+                  )}
                   {creative.avgWatchTime !== undefined && (
                     <Typography
                       sx={{
@@ -454,7 +493,7 @@ export function CreativeDetailPanel({
 
                   {/* 추세 요약 배지 */}
                   {trendBadges && (
-                    <Box sx={{display: "flex", gap: 1.5, mb: 1.5, flexWrap: "wrap"}}>
+                    <Box sx={{display: "flex", gap: 1.5, mb: 1.5, flexWrap: "wrap", alignItems: "center"}}>
                       {([
                         {label: "노출", ...trendBadges.impressions},
                         {label: "CTR", ...trendBadges.ctr},
@@ -471,6 +510,9 @@ export function CreativeDetailPanel({
                           </Typography>
                         </Box>
                       ))}
+                      <Tooltip title="최근 3일 평균 vs 이전 3일 평균 비교" placement="top" arrow>
+                        <InfoOutlinedIcon sx={{fontSize: 14, color: "text.disabled", cursor: "help"}} />
+                      </Tooltip>
                     </Box>
                   )}
 
