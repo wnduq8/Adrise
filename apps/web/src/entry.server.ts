@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { Hono } from 'hono'
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch'
 import {
@@ -41,6 +42,18 @@ const app = new Hono<{ Bindings: Bindings }>()
 const isLocal = (c: { req: { url: string } }) =>
   new URL(c.req.url).hostname === 'localhost'
 
+/* ──── CSRF Protection ──── */
+app.use('/api/*', async (c, next) => {
+  if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(c.req.method)) {
+    const origin = c.req.header('Origin')
+    const host = new URL(c.req.url).origin
+    if (origin && origin !== host) {
+      return c.json({ error: 'CSRF rejected' }, 403)
+    }
+  }
+  return next()
+})
+
 /* ──── Auth Routes ──── */
 
 /** Increment login failure counter in KV */
@@ -58,12 +71,16 @@ async function incrementLoginFail(kv: KVNamespace, key: string, existingRaw: str
 
 /** Login — email/password 인증 */
 app.post('/api/auth/login', async (c) => {
-  const body = await c.req.json<{ email?: string; password?: string }>()
-  const { email, password } = body
+  const parseResult = z.object({
+    email: z.string().email(),
+    password: z.string().min(1),
+  }).safeParse(await c.req.json().catch(() => null))
 
-  if (!email || !password) {
+  if (!parseResult.success) {
     return c.json({ error: '이메일과 비밀번호를 입력하세요' }, 400)
   }
+
+  const { email, password } = parseResult.data
 
   // Rate limit check
   const rateLimitKey = `login-fail:${email}`
@@ -555,7 +572,7 @@ app.get('/api/share/:token/data', async (c) => {
 })
 
 function escapeHtml(str: string): string {
-  return str.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  return str.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
 /* ──── Collector Proxy ──── */
@@ -567,6 +584,9 @@ app.post('/api/competitor-collect/:brandId', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401)
 
   const brandId = c.req.param('brandId')
+  if (!/^\d+$/.test(brandId)) {
+    return c.json({ error: 'Invalid brandId' }, 400)
+  }
   try {
     const res = await fetch(`${COLLECTOR_URL}/competitor-collect/${brandId}`, { method: 'POST' })
     const body = await res.json()

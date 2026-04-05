@@ -35,6 +35,9 @@ export async function callClaude(params: {
     body.system = systemPrompt
   }
 
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 25000)
+
   const response = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -43,7 +46,10 @@ export async function callClaude(params: {
       'content-type': 'application/json',
     },
     body: JSON.stringify(body),
+    signal: controller.signal,
   })
+
+  clearTimeout(timeout)
 
   if (!response.ok) {
     const errorText = await response.text()

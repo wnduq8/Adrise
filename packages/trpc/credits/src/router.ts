@@ -48,28 +48,28 @@ export const creditsRouter = router({
         throw new TRPCError({ code: 'NOT_FOUND', message: '마스터 계정을 찾을 수 없습니다' })
       }
 
-      // Upsert credit balance
-      const existing = (await ctx.d1
+      // Atomic upsert — avoids read-then-write race
+      await ctx.d1
+        .insert(aiCredits)
+        .values({
+          masterId: input.masterId,
+          balance: input.amount,
+        })
+        .onConflictDoUpdate({
+          target: [aiCredits.masterId],
+          set: {
+            balance: sql`${aiCredits.balance} + ${input.amount}`,
+            updatedAt: new Date().toISOString(),
+          },
+        })
+
+      // Get new balance
+      const updated = (await ctx.d1
         .select()
         .from(aiCredits)
         .where(eq(aiCredits.masterId, input.masterId))
         .limit(1)
       )[0]
-
-      if (existing) {
-        await ctx.d1
-          .update(aiCredits)
-          .set({
-            balance: existing.balance + input.amount,
-            updatedAt: new Date().toISOString(),
-          })
-          .where(eq(aiCredits.masterId, input.masterId))
-      } else {
-        await ctx.d1.insert(aiCredits).values({
-          masterId: input.masterId,
-          balance: input.amount,
-        })
-      }
 
       // Record transaction
       await ctx.d1.insert(aiCreditTransactions).values({
@@ -79,7 +79,7 @@ export const creditsRouter = router({
         description: input.description,
       })
 
-      return { success: true, newBalance: (existing?.balance ?? 0) + input.amount }
+      return { success: true, newBalance: updated.balance }
     }),
 
   /** Get credit transactions for current user's master */

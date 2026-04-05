@@ -21,7 +21,9 @@ import {ShareButton} from "../common/ShareButton";
 import {VideoPlayer} from "../video/VideoPlayer";
 import {EChartWrapper} from "../charts/EChartWrapper";
 import type {EChartsOption} from "echarts";
-import {useMemo, useState} from "react";
+import {useEffect, useMemo, useState} from "react";
+import {useMutation} from "@tanstack/react-query";
+import {trpc} from "../../trpc/client";
 import {calcCtr, calcCvr, calcCpc, calcCpa, calcCpm, calcRoas, fmtPct, objectiveLabel, optimizationGoalLabel} from "@adrise/core-meta-ads";
 import {krwCompact} from "@adrise/core-formatting";
 import {RetentionChart} from "./RetentionChart";
@@ -104,32 +106,21 @@ export function CreativeDetailPanel({
   const compareTarget = allAds?.find((a) => a.id === compareId) ?? null;
 
   const [aiResult, setAiResult] = useState<any>(null);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
 
-  async function handleAiAnalysis() {
-    if (!accountId || !creative) return;
-    setAiLoading(true);
-    setAiError(null);
+  const aiAnalysisMutation = useMutation({
+    ...trpc.analysis.getCreativeAnalysis.mutationOptions(),
+    onSuccess: (data) => setAiResult(data),
+  });
+
+  const aiLoading = aiAnalysisMutation.isPending;
+  const aiError = aiAnalysisMutation.error?.message ?? null;
+
+  // Reset local state when creative changes
+  useEffect(() => {
+    setCompareId(null);
     setAiResult(null);
-    try {
-      const res = await fetch("/api/trpc/analysis.getCreativeAnalysis", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({accountId, adId: creative.id}),
-      });
-      const data = await res.json() as any;
-      if (data.result?.data) {
-        setAiResult(data.result.data);
-      } else if (data.error) {
-        setAiError(data.error.message ?? "AI 분석에 실패했습니다");
-      }
-    } catch {
-      setAiError("AI 분석에 실패했습니다");
-    } finally {
-      setAiLoading(false);
-    }
-  }
+    aiAnalysisMutation.reset();
+  }, [creative?.id]);
 
   const currentAsCompareItem: CompareItem | null = creative ? {
     id: creative.id,
@@ -509,7 +500,7 @@ export function CreativeDetailPanel({
                       size="small"
                       variant="outlined"
                       startIcon={aiLoading ? <CircularProgress size={14} /> : <AutoAwesomeIcon sx={{fontSize: 14}} />}
-                      onClick={handleAiAnalysis}
+                      onClick={() => accountId && creative && aiAnalysisMutation.mutate({ accountId, adId: creative.id })}
                       disabled={aiLoading}
                       sx={{fontSize: "0.6875rem"}}
                     >

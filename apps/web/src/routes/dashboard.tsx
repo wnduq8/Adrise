@@ -1,7 +1,7 @@
 import {useState, useMemo, useCallback} from "react";
 import {createFileRoute} from "@tanstack/react-router";
 import {useQuery} from "@tanstack/react-query";
-import {Box, Card, CircularProgress, Tooltip, Typography, useTheme} from "@mui/material";
+import {Box, Card, CircularProgress, Tooltip, Typography} from "@mui/material";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import type {EChartsOption} from "echarts";
 import dayjs from "dayjs";
@@ -30,9 +30,6 @@ export const Route = createFileRoute("/dashboard")({
 /* ──── Dashboard page component ──── */
 
 function DashboardPage() {
-  const theme = useTheme();
-  const isDark = theme.palette.mode === "dark";
-
   const {accountId} = useActiveAccount();
   const [selectedAdId, setSelectedAdId] = useState<string | null>(null);
   const [datePreset, setDatePreset] = useState<DatePreset>("7d");

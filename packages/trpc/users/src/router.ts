@@ -92,7 +92,19 @@ export const usersRouter = router({
 
     const users = await usersQuery
 
-    const assignments = await ctx.d1.select().from(adriseUserAdAccounts)
+    const userIds = users.map((u) => u.userId)
+    let assignments: { userId: string; accountId: string }[] = []
+    if (userIds.length > 0) {
+      // Batch to avoid D1 100-param limit
+      for (let i = 0; i < userIds.length; i += 90) {
+        const batch = userIds.slice(i, i + 90)
+        const rows = await ctx.d1
+          .select({ userId: adriseUserAdAccounts.userId, accountId: adriseUserAdAccounts.accountId })
+          .from(adriseUserAdAccounts)
+          .where(sql`${adriseUserAdAccounts.userId} IN (${sql.join(batch.map(id => sql`${id}`), sql`, `)})`)
+        assignments.push(...rows)
+      }
+    }
     const assignmentMap = new Map<string, string[]>()
     for (const a of assignments) {
       const list = assignmentMap.get(a.userId) ?? []
@@ -333,20 +345,36 @@ export const usersRouter = router({
       .where(eq(adriseUsers.role, 'master'))
       .orderBy(adriseUsers.name)
 
-    const assignments = await ctx.d1.select().from(adriseUserAdAccounts)
+    const masterIds = masters.map((m) => m.userId)
+    let assignmentRows: { userId: string; accountId: string }[] = []
+    if (masterIds.length > 0) {
+      for (let i = 0; i < masterIds.length; i += 90) {
+        const batch = masterIds.slice(i, i + 90)
+        const rows = await ctx.d1
+          .select({ userId: adriseUserAdAccounts.userId, accountId: adriseUserAdAccounts.accountId })
+          .from(adriseUserAdAccounts)
+          .where(sql`${adriseUserAdAccounts.userId} IN (${sql.join(batch.map(id => sql`${id}`), sql`, `)})`)
+        assignmentRows.push(...rows)
+      }
+    }
     const assignmentMap = new Map<string, string[]>()
-    for (const a of assignments) {
+    for (const a of assignmentRows) {
       const list = assignmentMap.get(a.userId) ?? []
       list.push(a.accountId)
       assignmentMap.set(a.userId, list)
     }
 
-    const allUsers = await ctx.d1.select().from(adriseUsers)
+    const subUserCountRows = await ctx.d1
+      .select({
+        ownerId: adriseUsers.ownerId,
+        count: sql<number>`COUNT(*)`,
+      })
+      .from(adriseUsers)
+      .where(sql`${adriseUsers.ownerId} IS NOT NULL`)
+      .groupBy(adriseUsers.ownerId)
     const subUserCounts = new Map<string, number>()
-    for (const u of allUsers) {
-      if (u.ownerId) {
-        subUserCounts.set(u.ownerId, (subUserCounts.get(u.ownerId) ?? 0) + 1)
-      }
+    for (const row of subUserCountRows) {
+      if (row.ownerId) subUserCounts.set(row.ownerId, Number(row.count))
     }
 
     const accounts = await ctx.d1.select().from(metaAdAccounts).orderBy(metaAdAccounts.name)

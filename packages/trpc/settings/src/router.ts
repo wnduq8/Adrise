@@ -1,4 +1,4 @@
-import { router, protectedProcedure, accountProcedure, adminProcedure } from '@adrise/trpc-context'
+import { router, accountProcedure, adminProcedure } from '@adrise/trpc-context'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { eq } from 'drizzle-orm'
@@ -15,7 +15,7 @@ export const settingsRouter = router({
    * List all Meta ad accounts with sync status and token status.
    * Token value is never returned — only hasToken boolean.
    */
-  listAccounts: protectedProcedure.query(async ({ ctx }) => {
+  listAccounts: adminProcedure.query(async ({ ctx }) => {
     const rows = await ctx.d1
       .select()
       .from(metaAdAccounts)
@@ -79,10 +79,6 @@ export const settingsRouter = router({
       token: z.string().min(1),
     }))
     .mutation(async ({ ctx, input }) => {
-      if (ctx.user?.role !== 'admin') {
-        throw new TRPCError({ code: 'FORBIDDEN', message: '관리자 권한이 필요합니다' })
-      }
-
       const encSecret = ctx.encryptionSecret
       if (!encSecret) {
         throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'ENCRYPTION_SECRET not configured' })
@@ -105,10 +101,6 @@ export const settingsRouter = router({
   deleteToken: adminProcedure
     .input(z.object({ accountId: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      if (ctx.user?.role !== 'admin') {
-        throw new TRPCError({ code: 'FORBIDDEN', message: '관리자 권한이 필요합니다' })
-      }
-
       await ctx.d1
         .update(metaAdAccounts)
         .set({ metaAccessToken: null, metaAccessTokenIv: null })

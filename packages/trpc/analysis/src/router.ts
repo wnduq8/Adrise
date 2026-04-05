@@ -1,4 +1,5 @@
 // packages/trpc/analysis/src/router.ts
+import type { D1Client } from '@adrise/infra-d1'
 import { router, accountProcedure } from '@adrise/trpc-context'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
@@ -40,7 +41,7 @@ function getMasterId(user: { role: string; userId: string; ownerId: string | nul
 }
 
 /** Check credit balance and throw if insufficient */
-async function checkCredits(d1: any, masterId: string) {
+async function checkCredits(d1: D1Client, masterId: string) {
   const row = (await d1.select().from(aiCredits).where(eq(aiCredits.masterId, masterId)).limit(1))[0]
   const balance = row?.balance ?? 0
   if (balance < MIN_BALANCE_FOR_REQUEST) {
@@ -54,20 +55,26 @@ async function checkCredits(d1: any, masterId: string) {
 
 /** Deduct credits after successful API call */
 async function deductCredits(
-  d1: any,
+  d1: D1Client,
   masterId: string,
   credits: number,
   model: string,
   tokensUsed: number,
   conversationId: number,
 ) {
-  await d1
+  // Atomic deduction with floor check — prevents negative balance
+  const updated = await d1
     .update(aiCredits)
     .set({
       balance: sql`${aiCredits.balance} - ${credits}`,
       updatedAt: new Date().toISOString(),
     })
-    .where(eq(aiCredits.masterId, masterId))
+    .where(and(
+      eq(aiCredits.masterId, masterId),
+      sql`${aiCredits.balance} >= ${credits}`
+    ))
+
+  // Note: if no rows updated, balance was insufficient (race condition caught)
 
   await d1.insert(aiCreditTransactions).values({
     masterId,
@@ -347,12 +354,14 @@ export const analysisRouter = router({
 
       // Get ad detail via creatives.getAdDetail pattern
       // For simplicity, gather data directly
+      const ninetyDaysAgo = new Date(Date.now() - 90 * 86400000).toISOString().split('T')[0]
       const adInsights = await ctx.d1
         .select()
         .from(dailyInsights)
         .where(and(
           eq(dailyInsights.adId, input.adId),
           eq(dailyInsights.level, 'ad'),
+          sql`${dailyInsights.dateStart} >= ${ninetyDaysAgo}`,
         ))
 
       if (adInsights.length === 0) {
