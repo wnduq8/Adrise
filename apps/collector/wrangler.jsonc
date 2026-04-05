@@ -42,14 +42,14 @@
     {
       "binding": "DB",
       "database_name": "adrise-marketing-db",
-      "database_id": "REDACTED_D1_DATABASE_ID",
+      "database_id": "",  // TODO: 새 D1 생성 후 ID 입력
       "migrations_dir": "../../packages/infra/d1/migrations",
     },
   ],
   "kv_namespaces": [
     {
       "binding": "KV",
-      "id": "REDACTED_KV_NAMESPACE_ID",
+      "id": "",  // TODO: 새 KV 생성 후 ID 입력
     },
   ],
 }

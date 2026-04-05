@@ -15,11 +15,9 @@ export interface SlackMessageOptions {
   attachments?: SlackAttachment[]
 }
 
-const IT_WEBHOOK_URL = 'REDACTED_SLACK_WEBHOOK'
-
-/** IT 팀 슬랙 채널로 메시지 전송. */
-export const sendItSlackMessage = async ({ text, attachments }: SlackMessageOptions): Promise<string> => {
-  return sendSlackMessage(IT_WEBHOOK_URL, { text, attachments })
+/** IT 팀 슬랙 채널로 메시지 전송. webhookUrl은 환경변수에서 주입. */
+export const sendItSlackMessage = async (webhookUrl: string, { text, attachments }: SlackMessageOptions): Promise<string> => {
+  return sendSlackMessage(webhookUrl, { text, attachments })
 }
 
 /** 지정 Webhook URL로 슬랙 메시지 전송 (Incoming Webhook 방식). */

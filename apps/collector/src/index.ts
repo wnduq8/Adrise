@@ -74,7 +74,7 @@ export default {
         const msg = error instanceof Error ? error.message : String(error);
         const stack = error instanceof Error ? error.stack?.slice(0, 500) ?? '' : '';
 
-        await sendItSlackMessage({
+        await sendItSlackMessage(env.IT_SLACK_WEBHOOK_URL, {
           text: `[Collector] *Backfill Workflow* 생성 실패`,
           attachments: [
             {
@@ -224,7 +224,7 @@ export default {
         // 일부 실패 시에만 알림
         if (failed.length > 0) {
           const elapsed = ((Date.now() - start) / 1000).toFixed(1);
-          await sendItSlackMessage({
+          await sendItSlackMessage(env.IT_SLACK_WEBHOOK_URL, {
             text: `[Collector] *${jobName}* 일부 실패`,
             attachments: [
               {
@@ -244,7 +244,7 @@ export default {
         const msg = error instanceof Error ? error.message : String(error);
         const stack = error instanceof Error ? error.stack?.slice(0, 500) ?? '' : '';
         const elapsed = ((Date.now() - start) / 1000).toFixed(1);
-        await sendItSlackMessage({
+        await sendItSlackMessage(env.IT_SLACK_WEBHOOK_URL, {
           text: `[Collector] *${jobName}* 실패`,
           attachments: [
             {
@@ -287,7 +287,7 @@ export default {
           const msg = error instanceof Error ? error.message : String(error);
           const stack = error instanceof Error ? error.stack?.slice(0, 500) ?? '' : '';
           console.error(`[orchestrator] Daily Workflow creation failed: ${msg}`);
-          await sendItSlackMessage({
+          await sendItSlackMessage(env.IT_SLACK_WEBHOOK_URL, {
             text: `[Collector] *Daily Workflow* 생성 실패`,
             attachments: [{
               color: "#e01e5a",
@@ -320,7 +320,7 @@ export default {
         } catch (error) {
           const msg = error instanceof Error ? error.message : String(error);
           console.error(`[orchestrator] Competitor Workflow creation failed: ${msg}`);
-          await sendItSlackMessage({
+          await sendItSlackMessage(env.IT_SLACK_WEBHOOK_URL, {
             text: `[Collector] *Competitor Workflow* 생성 실패`,
             attachments: [{
               color: "#e01e5a",

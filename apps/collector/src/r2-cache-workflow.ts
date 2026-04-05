@@ -29,6 +29,7 @@ interface Env {
   R2_PUBLIC_URL: string
   META_API_VERSION: string
   ENCRYPTION_SECRET: string
+  IT_SLACK_WEBHOOK_URL: string
 }
 
 /**
@@ -135,7 +136,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
         `notify-failure-${accountId}`,
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
         async () => {
-          await sendItSlackMessage({
+          await sendItSlackMessage(this.env.IT_SLACK_WEBHOOK_URL, {
             text: `[Collector] *R2 Media Cache* 실패`,
             attachments: [{
               color: '#e01e5a',

@@ -29,6 +29,7 @@ interface Env {
   META_API_VERSION: string
   META_API_BASE_URL: string
   ENCRYPTION_SECRET: string
+  IT_SLACK_WEBHOOK_URL: string
 }
 
 /**
@@ -190,7 +191,7 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
         `notify-failure-${accountId}`,
         { retries: { limit: 2, delay: '5 seconds', backoff: 'exponential' } },
         async () => {
-          await sendItSlackMessage({
+          await sendItSlackMessage(this.env.IT_SLACK_WEBHOOK_URL, {
             text: `[Collector] *${workflowType} Workflow* 실패`,
             attachments: [{
               color: '#e01e5a',

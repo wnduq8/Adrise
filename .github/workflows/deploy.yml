@@ -70,7 +70,7 @@ jobs:
         run: pnpm deploy:collector
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: REDACTED_CF_ACCOUNT_ID
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
   deploy-web:
     needs: [detect-changes, check]
@@ -91,7 +91,7 @@ jobs:
         run: pnpm deploy:web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: REDACTED_CF_ACCOUNT_ID
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
   notify-failure:
     needs: [check, deploy-collector, deploy-web]
@@ -112,7 +112,7 @@ jobs:
           fi
           FAILED_JOBS="${FAILED_JOBS%, }"
 
-          curl -s -X POST "REDACTED_SLACK_WEBHOOK" \
+          curl -s -X POST "${{ secrets.SLACK_WEBHOOK_URL }}" \
             -H 'Content-Type: application/json' \
             -d "{
               \"text\": \"[Deploy] *배포 실패*\",

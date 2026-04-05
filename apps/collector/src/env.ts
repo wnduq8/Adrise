@@ -25,6 +25,8 @@ export const envSchema = z.object({
   META_API_VERSION: z.string().default('v25.0'),
   /** Meta Graph API base URL. */
   META_API_BASE_URL: z.string().default('https://graph.facebook.com/v25.0'),
+  /** IT Slack webhook URL for system notifications. */
+  IT_SLACK_WEBHOOK_URL: z.string().default(''),
   /** Encryption secret for sensitive data (Slack bot token). */
   ENCRYPTION_SECRET: z.string().default(''),
 })

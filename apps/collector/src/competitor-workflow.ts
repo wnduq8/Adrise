@@ -26,6 +26,7 @@ interface Env {
   APIFY_API_TOKEN: string
   MEDIA_BUCKET: R2Bucket
   R2_PUBLIC_URL: string
+  IT_SLACK_WEBHOOK_URL: string
 }
 
 const R2_CACHE_BATCH = 10
@@ -241,7 +242,7 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
             .map((f) => `• \`${f.keywords.join(', ')}\` — ${f.error}`)
             .join('\n')
 
-          await sendItSlackMessage({
+          await sendItSlackMessage(this.env.IT_SLACK_WEBHOOK_URL, {
             text: `[Competitor] 경쟁사 광고 수집 *일부 실패*`,
             attachments: [{
               color: '#e01e5a',
