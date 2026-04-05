@@ -9,6 +9,7 @@ import { settingsRouter } from '@adrise/trpc-settings'
 import { alertsRouter } from '@adrise/trpc-alerts'
 import { usersRouter } from '@adrise/trpc-users'
 import { competitorsRouter } from '@adrise/trpc-competitors'
+import { creditsRouter } from '@adrise/trpc-credits'
 
 /**
  * Root tRPC application router.
@@ -25,6 +26,7 @@ export const appRouter = router({
   alerts: alertsRouter,
   users: usersRouter,
   competitors: competitorsRouter,
+  credits: creditsRouter,
 })
 
 export type AppRouter = typeof appRouter

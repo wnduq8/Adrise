@@ -22,6 +22,7 @@
     "@adrise/trpc-breakdowns": "workspace:*",
     "@adrise/trpc-campaigns": "workspace:*",
     "@adrise/trpc-competitors": "workspace:*",
+    "@adrise/trpc-credits": "workspace:*",
     "@adrise/trpc-context": "workspace:*",
     "@adrise/trpc-creatives": "workspace:*",
     "@adrise/trpc-dashboard": "workspace:*",
