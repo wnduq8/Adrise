@@ -6,7 +6,7 @@ import type { GreetingInput, GreetingOutput } from './schema'
  */
 export function createGreeting(input: GreetingInput): GreetingOutput {
   return {
-    message: `Hello, ${input.name}! Welcome to Egnis.`,
+    message: `Hello, ${input.name}! Welcome to Adrise.`,
     timestamp: new Date().toISOString(),
   }
 }

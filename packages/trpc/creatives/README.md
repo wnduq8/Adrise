@@ -1,4 +1,4 @@
-# @egnis/trpc-creatives
+# @adrise/trpc-creatives
 
 tRPC router for creative/video management and performance analysis.
 
@@ -25,5 +25,5 @@ src/
 
 ### Dependencies
 
-- `@egnis/infra-d1` — Drizzle schema and D1 client type
+- `@adrise/infra-d1` — Drizzle schema and D1 client type
 - `dayjs` — date arithmetic

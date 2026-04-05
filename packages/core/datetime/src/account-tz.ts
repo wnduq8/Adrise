@@ -1,5 +1,5 @@
 import {eq} from "drizzle-orm";
-import {metaAdAccounts, type D1Client} from "@egnis/infra-d1";
+import {metaAdAccounts, type D1Client} from "@adrise/infra-d1";
 import {TtlCache} from "./cache";
 import {tzNow} from "./dayjs";
 import type {Dayjs} from "dayjs";

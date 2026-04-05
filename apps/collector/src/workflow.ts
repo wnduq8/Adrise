@@ -1,8 +1,8 @@
 import { WorkflowEntrypoint, type WorkflowStep, type WorkflowEvent } from 'cloudflare:workers'
-import { getAccountTimezone, kstNow } from '@egnis/core-datetime'
-import { createD1Client, metaAdAccounts } from '@egnis/infra-d1'
-import { createKVClient } from '@egnis/infra-kv'
-import { sendItSlackMessage } from '@egnis/infra-slack'
+import { getAccountTimezone, kstNow } from '@adrise/core-datetime'
+import { createD1Client, metaAdAccounts } from '@adrise/infra-d1'
+import { createKVClient } from '@adrise/infra-kv'
+import { sendItSlackMessage } from '@adrise/infra-slack'
 import { eq } from 'drizzle-orm'
 import {
   syncAccount,
@@ -13,7 +13,7 @@ import {
   buildBackfillChunks,
   fetchBreakdownsForAccount,
   getAccountToken,
-} from '@egnis/core-meta-ads'
+} from '@adrise/core-meta-ads'
 
 interface AccountWorkflowParams {
   /** 다중 계정 순차 처리 (Daily 크론). */
@@ -201,7 +201,7 @@ export class MetaAccountWorkflow extends WorkflowEntrypoint<Env, AccountWorkflow
                 ...(stack ? [{ title: 'Stack Trace', value: `\`\`\`${stack}\`\`\``, short: false }] : []),
                 { title: '완료된 Step', value: completedSteps, short: false },
               ],
-              footer: `egnis-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,
+              footer: `adrise-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,
             }],
           })
           return 0

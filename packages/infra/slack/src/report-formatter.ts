@@ -149,7 +149,7 @@ export function formatSlackReport(data: ReportData): SlackMessageOptions {
   const text = [
     `${emoji} ${verdict.summary}`,
     `📊 *${data.accountName}* — ${data.periodLabel}`,
-    `${data.period} | Egnis Ads`,
+    `${data.period} | Adrise`,
   ].join("\n");
 
   const attachments: SlackAttachment[] = [];
@@ -222,12 +222,12 @@ export function formatSlackReport(data: ReportData): SlackMessageOptions {
       color: "#e01e5a",
       title: "🚨 조치 필요",
       text: lines.join("\n"),
-      footer: "🔗 <https://ads.egnis.net/dashboard|자세히 보기 → ads.egnis.net>",
+      footer: "🔗 <https://adrise.aijylab.com/dashboard|자세히 보기 → adrise.aijylab.com>",
     });
   } else {
     const last = attachments[attachments.length - 1];
     if (last) {
-      last.footer = "🔗 <https://ads.egnis.net/dashboard|자세히 보기 → ads.egnis.net>";
+      last.footer = "🔗 <https://adrise.aijylab.com/dashboard|자세히 보기 → adrise.aijylab.com>";
     }
   }
 

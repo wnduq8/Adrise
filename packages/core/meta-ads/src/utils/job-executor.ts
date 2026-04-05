@@ -1,4 +1,4 @@
-import type { CollectorDeps, JobResult } from '@egnis/core-collector'
+import type { CollectorDeps, JobResult } from '@adrise/core-collector'
 import { getActiveAccountIds } from './account-queries'
 
 /**

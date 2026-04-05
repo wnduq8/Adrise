@@ -1,9 +1,9 @@
-import { greetingSchema, createGreeting } from '@egnis/core-greeting'
-import { router, publicProcedure } from '@egnis/trpc-context'
+import { greetingSchema, createGreeting } from '@adrise/core-greeting'
+import { router, publicProcedure } from '@adrise/trpc-context'
 
 /**
  * tRPC router for greeting procedures.
- * Procedures are kept thin; logic lives in @egnis/core-greeting.
+ * Procedures are kept thin; logic lives in @adrise/core-greeting.
  * @see docs/api.md
  */
 

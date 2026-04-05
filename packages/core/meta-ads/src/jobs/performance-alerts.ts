@@ -1,5 +1,5 @@
 import {z} from "zod";
-import {tzNow} from "@egnis/core-datetime";
+import {tzNow} from "@adrise/core-datetime";
 import {eq, and, sql} from "drizzle-orm";
 import {
   metaAdAccounts,
@@ -8,14 +8,14 @@ import {
   alertHistory,
   slackConfig,
   decrypt,
-} from "@egnis/infra-d1";
+} from "@adrise/infra-d1";
 import {
   sendSlackBotMessage,
   formatPerformanceAlert,
   type PerformanceAlertItem,
-} from "@egnis/infra-slack";
-import {alertConfigSchema} from "@egnis/core-alerts";
-import type {CollectorDeps} from "@egnis/core-collector";
+} from "@adrise/infra-slack";
+import {alertConfigSchema} from "@adrise/core-alerts";
+import type {CollectorDeps} from "@adrise/core-collector";
 import {extractActionValue} from "../utils/kpi-helpers";
 
 /** Alert check definitions. */

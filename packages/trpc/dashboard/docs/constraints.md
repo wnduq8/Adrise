@@ -1,4 +1,4 @@
-# Constraints — @egnis/trpc-dashboard
+# Constraints — @adrise/trpc-dashboard
 
 - Procedures must be thin — aggregation logic is inline but domain-specific.
 - All monetary values are in KRW (account currency).

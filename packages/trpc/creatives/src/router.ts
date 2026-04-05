@@ -1,9 +1,9 @@
-import { router, protectedProcedure } from '@egnis/trpc-context'
+import { router, protectedProcedure } from '@adrise/trpc-context'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { eq, and, sql, desc, sum } from 'drizzle-orm'
-import { getAccountTimezone, tzNow } from '@egnis/core-datetime'
-import { extractActionValue } from '@egnis/core-meta-ads'
+import { getAccountTimezone, tzNow } from '@adrise/core-datetime'
+import { extractActionValue } from '@adrise/core-meta-ads'
 import {
   adVideos,
   adCreatives,
@@ -11,7 +11,7 @@ import {
   adsets,
   campaigns,
   dailyInsights,
-} from '@egnis/infra-d1'
+} from '@adrise/infra-d1'
 
 /**
  * tRPC router for creative/video management and performance analysis.

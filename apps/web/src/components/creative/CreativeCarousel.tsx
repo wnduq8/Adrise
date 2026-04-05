@@ -20,8 +20,8 @@ import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import {HoverVideoThumbnail} from "./HoverVideoThumbnail";
 import {ShareButton} from "../common/ShareButton";
-import {calcCvr, calcCpa, fmtPct} from "@egnis/core-meta-ads";
-import {krwCompact} from "@egnis/core-formatting";
+import {calcCvr, calcCpa, fmtPct} from "@adrise/core-meta-ads";
+import {krwCompact} from "@adrise/core-formatting";
 
 /** Single creative card data for the carousel */
 export interface CarouselCreative {

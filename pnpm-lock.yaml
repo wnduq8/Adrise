@@ -10,28 +10,28 @@ importers:
 
   apps/collector:
     dependencies:
-      '@egnis/core-collector':
+      '@adrise/core-collector':
         specifier: workspace:*
         version: link:../../packages/core/collector
-      '@egnis/core-competitors':
+      '@adrise/core-competitors':
         specifier: workspace:*
         version: link:../../packages/core/competitors
-      '@egnis/core-datetime':
+      '@adrise/core-datetime':
         specifier: workspace:*
         version: link:../../packages/core/datetime
-      '@egnis/core-meta-ads':
+      '@adrise/core-meta-ads':
         specifier: workspace:*
         version: link:../../packages/core/meta-ads
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../packages/infra/d1
-      '@egnis/infra-kv':
+      '@adrise/infra-kv':
         specifier: workspace:*
         version: link:../../packages/infra/kv
-      '@egnis/infra-r2':
+      '@adrise/infra-r2':
         specifier: workspace:*
         version: link:../../packages/infra/r2
-      '@egnis/infra-slack':
+      '@adrise/infra-slack':
         specifier: workspace:*
         version: link:../../packages/infra/slack
       drizzle-orm:
@@ -53,58 +53,58 @@ importers:
 
   apps/web:
     dependencies:
-      '@egnis/core-alerts':
+      '@adrise/core-alerts':
         specifier: workspace:*
         version: link:../../packages/core/alerts
-      '@egnis/core-auth':
+      '@adrise/core-auth':
         specifier: workspace:*
         version: link:../../packages/core/auth
-      '@egnis/core-formatting':
+      '@adrise/core-formatting':
         specifier: workspace:^
         version: link:../../packages/core/formatting
-      '@egnis/core-greeting':
+      '@adrise/core-greeting':
         specifier: workspace:*
         version: link:../../packages/core/greeting
-      '@egnis/core-meta-ads':
+      '@adrise/core-meta-ads':
         specifier: workspace:*
         version: link:../../packages/core/meta-ads
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../packages/infra/d1
-      '@egnis/trpc-alerts':
+      '@adrise/trpc-alerts':
         specifier: workspace:*
         version: link:../../packages/trpc/alerts
-      '@egnis/trpc-breakdowns':
+      '@adrise/trpc-breakdowns':
         specifier: workspace:*
         version: link:../../packages/trpc/breakdowns
-      '@egnis/trpc-campaigns':
+      '@adrise/trpc-campaigns':
         specifier: workspace:*
         version: link:../../packages/trpc/campaigns
-      '@egnis/trpc-competitors':
+      '@adrise/trpc-competitors':
         specifier: workspace:*
         version: link:../../packages/trpc/competitors
-      '@egnis/trpc-context':
+      '@adrise/trpc-context':
         specifier: workspace:*
         version: link:../../packages/trpc/context
-      '@egnis/trpc-creatives':
+      '@adrise/trpc-creatives':
         specifier: workspace:*
         version: link:../../packages/trpc/creatives
-      '@egnis/trpc-dashboard':
+      '@adrise/trpc-dashboard':
         specifier: workspace:*
         version: link:../../packages/trpc/dashboard
-      '@egnis/trpc-greeting':
+      '@adrise/trpc-greeting':
         specifier: workspace:*
         version: link:../../packages/trpc/greeting
-      '@egnis/trpc-reports':
+      '@adrise/trpc-reports':
         specifier: workspace:*
         version: link:../../packages/trpc/reports
-      '@egnis/trpc-settings':
+      '@adrise/trpc-settings':
         specifier: workspace:*
         version: link:../../packages/trpc/settings
-      '@egnis/trpc-users':
+      '@adrise/trpc-users':
         specifier: workspace:*
         version: link:../../packages/trpc/users
-      '@egnis/ui-greeting':
+      '@adrise/ui-greeting':
         specifier: workspace:*
         version: link:../../packages/ui/greeting
       '@emotion/react':
@@ -221,10 +221,10 @@ importers:
 
   packages/core/collector:
     dependencies:
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
-      '@egnis/infra-kv':
+      '@adrise/infra-kv':
         specifier: workspace:*
         version: link:../../infra/kv
       dayjs:
@@ -243,7 +243,7 @@ importers:
 
   packages/core/competitors:
     dependencies:
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
       drizzle-orm:
@@ -259,7 +259,7 @@ importers:
 
   packages/core/datetime:
     dependencies:
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
       dayjs:
@@ -290,22 +290,22 @@ importers:
 
   packages/core/meta-ads:
     dependencies:
-      '@egnis/core-alerts':
+      '@adrise/core-alerts':
         specifier: workspace:*
         version: link:../alerts
-      '@egnis/core-collector':
+      '@adrise/core-collector':
         specifier: workspace:*
         version: link:../collector
-      '@egnis/core-datetime':
+      '@adrise/core-datetime':
         specifier: workspace:*
         version: link:../datetime
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
-      '@egnis/infra-kv':
+      '@adrise/infra-kv':
         specifier: workspace:*
         version: link:../../infra/kv
-      '@egnis/infra-slack':
+      '@adrise/infra-slack':
         specifier: workspace:*
         version: link:../../infra/slack
       drizzle-orm:
@@ -365,7 +365,7 @@ importers:
 
   packages/infra/r2:
     dependencies:
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../d1
       drizzle-orm:
@@ -390,13 +390,13 @@ importers:
 
   packages/trpc/alerts:
     dependencies:
-      '@egnis/core-alerts':
+      '@adrise/core-alerts':
         specifier: workspace:*
         version: link:../../core/alerts
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
-      '@egnis/trpc-context':
+      '@adrise/trpc-context':
         specifier: workspace:*
         version: link:../context
       '@trpc/server':
@@ -418,13 +418,13 @@ importers:
 
   packages/trpc/breakdowns:
     dependencies:
-      '@egnis/core-meta-ads':
+      '@adrise/core-meta-ads':
         specifier: workspace:*
         version: link:../../core/meta-ads
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
-      '@egnis/trpc-context':
+      '@adrise/trpc-context':
         specifier: workspace:*
         version: link:../context
       '@trpc/server':
@@ -446,16 +446,16 @@ importers:
 
   packages/trpc/campaigns:
     dependencies:
-      '@egnis/core-datetime':
+      '@adrise/core-datetime':
         specifier: workspace:*
         version: link:../../core/datetime
-      '@egnis/core-meta-ads':
+      '@adrise/core-meta-ads':
         specifier: workspace:*
         version: link:../../core/meta-ads
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
-      '@egnis/trpc-context':
+      '@adrise/trpc-context':
         specifier: workspace:*
         version: link:../context
       '@trpc/server':
@@ -477,10 +477,10 @@ importers:
 
   packages/trpc/competitors:
     dependencies:
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
-      '@egnis/trpc-context':
+      '@adrise/trpc-context':
         specifier: workspace:*
         version: link:../context
       '@trpc/server':
@@ -502,7 +502,7 @@ importers:
 
   packages/trpc/context:
     dependencies:
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
       '@trpc/server':
@@ -518,16 +518,16 @@ importers:
 
   packages/trpc/creatives:
     dependencies:
-      '@egnis/core-datetime':
+      '@adrise/core-datetime':
         specifier: workspace:*
         version: link:../../core/datetime
-      '@egnis/core-meta-ads':
+      '@adrise/core-meta-ads':
         specifier: workspace:*
         version: link:../../core/meta-ads
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
-      '@egnis/trpc-context':
+      '@adrise/trpc-context':
         specifier: workspace:*
         version: link:../context
       '@trpc/server':
@@ -549,16 +549,16 @@ importers:
 
   packages/trpc/dashboard:
     dependencies:
-      '@egnis/core-datetime':
+      '@adrise/core-datetime':
         specifier: workspace:*
         version: link:../../core/datetime
-      '@egnis/core-meta-ads':
+      '@adrise/core-meta-ads':
         specifier: workspace:*
         version: link:../../core/meta-ads
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
-      '@egnis/trpc-context':
+      '@adrise/trpc-context':
         specifier: workspace:*
         version: link:../context
       '@trpc/server':
@@ -580,10 +580,10 @@ importers:
 
   packages/trpc/greeting:
     dependencies:
-      '@egnis/core-greeting':
+      '@adrise/core-greeting':
         specifier: workspace:*
         version: link:../../core/greeting
-      '@egnis/trpc-context':
+      '@adrise/trpc-context':
         specifier: workspace:*
         version: link:../context
       '@trpc/server':
@@ -602,16 +602,16 @@ importers:
 
   packages/trpc/reports:
     dependencies:
-      '@egnis/core-datetime':
+      '@adrise/core-datetime':
         specifier: workspace:*
         version: link:../../core/datetime
-      '@egnis/core-meta-ads':
+      '@adrise/core-meta-ads':
         specifier: workspace:*
         version: link:../../core/meta-ads
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
-      '@egnis/trpc-context':
+      '@adrise/trpc-context':
         specifier: workspace:*
         version: link:../context
       '@trpc/server':
@@ -633,10 +633,10 @@ importers:
 
   packages/trpc/settings:
     dependencies:
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
-      '@egnis/trpc-context':
+      '@adrise/trpc-context':
         specifier: workspace:*
         version: link:../context
       '@trpc/server':
@@ -658,10 +658,10 @@ importers:
 
   packages/trpc/users:
     dependencies:
-      '@egnis/infra-d1':
+      '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1
-      '@egnis/trpc-context':
+      '@adrise/trpc-context':
         specifier: workspace:*
         version: link:../context
       '@trpc/server':
@@ -683,7 +683,7 @@ importers:
 
   packages/ui/greeting:
     dependencies:
-      '@egnis/core-greeting':
+      '@adrise/core-greeting':
         specifier: workspace:*
         version: link:../../core/greeting
       '@hookform/resolvers':

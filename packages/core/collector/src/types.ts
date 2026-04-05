@@ -1,5 +1,5 @@
-import type { D1Client } from '@egnis/infra-d1'
-import type { KVClient } from '@egnis/infra-kv'
+import type { D1Client } from '@adrise/infra-d1'
+import type { KVClient } from '@adrise/infra-kv'
 
 /**
  * Dependencies injected into every collector job.

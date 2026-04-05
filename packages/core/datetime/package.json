@@ -1,5 +1,5 @@
 {
-  "name": "@egnis/core-datetime",
+  "name": "@adrise/core-datetime",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@egnis/infra-d1": "workspace:*",
+    "@adrise/infra-d1": "workspace:*",
     "dayjs": "^1.11.0",
     "drizzle-orm": "^0.39.0"
   },

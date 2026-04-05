@@ -1,4 +1,4 @@
-# Testing — @egnis/trpc-reports
+# Testing — @adrise/trpc-reports
 
 ## Strategy
 
@@ -10,5 +10,5 @@
 ## Running Tests
 
 ```bash
-pnpm --filter @egnis/trpc-reports test
+pnpm --filter @adrise/trpc-reports test
 ```

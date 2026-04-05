@@ -1,4 +1,4 @@
-# Constraints — @egnis/infra-kv
+# Constraints — @adrise/infra-kv
 
 ## KV Characteristics
 

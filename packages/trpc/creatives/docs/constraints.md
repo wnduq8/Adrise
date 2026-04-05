@@ -1,4 +1,4 @@
-# Constraints — @egnis/trpc-creatives
+# Constraints — @adrise/trpc-creatives
 
 - Video performance requires a multi-hop join: `ad_videos` -> `ad_creatives` (via videoId) -> `ads` (via creativeId) -> `daily_insights` (via adId).
 - Multiple ads may reference the same video; insights are aggregated across all ads using that video.

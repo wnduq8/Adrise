@@ -1,6 +1,6 @@
 # Meta Ad Library Scraper
 
-Egnis 내부용 경쟁사 광고 수집 Actor. [Meta Ad Library](https://www.facebook.com/ads/library/)에서 키워드/Page ID 기반으로 광고 소재를 수집합니다.
+Adrise 내부용 경쟁사 광고 수집 Actor. [Meta Ad Library](https://www.facebook.com/ads/library/)에서 키워드/Page ID 기반으로 광고 소재를 수집합니다.
 
 ## 실행 방법
 
@@ -61,4 +61,4 @@ apify push            # Apify 플랫폼에 배포
 
 - **Residential 프록시 필수** — datacenter IP는 Meta가 GraphQL pagination을 차단함
 - Meta Ad Library는 상업 광고의 성과 지표(CTR, CPC, 지출 등)를 제공하지 않음
-- Egnis collector에서 REST API로 호출 (`POST /v2/acts/{actorId}/runs`)
+- Adrise collector에서 REST API로 호출 (`POST /v2/acts/{actorId}/runs`)

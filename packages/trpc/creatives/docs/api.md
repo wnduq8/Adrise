@@ -1,4 +1,4 @@
-# API Reference — @egnis/trpc-creatives
+# API Reference — @adrise/trpc-creatives
 
 ## Router: `creativesRouter`
 

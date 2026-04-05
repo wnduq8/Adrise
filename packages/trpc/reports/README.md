@@ -1,4 +1,4 @@
-# @egnis/trpc-reports
+# @adrise/trpc-reports
 
 tRPC router for periodic reports (daily, weekly, monthly).
 
@@ -25,5 +25,5 @@ src/
 
 ### Dependencies
 
-- `@egnis/infra-d1` — Drizzle schema and D1 client type
+- `@adrise/infra-d1` — Drizzle schema and D1 client type
 - `dayjs` — date arithmetic for period boundaries

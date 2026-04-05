@@ -1,8 +1,8 @@
 import { eq, sql } from 'drizzle-orm'
 import {
   metaAdAccounts, campaigns, adsets, ads, adCreatives,
-} from '@egnis/infra-d1'
-import { withRetry, type CollectorJob, type CollectorDeps } from '@egnis/core-collector'
+} from '@adrise/infra-d1'
+import { withRetry, type CollectorJob, type CollectorDeps } from '@adrise/core-collector'
 import { MetaClient, isRetryableMetaError } from '../client'
 
 const CAMPAIGN_FIELDS = 'id,account_id,name,status,effective_status,configured_status,objective,buying_type,bid_strategy,daily_budget,lifetime_budget,budget_remaining,spend_cap,special_ad_categories,start_time,stop_time,created_time,updated_time'

@@ -1,4 +1,4 @@
-import type { CompetitorBrand } from '@egnis/infra-d1'
+import type { CompetitorBrand } from '@adrise/infra-d1'
 
 /** Apify Actor input. */
 export interface ApifyInput {

@@ -1,4 +1,4 @@
-# API Reference — @egnis/trpc-reports
+# API Reference — @adrise/trpc-reports
 
 ## Router: `reportsRouter`
 

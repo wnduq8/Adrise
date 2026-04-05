@@ -1,4 +1,4 @@
-# Testing — @egnis/trpc-breakdowns
+# Testing — @adrise/trpc-breakdowns
 
 ## Strategy
 
@@ -10,5 +10,5 @@
 ## Running Tests
 
 ```bash
-pnpm --filter @egnis/trpc-breakdowns test
+pnpm --filter @adrise/trpc-breakdowns test
 ```

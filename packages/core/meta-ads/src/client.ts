@@ -1,4 +1,4 @@
-import { AuthError, RateLimitError } from '@egnis/core-collector'
+import { AuthError, RateLimitError } from '@adrise/core-collector'
 
 /** Meta Graph API paginated response shape. */
 export interface MetaPagedResponse<T> {

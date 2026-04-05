@@ -1,5 +1,5 @@
 import { eq, and, inArray } from 'drizzle-orm'
-import { type D1Client, competitorAds, type CompetitorBrand } from '@egnis/infra-d1'
+import { type D1Client, competitorAds, type CompetitorBrand } from '@adrise/infra-d1'
 import type { ApifyAdItem } from './types'
 
 const MONTHS: Record<string, string> = {

@@ -1,5 +1,5 @@
 import { eq, and, isNull, isNotNull } from 'drizzle-orm'
-import { type D1Client, adCreatives, adVideos, ads } from '@egnis/infra-d1'
+import { type D1Client, adCreatives, adVideos, ads } from '@adrise/infra-d1'
 import { cacheAssetToR2, type FreshUrlFetcher } from './cache-asset'
 
 /** Small delay between R2 puts to avoid concurrent request rate limit (error 10058). */

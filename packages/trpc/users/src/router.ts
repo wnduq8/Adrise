@@ -1,8 +1,8 @@
-import { router, protectedProcedure, adminProcedure } from '@egnis/trpc-context'
+import { router, protectedProcedure, adminProcedure } from '@adrise/trpc-context'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { eq, sql } from 'drizzle-orm'
-import { emaUsers, emaUserAdAccounts, metaAdAccounts } from '@egnis/infra-d1'
+import { emaUsers, emaUserAdAccounts, metaAdAccounts } from '@adrise/infra-d1'
 
 /**
  * tRPC router for user management and account access control.

@@ -1,5 +1,5 @@
 {
-  "name": "@egnis/core-collector",
+  "name": "@adrise/core-collector",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -10,8 +10,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@egnis/infra-d1": "workspace:*",
-    "@egnis/infra-kv": "workspace:*",
+    "@adrise/infra-d1": "workspace:*",
+    "@adrise/infra-kv": "workspace:*",
     "dayjs": "^1.11.0",
     "zod": "^3.24.0"
   },

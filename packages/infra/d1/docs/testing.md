@@ -1,4 +1,4 @@
-# Testing — @egnis/infra-d1
+# Testing — @adrise/infra-d1
 
 ## Strategy
 
@@ -9,5 +9,5 @@
 ## Running Tests
 
 ```bash
-pnpm --filter @egnis/infra-d1 test
+pnpm --filter @adrise/infra-d1 test
 ```

@@ -1,4 +1,4 @@
-# Constraints — @egnis/trpc-reports
+# Constraints — @adrise/trpc-reports
 
 - Daily report uses `today_spend` for real-time today data, falling back to `daily_insights` if available.
 - Weekly starts on Monday (dayjs startOf('week') + 1 day adjustment for Monday-based weeks).

@@ -1,5 +1,5 @@
 {
-  "name": "@egnis/infra-r2",
+  "name": "@adrise/infra-r2",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@egnis/infra-d1": "workspace:*",
+    "@adrise/infra-d1": "workspace:*",
     "drizzle-orm": "^0.39.0"
   },
   "devDependencies": {

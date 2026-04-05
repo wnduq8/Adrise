@@ -29,7 +29,7 @@ import 'dayjs/locale/ko'
 import { trpc } from '../trpc/client'
 import { useActiveAccount } from '../hooks/useActiveAccount'
 import { useAuth } from '../auth/AuthContext'
-import type { AlertConfig } from '@egnis/core-alerts'
+import type { AlertConfig } from '@adrise/core-alerts'
 
 dayjs.extend(relativeTime)
 dayjs.locale('ko')

@@ -1,4 +1,4 @@
-# API Reference — @egnis/collector
+# API Reference — @adrise/collector
 
 ## Worker Export
 

@@ -1,4 +1,4 @@
-# API Reference — @egnis/trpc-dashboard
+# API Reference — @adrise/trpc-dashboard
 
 ## Router: `dashboardRouter`
 

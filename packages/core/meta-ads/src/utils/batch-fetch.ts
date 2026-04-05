@@ -1,5 +1,5 @@
 import type { MetaClient } from '../client'
-import { withRetry } from '@egnis/core-collector'
+import { withRetry } from '@adrise/core-collector'
 import { isRetryableMetaError } from '../client'
 
 /**

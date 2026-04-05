@@ -1,4 +1,4 @@
-# Constraints — @egnis/core-collector
+# Constraints — @adrise/core-collector
 
 ## Job Execution Rules
 

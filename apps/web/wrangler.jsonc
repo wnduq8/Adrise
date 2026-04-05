@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // Egnis Ads — Meta 광고 성과 대시보드 (ads.egnis.net)
-  "name": "egnis-ads",
+  // Adrise — Meta 광고 성과 대시보드 (adrise.aijylab.com)
+  "name": "adrise-ads",
   "compatibility_date": "2026-03-24",
   "compatibility_flags": ["nodejs_compat"],
   "main": "src/entry.server.ts",
@@ -15,7 +15,7 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "egnis-agent-marketing-db",
+      "database_name": "adrise-marketing-db",
       "database_id": "REDACTED_D1_DATABASE_ID",
       "migrations_dir": "../../packages/infra/d1/migrations",
     },

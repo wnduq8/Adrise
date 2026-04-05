@@ -1,4 +1,4 @@
-# Egnis Marketing
+# Adrise Marketing
 
 Meta Ads 데이터 수집 및 마케팅 분석 SaaS 플랫폼.
 
@@ -23,7 +23,7 @@ Cloudflare Workers 기반으로 Meta Marketing API에서 광고 데이터를 자
 ## 프로젝트 구조
 
 ```
-egnis-marketing/
+adrise-marketing/
 ├── apps/
 │   ├── web/                  # 프론트엔드 + API (Hono + TanStack Start + tRPC)
 │   └── collector/            # 크론 기반 데이터 수집 Worker
@@ -68,7 +68,7 @@ apps  →  core + infra + trpc + ui
 
 ```bash
 git clone <repository-url>
-cd egnis-marketing
+cd adrise-marketing
 pnpm install
 ```
 
@@ -98,7 +98,7 @@ META_API_BASE_URL=https://graph.facebook.com/v25.0
 
 ```bash
 cd apps/collector
-npx wrangler d1 migrations apply egnis-agent-marketing-db --local
+npx wrangler d1 migrations apply adrise-marketing-db --local
 ```
 
 ### 5. 실행
@@ -132,13 +132,13 @@ npx drizzle-kit generate
 
 # 로컬 D1에 마이그레이션 적용
 cd apps/collector
-npx wrangler d1 migrations apply egnis-agent-marketing-db --local
+npx wrangler d1 migrations apply adrise-marketing-db --local
 
 # 프로덕션 D1에 마이그레이션 적용
-npx wrangler d1 migrations apply egnis-agent-marketing-db --remote
+npx wrangler d1 migrations apply adrise-marketing-db --remote
 
 # 로컬 D1 쿼리
-npx wrangler d1 execute egnis-agent-marketing-db --local --command "SELECT * FROM meta_ad_accounts"
+npx wrangler d1 execute adrise-marketing-db --local --command "SELECT * FROM meta_ad_accounts"
 
 # Drizzle Studio (GUI)
 cd packages/infra/d1
@@ -175,8 +175,8 @@ curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=0+18+*+*+*"
 
 | 리소스 | 이름 | 용도 |
 |--------|------|------|
-| D1 Database | `egnis-agent-marketing-db` | 캠페인, 인사이트 등 관계형 데이터 |
-| KV Namespace | `egnis-agent-marketing-kv` | 동기화 시점, 토큰 캐시, 멱등성 마커 |
+| D1 Database | `adrise-marketing-db` | 캠페인, 인사이트 등 관계형 데이터 |
+| KV Namespace | `adrise-marketing-kv` | 동기화 시점, 토큰 캐시, 멱등성 마커 |
 
 두 Worker(`web`, `collector`)가 동일한 D1/KV를 공유한다.
 
@@ -229,6 +229,6 @@ Collector Worker가 크론 스케줄로 Meta Marketing API 데이터를 수집�
 ## 프로덕션 배포 체크리스트
 
 1. Cloudflare 리소스 확인 (D1, KV)
-2. D1 마이그레이션 적용: `npx wrangler d1 migrations apply egnis-agent-marketing-db --remote`
+2. D1 마이그레이션 적용: `npx wrangler d1 migrations apply adrise-marketing-db --remote`
 3. Secrets 설정: `cd apps/collector && npx wrangler secret put META_ACCESS_TOKEN`
 4. 배포: `pnpm deploy:all`

@@ -1,4 +1,4 @@
-# @egnis/trpc-greeting
+# @adrise/trpc-greeting
 
 tRPC router for the greeting domain.
 
@@ -13,7 +13,7 @@ tRPC router for the greeting domain.
 
 ## Overview
 
-Provides tRPC procedures for the greeting feature. All business logic is delegated to `@egnis/core-greeting`.
+Provides tRPC procedures for the greeting feature. All business logic is delegated to `@adrise/core-greeting`.
 
 ## Architecture
 
@@ -25,4 +25,4 @@ src/
 
 ### Dependencies
 
-- `@egnis/core-greeting` — domain logic and validation schemas
+- `@adrise/core-greeting` — domain logic and validation schemas

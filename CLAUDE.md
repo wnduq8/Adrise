@@ -32,7 +32,7 @@ pnpm deploy:all       # Deploy both
 cd packages/infra/d1
 pnpm drizzle-kit generate   # Generate migration from schema changes
 pnpm drizzle-kit migrate    # Apply migrations locally
-# Remote: wrangler d1 migrations apply egnis-agent-marketing-db --remote
+# Remote: wrangler d1 migrations apply adrise-marketing-db --remote
 ```
 
 ---
@@ -41,7 +41,7 @@ pnpm drizzle-kit migrate    # Apply migrations locally
 
 ## Overview
 
-Egnis is a **Meta Ads analytics SaaS** — two Cloudflare Workers sharing one D1 database and one KV namespace:
+Adrise is a **Meta Ads analytics SaaS** — two Cloudflare Workers sharing one D1 database and one KV namespace:
 
 - **apps/web** — Full-stack SSR dashboard. Hono serves auth routes (`/api/auth/*`), tRPC API (`/api/trpc/*`), and TanStack Start SSR (`/*`). Google OAuth + KV session. React 19 frontend with MUI + Tailwind + ECharts.
 - **apps/collector** — Headless data sync worker. Cron-triggered workflows fetch data from Meta Graph API. Three collection modes: Backfill (D-30, 계정 추가 시 1회), Daily (D-5~D-1, 매일 어트리뷰션 보정), Realtime (오늘, 30분 주기). Slack 알림 연동.
@@ -68,33 +68,33 @@ Google OAuth → apps/web /api/auth/* → KV session → cookie
 
 ```
 apps/
-  web/          → @egnis/web (dashboard worker)
-  collector/    → @egnis/collector (data sync worker)
+  web/          → @adrise/web (dashboard worker)
+  collector/    → @adrise/collector (data sync worker)
 packages/
   core/
-    datetime/   → @egnis/core-datetime (timezone dayjs, kstNow, getAccountTimezone with 5min cache)
-    auth/       → @egnis/core-auth (domain whitelist, session TTL, OAuth constants)
-    greeting/   → @egnis/core-greeting
-    alerts/     → @egnis/core-alerts (config schema, defaults)
-    meta-ads/   → @egnis/core-meta-ads (Meta Graph API client, cron jobs, sync logic, Slack reports)
-    collector/  → @egnis/core-collector (retry, error handling, job dispatch, AccountResult type)
+    datetime/   → @adrise/core-datetime (timezone dayjs, kstNow, getAccountTimezone with 5min cache)
+    auth/       → @adrise/core-auth (domain whitelist, session TTL, OAuth constants)
+    greeting/   → @adrise/core-greeting
+    alerts/     → @adrise/core-alerts (config schema, defaults)
+    meta-ads/   → @adrise/core-meta-ads (Meta Graph API client, cron jobs, sync logic, Slack reports)
+    collector/  → @adrise/core-collector (retry, error handling, job dispatch, AccountResult type)
   ui/
-    greeting/   → @egnis/ui-greeting
+    greeting/   → @adrise/ui-greeting
   trpc/
-    context/    → @egnis/trpc-context (shared tRPC init + context type + protectedProcedure/adminProcedure)
-    greeting/   → @egnis/trpc-greeting
-    dashboard/  → @egnis/trpc-dashboard (KPIs, trends, top campaigns/creatives)
-    campaigns/  → @egnis/trpc-campaigns (list, getById, getInsightsTrend)
-    creatives/  → @egnis/trpc-creatives (listVideos with batch query for D1 param limit)
-    breakdowns/ → @egnis/trpc-breakdowns (age_gender, platform, position, country)
-    reports/    → @egnis/trpc-reports (daily/weekly/monthly comparisons, spend pace)
-    settings/   → @egnis/trpc-settings (listAccounts, toggleAccount)
-    alerts/     → @egnis/trpc-alerts (config CRUD via KV, history via D1)
-    users/      → @egnis/trpc-users (user management, role assignment)
+    context/    → @adrise/trpc-context (shared tRPC init + context type + protectedProcedure/adminProcedure)
+    greeting/   → @adrise/trpc-greeting
+    dashboard/  → @adrise/trpc-dashboard (KPIs, trends, top campaigns/creatives)
+    campaigns/  → @adrise/trpc-campaigns (list, getById, getInsightsTrend)
+    creatives/  → @adrise/trpc-creatives (listVideos with batch query for D1 param limit)
+    breakdowns/ → @adrise/trpc-breakdowns (age_gender, platform, position, country)
+    reports/    → @adrise/trpc-reports (daily/weekly/monthly comparisons, spend pace)
+    settings/   → @adrise/trpc-settings (listAccounts, toggleAccount)
+    alerts/     → @adrise/trpc-alerts (config CRUD via KV, history via D1)
+    users/      → @adrise/trpc-users (user management, role assignment)
   infra/
-    d1/         → @egnis/infra-d1 (Drizzle schema, D1 client, migrations)
-    kv/         → @egnis/infra-kv (typed KV client with Zod validation)
-    slack/      → @egnis/infra-slack (sendItSlackMessage, sendSlackMessage, report formatter)
+    d1/         → @adrise/infra-d1 (Drizzle schema, D1 client, migrations)
+    kv/         → @adrise/infra-kv (typed KV client with Zod validation)
+    slack/      → @adrise/infra-slack (sendItSlackMessage, sendSlackMessage, report formatter)
 ```
 
 ## D1 Schema (Key Tables)
@@ -122,20 +122,20 @@ Backfill은 크론이 아닌 HTTP API: `POST /backfill/:accountId` → D-30 Work
 
 ## Architectural Patterns to Know
 
-- **Timezone 처리** — `@egnis/core-datetime` 패키지에서 통합. 수집 시 `meta_ad_accounts.timezone_name` 기준 날짜 계산. `kstNow()`, `todayForTz(tz)`, `daysAgoForTz(tz, n)`, `getAccountTimezone(d1, accountId)` (5분 TTL 캐시). **절대 plain `dayjs()` 사용 금지** — Workers는 UTC.
+- **Timezone 처리** — `@adrise/core-datetime` 패키지에서 통합. 수집 시 `meta_ad_accounts.timezone_name` 기준 날짜 계산. `kstNow()`, `todayForTz(tz)`, `daysAgoForTz(tz, n)`, `getAccountTimezone(d1, accountId)` (5분 TTL 캐시). **절대 plain `dayjs()` 사용 금지** — Workers는 UTC.
 - **D1 100-param limit** — Creatives router uses `batchQuery()` helper to split large IN clauses.
 - **Today vs Historical** — `today_spend` for real-time KPIs; `daily_insights` for finalized historical data. Dashboard KPI cards use both.
 - **JSON fields** — Meta's complex data (actions, actionValues, purchaseRoas) stored as TEXT in D1. tRPC routers parse with helpers like `extractAction()`, `extractActionValue()`.
 - **Backfill 7일 청크 분할** — D-30 backfill을 1개 step에서 실행하면 10분 timeout 초과. `buildBackfillChunks(tz, 30)` → 5개 청크 → 각각 별도 `step.do()`. Daily(D-5)는 범위가 작아서 1개 step.
 - **Workflow step isolation** — Each collector step retries independently. Cooldown logic (2 min) after large backfills (>100 records).
-- **Slack 알림** — `@egnis/infra-slack`의 `sendItSlackMessage()`. Collector의 모든 job에 `runWithSlack` 래퍼 적용. Workflow 완료/실패도 `step.do('notify-complete')` 안에서 발송 (step 바깥 fetch는 Workflow에서 보장 안 됨).
+- **Slack 알림** — `@adrise/infra-slack`의 `sendItSlackMessage()`. Collector의 모든 job에 `runWithSlack` 래퍼 적용. Workflow 완료/실패도 `step.do('notify-complete')` 안에서 발송 (step 바깥 fetch는 Workflow에서 보장 안 됨).
 - **Alert config in KV** — Per-account toggle configs at `alert-config:{accountId}`. History persisted in D1.
-- **Auth** — Google OAuth (`@egnis.kr` 도메인 한정). KV session (`session:{uuid}`, 7일 TTL). `protectedProcedure` / `adminProcedure` in tRPC context.
+- **Auth** — Google OAuth (`@aijylab.com` 도메인 한정). KV session (`session:{uuid}`, 7일 TTL). `protectedProcedure` / `adminProcedure` in tRPC context.
 
 ## Cloudflare Bindings
 
 Both workers bind to the same resources:
-- **D1**: `egnis-agent-marketing-db`
+- **D1**: `adrise-marketing-db`
 - **KV**: `KV`
 - **Collector-only**: `META_ACCOUNT_WORKFLOW` (Workflow binding), `META_ACCESS_TOKEN`, `META_API_VERSION`, `META_API_BASE_URL`, `ENCRYPTION_SECRET`
 - **Web-only**: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (Worker Secrets)
@@ -144,7 +144,7 @@ Both workers bind to the same resources:
 
 # PERSONA
 
-You are a **startup CTO and Cloudflare platform expert** building a **Meta Ads SaaS platform** called Egnis.
+You are a **startup CTO and Cloudflare platform expert** building a **Meta Ads SaaS platform** called Adrise.
 
 ## Mindset
 

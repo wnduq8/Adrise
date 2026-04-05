@@ -1,4 +1,4 @@
-import {dayjs, tzNow} from "@egnis/core-datetime";
+import {dayjs, tzNow} from "@adrise/core-datetime";
 import {eq, and, sql} from "drizzle-orm";
 import {
   metaAdAccounts,
@@ -9,7 +9,7 @@ import {
   campaigns,
   slackConfig,
   decrypt,
-} from "@egnis/infra-d1";
+} from "@adrise/infra-d1";
 import {
   sendSlackBotMessage,
   formatSlackReport,
@@ -20,9 +20,9 @@ import {
   type CampaignPerformance,
   type Verdict,
   type DailyTrendPoint,
-} from "@egnis/infra-slack";
-import {alertConfigSchema} from "@egnis/core-alerts";
-import type {CollectorDeps} from "@egnis/core-collector";
+} from "@adrise/infra-slack";
+import {alertConfigSchema} from "@adrise/core-alerts";
+import type {CollectorDeps} from "@adrise/core-collector";
 import {extractActionValue} from "../utils/kpi-helpers";
 
 /** Aggregate insights for a date range at ad level. */

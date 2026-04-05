@@ -1,4 +1,4 @@
-# API Reference — @egnis/infra-kv
+# API Reference — @adrise/infra-kv
 
 ## `createKVClient(binding: KVNamespace): KVClient`
 

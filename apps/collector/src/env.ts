@@ -16,7 +16,7 @@ export const envSchema = z.object({
   /** R2 media bucket binding. */
   MEDIA_BUCKET: z.custom<R2Bucket>(),
   /** R2 public URL base (custom domain). */
-  R2_PUBLIC_URL: z.string().default('https://marketing-cdn.egnis.net'),
+  R2_PUBLIC_URL: z.string().default('https://adrise-cdn.aijylab.com'),
   /** Competitor Ad Workflow binding. */
   COMPETITOR_AD_WORKFLOW: z.custom<any>(),
   /** Apify API token for competitor ad scraping. */

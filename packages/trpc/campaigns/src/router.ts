@@ -1,15 +1,15 @@
-import { router, protectedProcedure } from '@egnis/trpc-context'
+import { router, protectedProcedure } from '@adrise/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, desc, asc, sum } from 'drizzle-orm'
-import { dayjs } from '@egnis/core-datetime'
-import { extractActionValue, extractRoas, calcCtr, calcCvr, calcCpc, calcCpm, calcCpa, calcRoas } from '@egnis/core-meta-ads'
+import { dayjs } from '@adrise/core-datetime'
+import { extractActionValue, extractRoas, calcCtr, calcCvr, calcCpc, calcCpm, calcCpa, calcRoas } from '@adrise/core-meta-ads'
 import {
   campaigns,
   adsets,
   ads,
   adCreatives,
   dailyInsights,
-} from '@egnis/infra-d1'
+} from '@adrise/infra-d1'
 
 /**
  * tRPC router for campaign management and insights.

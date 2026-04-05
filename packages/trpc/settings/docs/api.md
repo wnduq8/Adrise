@@ -1,4 +1,4 @@
-# API Reference — @egnis/trpc-settings
+# API Reference — @adrise/trpc-settings
 
 ## Router: `settingsRouter`
 

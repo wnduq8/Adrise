@@ -1,8 +1,8 @@
-# @egnis/web (Egnis Ads)
+# @adrise/web (Adrise)
 
 Cloudflare Worker application — Meta 광고 성과 대시보드.
 
-**도메인**: `ads.egnis.net`
+**도메인**: `adrise.aijylab.com`
 
 ## Navigation
 
@@ -50,7 +50,7 @@ src/
 
 ## Authentication
 
-- **Google OAuth** — `@egnis.kr` 워크스페이스 계정만 허용
+- **Google OAuth** — `@aijylab.com` 워크스페이스 계정만 허용
 - **KV 세션** — 쿠키에 sessionId → KV에 사용자 데이터 (7일 TTL)
 - **역할**: admin (전체 접근), manager, viewer
 - **접근 제어**: admin이 사용자별 광고 계정 할당 → `ema_user_ad_accounts` 테이블
@@ -59,7 +59,7 @@ src/
 
 ```
 1. /login → GET /api/auth/login → Google OAuth 리다이렉트
-2. Google → GET /api/auth/callback/google → 토큰 교환 → @egnis.kr 검증
+2. Google → GET /api/auth/callback/google → 토큰 교환 → @aijylab.com 검증
 3. ema_users upsert → KV 세션 생성 → 쿠키 설정 → /dashboard
 4. 이후 요청: 쿠키 → KV 세션 조회 → tRPC context에 user 주입
 ```
@@ -77,15 +77,15 @@ src/
 
 | 라우터 | 패키지 | 프로시저 권한 |
 |--------|--------|--------------|
-| `greeting` | `@egnis/trpc-greeting` | public |
-| `dashboard` | `@egnis/trpc-dashboard` | protected |
-| `campaigns` | `@egnis/trpc-campaigns` | protected |
-| `creatives` | `@egnis/trpc-creatives` | protected |
-| `breakdowns` | `@egnis/trpc-breakdowns` | protected |
-| `reports` | `@egnis/trpc-reports` | protected |
-| `settings` | `@egnis/trpc-settings` | protected |
-| `alerts` | `@egnis/trpc-alerts` | protected |
-| `users` | `@egnis/trpc-users` | protected / admin |
+| `greeting` | `@adrise/trpc-greeting` | public |
+| `dashboard` | `@adrise/trpc-dashboard` | protected |
+| `campaigns` | `@adrise/trpc-campaigns` | protected |
+| `creatives` | `@adrise/trpc-creatives` | protected |
+| `breakdowns` | `@adrise/trpc-breakdowns` | protected |
+| `reports` | `@adrise/trpc-reports` | protected |
+| `settings` | `@adrise/trpc-settings` | protected |
+| `alerts` | `@adrise/trpc-alerts` | protected |
+| `users` | `@adrise/trpc-users` | protected / admin |
 
 ## Environment Variables
 
@@ -108,7 +108,7 @@ wrangler secret put GOOGLE_CLIENT_SECRET
 - OAuth 2.0 Client ID (Web application)
 - Authorized redirect URIs:
   - `http://localhost:3000/api/auth/callback/google` (로컬)
-  - `https://ads.egnis.net/api/auth/callback/google` (프로덕션)
+  - `https://adrise.aijylab.com/api/auth/callback/google` (프로덕션)
 
 ## Drizzle Studio (로컬 D1 조회)
 
@@ -138,10 +138,10 @@ pnpm deploy     # Build and deploy to Cloudflare
 cd apps/web
 
 # 로컬
-npx wrangler d1 execute egnis-agent-marketing-db --local \
-  --command "UPDATE ema_users SET role = 'admin' WHERE email = 'your@egnis.kr'"
+npx wrangler d1 execute adrise-marketing-db --local \
+  --command "UPDATE ema_users SET role = 'admin' WHERE email = 'your@aijylab.com'"
 
 # 리모트
-npx wrangler d1 execute egnis-agent-marketing-db --remote \
-  --command "UPDATE ema_users SET role = 'admin' WHERE email = 'your@egnis.kr'"
+npx wrangler d1 execute adrise-marketing-db --remote \
+  --command "UPDATE ema_users SET role = 'admin' WHERE email = 'your@aijylab.com'"
 ```

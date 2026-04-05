@@ -38,7 +38,7 @@ import {Link, useRouterState} from "@tanstack/react-router";
 import {ThemeToggle} from "../common/ThemeToggle";
 import {DataScheduleButton} from "../common/DataScheduleModal";
 import {useAuth} from "../../auth/AuthContext";
-import {isSuperAdmin} from "@egnis/core-auth";
+import {isSuperAdmin} from "@adrise/core-auth";
 import {useActiveAccount} from "../../hooks/useActiveAccount";
 
 const DRAWER_EXPANDED = 200;
@@ -150,7 +150,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
             fontSize: expanded ? "1rem" : "0.75rem",
           }}
         >
-          {expanded ? "Egnis Ads" : "EA"}
+          {expanded ? "Adrise" : "AR"}
         </Typography>
       </Box>
 

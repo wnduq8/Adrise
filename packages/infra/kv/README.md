@@ -1,4 +1,4 @@
-# @egnis/infra-kv
+# @adrise/infra-kv
 
 Typed access layer for Cloudflare KV namespaces.
 

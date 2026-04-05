@@ -1,4 +1,4 @@
-# Constraints — @egnis/collector
+# Constraints — @adrise/collector
 
 ## Entry Point Rules (CLAUDE.md §5)
 

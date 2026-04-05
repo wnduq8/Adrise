@@ -1,14 +1,14 @@
-import { router, protectedProcedure } from '@egnis/trpc-context'
+import { router, protectedProcedure } from '@adrise/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, sum } from 'drizzle-orm'
-import { getAccountTimezone, tzNow } from '@egnis/core-datetime'
-import { extractActionValue, extractRoas, calcCtr, calcCpc, calcCpm, calcRoas } from '@egnis/core-meta-ads'
-import type { D1Client } from '@egnis/infra-d1'
+import { getAccountTimezone, tzNow } from '@adrise/core-datetime'
+import { extractActionValue, extractRoas, calcCtr, calcCpc, calcCpm, calcRoas } from '@adrise/core-meta-ads'
+import type { D1Client } from '@adrise/infra-d1'
 import {
   dailyInsights,
   todaySpend,
   campaigns,
-} from '@egnis/infra-d1'
+} from '@adrise/infra-d1'
 
 /**
  * tRPC router for periodic reports (daily, weekly, monthly).

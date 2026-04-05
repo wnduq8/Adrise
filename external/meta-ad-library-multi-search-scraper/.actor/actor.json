@@ -2,7 +2,7 @@
     "actorSpecification": 1,
     "name": "meta-ad-library-scraper",
     "title": "Meta Ad Library Scraper",
-    "description": "Egnis 내부용 경쟁사 광고 수집기. Meta Ad Library에서 키워드/Page ID 기반으로 광고 소재를 수집합니다.",
+    "description": "Adrise 내부용 경쟁사 광고 수집기. Meta Ad Library에서 키워드/Page ID 기반으로 광고 소재를 수집합니다.",
     "version": "0.1",
     "input": "./input_schema.json",
     "storages": {

@@ -5,14 +5,13 @@ import {
   defaultStreamHandler,
 } from '@tanstack/react-start/server'
 import { eq, and, sql } from 'drizzle-orm'
-import { extractActionValue, calcCtr, calcCpc, calcCpm, calcRoas } from '@egnis/core-meta-ads'
-import { createD1Client, emaUsers, ads, adsets, adCreatives, adVideos, campaigns as campaignsTable, dailyInsights, slackConfig, competitorAds, encrypt, decrypt } from '@egnis/infra-d1'
+import { extractActionValue, calcCtr, calcCpc, calcCpm, calcRoas } from '@adrise/core-meta-ads'
+import { createD1Client, emaUsers, ads, adsets, adCreatives, adVideos, campaigns as campaignsTable, dailyInsights, slackConfig, competitorAds, encrypt, decrypt } from '@adrise/infra-d1'
 import {
-  isAllowedDomain,
   computeSessionExpiry,
   SESSION_TTL_SECONDS,
   OAUTH_STATE_TTL_SECONDS,
-} from '@egnis/core-auth'
+} from '@adrise/core-auth'
 import { appRouter } from './trpc/app-router'
 import {
   parseCookie,
@@ -55,7 +54,6 @@ app.get('/api/auth/login', async (c) => {
     response_type: 'code',
     scope: 'openid email profile',
     state,
-    hd: 'egnis.kr',
     prompt: 'select_account',
   })
 
@@ -110,14 +108,6 @@ app.get('/api/auth/callback/google', async (c) => {
 
   if (!email || !sub) {
     return c.text('Invalid token payload', 400)
-  }
-
-  // Domain check
-  if (hd !== 'egnis.kr' || !isAllowedDomain(email)) {
-    return c.html(
-      '<html><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>접근 불가</h2><p>@egnis.kr 워크스페이스 계정만 사용 가능합니다.</p><a href="/login">돌아가기</a></body></html>',
-      403,
-    )
   }
 
   // Upsert user in D1
@@ -322,7 +312,7 @@ app.get('/share/:token', async (c) => {
 
   if (!raw) {
     return c.html(
-      '<html><head><title>만료된 링크</title></head><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>만료된 링크</h2><p>이 공유 링크는 만료되었습니다.</p><a href="https://ads.egnis.net">Egnis Ads로 이동</a></body></html>',
+      '<html><head><title>만료된 링크</title></head><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>만료된 링크</h2><p>이 공유 링크는 만료되었습니다.</p><a href="https://adrise.aijylab.com">Adrise로 이동</a></body></html>',
       404,
     )
   }
@@ -395,8 +385,8 @@ app.get('/share/:token', async (c) => {
   <meta property="og:image" content="${escapeHtml(thumbnailUrl)}" />
   <meta property="og:type" content="video.other" />
   ${videoUrl ? `<meta property="og:video" content="${escapeHtml(videoUrl)}" />` : ''}
-  <meta property="og:url" content="https://ads.egnis.net/share/${token}" />
-  <meta property="og:site_name" content="Egnis Ads" />
+  <meta property="og:url" content="https://adrise.aijylab.com/share/${token}" />
+  <meta property="og:site_name" content="Adrise" />
 </head>
 <body></body>
 </html>`)
@@ -608,7 +598,7 @@ function escapeHtml(str: string): string {
 
 /* ──── Collector Proxy ──── */
 
-const COLLECTOR_URL = 'https://egnis-marketing-collector.egnis.workers.dev'
+const COLLECTOR_URL = 'https://adrise-marketing-collector.aijylab.workers.dev'
 
 app.post('/api/competitor-collect/:brandId', async (c) => {
   const user = await resolveSessionUser(c.env.KV, c.req.raw)

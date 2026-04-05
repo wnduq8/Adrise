@@ -1,5 +1,5 @@
 {
-  "name": "@egnis/ui-greeting",
+  "name": "@adrise/ui-greeting",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@egnis/core-greeting": "workspace:*",
+    "@adrise/core-greeting": "workspace:*",
     "@hookform/resolvers": "^4.1.0",
     "dayjs": "^1.11.0",
     "react": "^19.0.0",

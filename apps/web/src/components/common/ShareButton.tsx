@@ -40,7 +40,7 @@ export function ShareButton({ adId, size = 'small' }: ShareButtonProps) {
       await navigator.clipboard.writeText(data.url)
       setSnackOpen(true)
     } catch {
-      await navigator.clipboard.writeText('https://ads.egnis.net/dashboard')
+      await navigator.clipboard.writeText('https://adrise.aijylab.com/dashboard')
       setSnackOpen(true)
     } finally {
       setLoading(false)

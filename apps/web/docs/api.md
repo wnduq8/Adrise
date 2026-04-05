@@ -1,10 +1,10 @@
-# API Reference — @egnis/web
+# API Reference — @adrise/web
 
 ## Endpoints
 
 ### `GET/POST /api/trpc/*`
 
-All tRPC procedures are served under this wildcard route. See `@egnis/trpc-greeting` for available procedures.
+All tRPC procedures are served under this wildcard route. See `@adrise/trpc-greeting` for available procedures.
 
 ## Pages
 

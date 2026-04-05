@@ -1,8 +1,8 @@
-import { router, protectedProcedure } from '@egnis/trpc-context'
+import { router, protectedProcedure } from '@adrise/trpc-context'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { eq } from 'drizzle-orm'
-import { metaAdAccounts, encrypt } from '@egnis/infra-d1'
+import { metaAdAccounts, encrypt } from '@adrise/infra-d1'
 
 /**
  * tRPC router for account settings management.

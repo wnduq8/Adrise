@@ -1,4 +1,4 @@
-# Constraints — @egnis/infra-d1
+# Constraints — @adrise/infra-d1
 
 ## D1 Limitations
 
@@ -21,4 +21,4 @@ Per CLAUDE.md decision framework: "ad spend and conversion data must be exact."
 
 - Never modify existing migrations — create new ones
 - Always test migrations against local D1 before deploying
-- Schema changes require `pnpm --filter @egnis/infra-d1 generate`
+- Schema changes require `pnpm --filter @adrise/infra-d1 generate`

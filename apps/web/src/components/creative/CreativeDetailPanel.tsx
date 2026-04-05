@@ -15,8 +15,8 @@ import {VideoPlayer} from "../video/VideoPlayer";
 import {EChartWrapper} from "../charts/EChartWrapper";
 import type {EChartsOption} from "echarts";
 import {useMemo} from "react";
-import {calcCtr, calcCvr, calcCpc, calcCpa, calcCpm, calcRoas, fmtPct, objectiveLabel, optimizationGoalLabel} from "@egnis/core-meta-ads";
-import {krwCompact} from "@egnis/core-formatting";
+import {calcCtr, calcCvr, calcCpc, calcCpa, calcCpm, calcRoas, fmtPct, objectiveLabel, optimizationGoalLabel} from "@adrise/core-meta-ads";
+import {krwCompact} from "@adrise/core-formatting";
 
 /** Full creative data for the detail panel */
 export interface CreativeDetail {

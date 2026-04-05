@@ -1,1 +1,1 @@
-export {todayForTz, daysAgoForTz} from "@egnis/core-datetime";
+export {todayForTz, daysAgoForTz} from "@adrise/core-datetime";

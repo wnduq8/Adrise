@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { metaAdAccounts, type D1Client } from '@egnis/infra-d1'
+import { metaAdAccounts, type D1Client } from '@adrise/infra-d1'
 
 /**
  * 활성 광고 계정 ID 목록 조회.
@@ -22,4 +22,4 @@ export async function getActiveAccounts(d1: D1Client): Promise<{ accountId: stri
   return rows.map((r) => ({ ...r, timezoneName: r.timezoneName ?? 'Asia/Seoul' }))
 }
 
-export {getAccountTimezone} from "@egnis/core-datetime";
+export {getAccountTimezone} from "@adrise/core-datetime";

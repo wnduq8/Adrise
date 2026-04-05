@@ -1,4 +1,4 @@
-# Testing — @egnis/web
+# Testing — @adrise/web
 
 ## Strategy
 
@@ -8,5 +8,5 @@
 ## Running Tests
 
 ```bash
-pnpm --filter @egnis/web test
+pnpm --filter @adrise/web test
 ```

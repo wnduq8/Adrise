@@ -1,6 +1,6 @@
 import { eq, sql, inArray } from 'drizzle-orm'
-import { metaAdAccounts, todaySpend, campaigns } from '@egnis/infra-d1'
-import { withRetry, type CollectorJob, type AccountResult } from '@egnis/core-collector'
+import { metaAdAccounts, todaySpend, campaigns } from '@adrise/infra-d1'
+import { withRetry, type CollectorJob, type AccountResult } from '@adrise/core-collector'
 import { MetaClient, isRetryableMetaError } from '../client'
 import { todayForTz, getAllAccountTokens } from '../utils'
 

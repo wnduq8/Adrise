@@ -1,7 +1,7 @@
-import {dayjs} from '@egnis/core-datetime'
+import {dayjs} from '@adrise/core-datetime'
 import { sql } from 'drizzle-orm'
-import { dailyInsights } from '@egnis/infra-d1'
-import { withRetry, type CollectorJob, type CollectorDeps } from '@egnis/core-collector'
+import { dailyInsights } from '@adrise/infra-d1'
+import { withRetry, type CollectorJob, type CollectorDeps } from '@adrise/core-collector'
 import { isRetryableMetaError } from '../client'
 import { createMetaClientFromDeps, executeJobForAllAccounts, daysAgoForTz } from '../utils'
 

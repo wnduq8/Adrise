@@ -1,4 +1,4 @@
-# Constraints — @egnis/core-greeting
+# Constraints — @adrise/core-greeting
 
 - Must remain framework-agnostic (no React, no Hono, no tRPC imports).
 - Must not depend on any Cloudflare runtime APIs.

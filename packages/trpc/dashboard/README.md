@@ -1,4 +1,4 @@
-# @egnis/trpc-dashboard
+# @adrise/trpc-dashboard
 
 tRPC router for the main dashboard overview.
 
@@ -25,5 +25,5 @@ src/
 
 ### Dependencies
 
-- `@egnis/infra-d1` — Drizzle schema and D1 client type
+- `@adrise/infra-d1` — Drizzle schema and D1 client type
 - `dayjs` — date arithmetic for period calculations

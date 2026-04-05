@@ -1,4 +1,4 @@
-# API Reference — @egnis/core-collector
+# API Reference — @adrise/core-collector
 
 ## `createDispatcher(jobs: CollectorJob[]): Dispatcher`
 

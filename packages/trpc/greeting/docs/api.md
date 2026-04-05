@@ -1,4 +1,4 @@
-# API Reference — @egnis/trpc-greeting
+# API Reference — @adrise/trpc-greeting
 
 ## Router: `greetingRouter`
 

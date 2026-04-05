@@ -1,16 +1,8 @@
-/** Allowed email domain for Google OAuth */
-const ALLOWED_DOMAIN = 'egnis.kr'
-
 /** Session TTL in seconds (7 days) */
 export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60
 
 /** OAuth state TTL in seconds (10 minutes) */
 export const OAUTH_STATE_TTL_SECONDS = 10 * 60
-
-/** Check if email belongs to the allowed workspace domain */
-export function isAllowedDomain(email: string): boolean {
-  return email.endsWith(`@${ALLOWED_DOMAIN}`)
-}
 
 /** Check if a session has expired */
 export function isSessionExpired(expiresAt: string): boolean {
@@ -24,7 +16,7 @@ export function computeSessionExpiry(): string {
 
 /** Super admin emails — /admin 메뉴 접근 가능 */
 const SUPER_ADMIN_EMAILS: ReadonlySet<string> = new Set([
-  'juyeoppark@egnis.kr',
+  'wnduq8@gmail.com',
 ])
 
 /** Check if email is a super admin (admin role + email whitelist) */

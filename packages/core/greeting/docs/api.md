@@ -1,4 +1,4 @@
-# API Reference — @egnis/core-greeting
+# API Reference — @adrise/core-greeting
 
 ## Schemas
 

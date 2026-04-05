@@ -1,15 +1,15 @@
 import { z } from 'zod'
 import { eq, and, sql, desc, sum } from 'drizzle-orm'
-import { getAccountTimezone, tzNow } from '@egnis/core-datetime'
-import { extractActionValue, calcRoas, calcCpc } from '@egnis/core-meta-ads'
+import { getAccountTimezone, tzNow } from '@adrise/core-datetime'
+import { extractActionValue, calcRoas, calcCpc } from '@adrise/core-meta-ads'
 import {
   todaySpend,
   dailyInsights,
   campaigns,
   ads,
   adCreatives,
-} from '@egnis/infra-d1'
-import { router, protectedProcedure } from '@egnis/trpc-context'
+} from '@adrise/infra-d1'
+import { router, protectedProcedure } from '@adrise/trpc-context'
 
 /**
  * tRPC router for the main dashboard overview.

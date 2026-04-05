@@ -325,7 +325,7 @@ export class CompetitorAdWorkflow
                 { title: '실패', value: `${failures.length}건`, short: true },
                 { title: '실패 상세', value: failDetail, short: false },
               ],
-              footer: `egnis-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,
+              footer: `adrise-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,
             }],
           })
           return 0
@@ -569,7 +569,7 @@ export const competitorsRouter = router({
 ### app-router.ts 등록
 
 ```typescript
-import { competitorsRouter } from '@egnis/trpc-competitors'
+import { competitorsRouter } from '@adrise/trpc-competitors'
 
 export const appRouter = router({
   // ... 기존 라우터
@@ -716,7 +716,7 @@ Apify의 Input 파라미터를 Web에서 설정하는 화면.
 ```
 packages/
   core/
-    competitors/          → @egnis/core-competitors
+    competitors/          → @adrise/core-competitors
       src/
         index.ts          — barrel export
         types.ts          — ApifyInput, ApifyAdItem, PendingRun 타입
@@ -726,7 +726,7 @@ packages/
       tsconfig.json
 
   trpc/
-    competitors/          → @egnis/trpc-competitors
+    competitors/          → @adrise/trpc-competitors
       src/
         router.ts         — tRPC 프로시저
       package.json
@@ -765,13 +765,13 @@ apps/web/src/components/layout/
 
 1. D1 스키마 생성 (`competitor-brands`, `competitor-ads`)
 2. `drizzle-kit generate` → 마이그레이션 생성
-3. `@egnis/core-competitors` 패키지: Apify 클라이언트 + 수집 job
+3. `@adrise/core-competitors` 패키지: Apify 클라이언트 + 수집 job
 4. Collector cron에 수집 job 등록
 5. 로컬 테스트: 수동 트리거로 Apify 호출 → D1 적재 확인
 
 ### Phase 2: API (tRPC)
 
-6. `@egnis/trpc-competitors` 패키지: 브랜드 CRUD + 광고 조회 프로시저
+6. `@adrise/trpc-competitors` 패키지: 브랜드 CRUD + 광고 조회 프로시저
 7. `app-router.ts`에 등록
 8. 타입체크 + API 테스트
 
@@ -824,7 +824,7 @@ apps/web/src/components/layout/
 | D1 스키마 (`competitor_brands`) | ✅ | 기획 대비 변경: `sortBy/mediaType/activeStatus/startDate` 컬럼 제거 (수집 설정 고정) |
 | D1 스키마 (`competitor_ads`) | ✅ | 기획 대비 추가: `r2_video_url`, `r2_poster_url` (R2 캐싱) |
 | 마이그레이션 (0006, 0007, 0008) | ✅ | 로컬 + 리모트 적용 완료 |
-| `@egnis/core-competitors` 패키지 | ✅ | `apify-client.ts`, `upsert.ts`, `types.ts` |
+| `@adrise/core-competitors` 패키지 | ✅ | `apify-client.ts`, `upsert.ts`, `types.ts` |
 | `CompetitorAdWorkflow` | ✅ | 기획 대비 개선사항 아래 참조 |
 | Collector cron 등록 (`0 21 * * *`) | ✅ | Daily 크론에서 자동 생성 |
 | `APIFY_API_TOKEN` Worker Secret | ✅ | Cloudflare 대시보드에 등록 완료 |
@@ -847,7 +847,7 @@ apps/web/src/components/layout/
 
 | 항목 | 상태 | 비고 |
 |------|------|------|
-| `@egnis/trpc-competitors` 패키지 | ✅ | |
+| `@adrise/trpc-competitors` 패키지 | ✅ | |
 | 브랜드 CRUD (`listBrands`, `addBrand`, `updateBrand`, `deleteBrand`) | ✅ | `addBrand`에서 `sortBy/mediaType/activeStatus` 제거 (수집 설정 고정) |
 | 광고 조회 (`listAds`, `getAd`) | ✅ | 필터: brandId, mediaType, activeOnly, dateRange, search + 페이지네이션 |
 | 통계 (`getBrandStats`, `getAdTrend`) | ✅ | 브랜드별 활성/신규 수, 일별 트렌드 |

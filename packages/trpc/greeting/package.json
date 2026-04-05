@@ -1,5 +1,5 @@
 {
-  "name": "@egnis/trpc-greeting",
+  "name": "@adrise/trpc-greeting",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -10,8 +10,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@egnis/core-greeting": "workspace:*",
-    "@egnis/trpc-context": "workspace:*",
+    "@adrise/core-greeting": "workspace:*",
+    "@adrise/trpc-context": "workspace:*",
     "@trpc/server": "^11.0.0",
     "zod": "^3.24.0"
   },

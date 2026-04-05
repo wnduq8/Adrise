@@ -8,8 +8,8 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
 import dayjs, { type Dayjs } from 'dayjs'
 import 'dayjs/locale/ko'
-import { calcCvr, calcCpa, fmtPct } from '@egnis/core-meta-ads'
-import { krwCompact } from '@egnis/core-formatting'
+import { calcCvr, calcCpa, fmtPct } from '@adrise/core-meta-ads'
+import { krwCompact } from '@adrise/core-formatting'
 import type { EChartsOption } from 'echarts'
 import { EChartWrapper } from '../components/charts/EChartWrapper'
 
@@ -130,8 +130,8 @@ function SharePage() {
         <Card sx={{ maxWidth: 420, p: 4, textAlign: 'center' }}>
           <Typography sx={{ fontSize: '1.25rem', fontWeight: 700, mb: 1 }}>{error ?? '오류'}</Typography>
           <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary', mb: 2 }}>링크가 만료되었거나 유효하지 않습니다.</Typography>
-          <Typography component="a" href="https://ads.egnis.net" sx={{ fontSize: '0.8125rem', color: '#2563EB', textDecoration: 'none' }}>
-            Egnis Ads로 이동 →
+          <Typography component="a" href="https://adrise.aijylab.com" sx={{ fontSize: '0.8125rem', color: '#2563EB', textDecoration: 'none' }}>
+            Adrise로 이동 →
           </Typography>
         </Card>
       </Box>
@@ -145,7 +145,7 @@ function SharePage() {
     <Box sx={{ minHeight: '100vh', bgcolor: '#F5F7FA' }}>
       {/* Header (fixed) */}
       <Box sx={{ px: 3, py: 1.5, bgcolor: '#fff', borderBottom: '1px solid #E8ECF1', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100 }}>
-        <Typography sx={{ fontSize: '0.8125rem', fontWeight: 700, color: '#2563EB' }}>Egnis Ads</Typography>
+        <Typography sx={{ fontSize: '0.8125rem', fontWeight: 700, color: '#2563EB' }}>Adrise</Typography>
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
           <DatePicker value={dateStart} onChange={setDateStart} maxDate={dateEnd ?? dayjs()} format="YYYY.MM.DD"
             slotProps={{ textField: { size: 'small', sx: { width: 140 } } }} />
@@ -251,9 +251,9 @@ function SharePage() {
 
         {/* CTA */}
         <Box sx={{ textAlign: 'center', pt: 2 }}>
-          <Typography component="a" href="https://ads.egnis.net/dashboard"
+          <Typography component="a" href="https://adrise.aijylab.com/dashboard"
             sx={{ fontSize: '0.8125rem', color: '#2563EB', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}>
-            Egnis Ads에서 더 자세히 보기 →
+            Adrise에서 더 자세히 보기 →
           </Typography>
         </Box>
       </Box>

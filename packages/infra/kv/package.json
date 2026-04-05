@@ -1,5 +1,5 @@
 {
-  "name": "@egnis/infra-kv",
+  "name": "@adrise/infra-kv",
   "version": "0.0.1",
   "private": true,
   "type": "module",

@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { type D1Client, metaAdAccounts, decrypt } from '@egnis/infra-d1'
+import { type D1Client, metaAdAccounts, decrypt } from '@adrise/infra-d1'
 
 /**
  * 계정별 Meta Access Token을 D1에서 조회하여 복호화.

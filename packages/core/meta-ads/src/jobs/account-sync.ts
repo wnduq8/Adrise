@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm'
-import { metaAdAccounts } from '@egnis/infra-d1'
-import { withRetry, type CollectorJob, type CollectorDeps } from '@egnis/core-collector'
+import { metaAdAccounts } from '@adrise/infra-d1'
+import { withRetry, type CollectorJob, type CollectorDeps } from '@adrise/core-collector'
 import { isRetryableMetaError } from '../client'
 import { createMetaClientFromDeps, executeJobForAllAccounts } from '../utils'
 

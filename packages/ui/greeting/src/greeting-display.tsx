@@ -1,4 +1,4 @@
-import type { GreetingOutput } from '@egnis/core-greeting'
+import type { GreetingOutput } from '@adrise/core-greeting'
 import dayjs from 'dayjs'
 
 /**

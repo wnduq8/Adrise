@@ -1,10 +1,10 @@
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { greetingSchema, type GreetingInput } from '@egnis/core-greeting'
+import { greetingSchema, type GreetingInput } from '@adrise/core-greeting'
 
 /**
  * Form for entering a greeting name.
- * Uses react-hook-form with Zod validation from @egnis/core-greeting.
+ * Uses react-hook-form with Zod validation from @adrise/core-greeting.
  * @see docs/api.md
  */
 export function GreetingForm({

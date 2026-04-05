@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ShareButton } from '../common/ShareButton'
-import { calcCvr, calcCpa, fmtPct } from '@egnis/core-meta-ads'
-import { krwCompact } from '@egnis/core-formatting'
+import { calcCvr, calcCpa, fmtPct } from '@adrise/core-meta-ads'
+import { krwCompact } from '@adrise/core-formatting'
 import {
   Box,
   Table,

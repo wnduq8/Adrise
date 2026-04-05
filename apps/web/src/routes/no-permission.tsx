@@ -32,7 +32,7 @@ function NoPermissionPage() {
               fontSize: '1.25rem',
             }}
           >
-            Egnis Ads
+            Adrise
           </Typography>
 
           <Typography

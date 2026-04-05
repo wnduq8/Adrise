@@ -1,8 +1,9 @@
 name: Deploy
 
-on:
-  push:
-    branches: [main]
+# on:
+#   push:
+#     branches: [main]
+on: workflow_dispatch
 
 concurrency:
   group: deploy-${{ github.ref }}
@@ -44,11 +45,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm --filter @egnis/core-meta-ads test
+      - run: pnpm --filter @adrise/core-meta-ads test
 
   # D1 마이그레이션은 로컬에서 수동 실행:
 
-  # cd apps/collector && npx wrangler d1 migrations apply egnis-agent-marketing-db --remote
+  # cd apps/collector && npx wrangler d1 migrations apply adrise-marketing-db --remote
 
   deploy-collector:
     needs: [detect-changes, check]
@@ -124,6 +125,6 @@ jobs:
                   {\"title\": \"Author\", \"value\": \"${{ github.actor }}\", \"short\": true},
                   {\"title\": \"Run\", \"value\": \"<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View Logs>\", \"short\": true}
                 ],
-                \"footer\": \"egnis-marketing | GitHub Actions\"
+                \"footer\": \"adrise-marketing | GitHub Actions\"
               }]
             }"

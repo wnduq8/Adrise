@@ -1,4 +1,4 @@
-# API Reference — @egnis/infra-d1
+# API Reference — @adrise/infra-d1
 
 ## `createD1Client(binding: D1Database): DrizzleD1Database`
 
@@ -11,7 +11,7 @@ Creates a typed Drizzle ORM client bound to a Cloudflare D1 database.
 
 **Usage:**
 ```typescript
-import { createD1Client } from '@egnis/infra-d1'
+import { createD1Client } from '@adrise/infra-d1'
 
 const d1 = createD1Client(env.DB)
 ```

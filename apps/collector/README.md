@@ -1,4 +1,4 @@
-# @egnis/collector
+# @adrise/collector
 
 Meta Ads 데이터 수집 전용 Cloudflare Worker. 크론 트리거 + Workflow로 계정별 독립 수집.
 
@@ -15,10 +15,10 @@ Meta Ads 데이터 수집 전용 Cloudflare Worker. 크론 트리거 + Workflow�
 
 이 Worker는 `scheduled()` 핸들러와 `fetch()` (health endpoint)만 포함. 모든 수집 로직은 패키지에 위치:
 
-- `@egnis/core-meta-ads` — Meta Graph API 클라이언트, 수집 job 구현 (backfill, realtime, today-spend 등)
-- `@egnis/core-collector` — Job 인터페이스, retry, error 클래스
-- `@egnis/infra-d1` — D1 스키마 + Drizzle 클라이언트
-- `@egnis/infra-kv` — KV 클라이언트 (Zod 검증 포함)
+- `@adrise/core-meta-ads` — Meta Graph API 클라이언트, 수집 job 구현 (backfill, realtime, today-spend 등)
+- `@adrise/core-collector` — Job 인터페이스, retry, error 클래스
+- `@adrise/infra-d1` — D1 스키마 + Drizzle 클라이언트
+- `@adrise/infra-kv` — KV 클라이언트 (Zod 검증 포함)
 
 ## Architecture
 
@@ -56,7 +56,7 @@ Meta Graph API → D1 (daily_insights, today_spend, campaigns, ads, ...)
 
 | Binding | Type | Purpose |
 | --- | --- | --- |
-| `DB` | D1 | `egnis-agent-marketing-db` — 캠페인, 인사이트, 소재 등 관계형 데이터 |
+| `DB` | D1 | `adrise-marketing-db` — 캠페인, 인사이트, 소재 등 관계형 데이터 |
 | `KV` | KV Namespace | realtime dedup 타임스탬프, alert config |
 | `META_ACCOUNT_WORKFLOW` | Workflow | 계정별 5-step 수집 Workflow |
 | `META_ACCESS_TOKEN` | Secret | Meta System User 토큰 (.dev.vars) |

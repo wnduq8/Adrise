@@ -1,4 +1,4 @@
-# Testing — @egnis/core-greeting
+# Testing — @adrise/core-greeting
 
 ## Strategy
 
@@ -8,5 +8,5 @@
 ## Running Tests
 
 ```bash
-pnpm --filter @egnis/core-greeting test
+pnpm --filter @adrise/core-greeting test
 ```

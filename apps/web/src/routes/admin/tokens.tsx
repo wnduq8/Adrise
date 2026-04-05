@@ -27,7 +27,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import VpnKeyIcon from "@mui/icons-material/VpnKey";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import {useAuth} from "../../auth/AuthContext";
-import {isSuperAdmin} from "@egnis/core-auth";
+import {isSuperAdmin} from "@adrise/core-auth";
 import {trpc} from "../../trpc/client";
 
 export const Route = createFileRoute("/admin/tokens")({

@@ -1,4 +1,4 @@
-# API Reference — @egnis/trpc-breakdowns
+# API Reference — @adrise/trpc-breakdowns
 
 ## Router: `breakdownsRouter`
 

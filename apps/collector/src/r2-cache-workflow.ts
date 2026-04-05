@@ -1,8 +1,8 @@
 import { WorkflowEntrypoint, type WorkflowStep, type WorkflowEvent } from 'cloudflare:workers'
-import { kstNow } from '@egnis/core-datetime'
-import { createMetaClientFromDeps, getAccountToken } from '@egnis/core-meta-ads'
-import { createD1Client } from '@egnis/infra-d1'
-import { sendItSlackMessage } from '@egnis/infra-slack'
+import { kstNow } from '@adrise/core-datetime'
+import { createMetaClientFromDeps, getAccountToken } from '@adrise/core-meta-ads'
+import { createD1Client } from '@adrise/infra-d1'
+import { sendItSlackMessage } from '@adrise/infra-slack'
 import {
   cacheImages,
   cacheThumbnails,
@@ -12,7 +12,7 @@ import {
   countUncachedAssets,
   type FreshUrlFetcher,
   type CacheAccountOpts,
-} from '@egnis/infra-r2'
+} from '@adrise/infra-r2'
 
 interface R2CacheParams {
   /** 다중 계정 순차 처리 (Daily 크론). */
@@ -144,7 +144,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
                 { title: 'Error', value: msg, short: false },
                 ...(stack ? [{ title: 'Stack Trace', value: `\`\`\`${stack}\`\`\``, short: false }] : []),
               ],
-              footer: `egnis-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,
+              footer: `adrise-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,
             }],
           })
           return 0
@@ -157,7 +157,7 @@ export class R2CacheWorkflow extends WorkflowEntrypoint<Env, R2CacheParams> {
   private async buildCacheOpts(accountId: string, batchSize?: number): Promise<CacheAccountOpts> {
     const d1 = createD1Client(this.env.DB)
     const bucket = this.env.MEDIA_BUCKET
-    const r2PublicBase = this.env.R2_PUBLIC_URL || 'https://marketing-cdn.egnis.net'
+    const r2PublicBase = this.env.R2_PUBLIC_URL || 'https://adrise-cdn.aijylab.com'
 
     const token = await getAccountToken(d1, accountId, this.env.ENCRYPTION_SECRET)
     if (!token) {

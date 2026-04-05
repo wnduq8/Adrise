@@ -1,7 +1,7 @@
 import { createTheme, type PaletteMode } from '@mui/material/styles'
 
 /**
- * Adriel BI-inspired Egnis Ads theme factory.
+ * Adriel BI-inspired Adrise theme factory.
  * Produces dense, high-information-density layouts optimised for ad dashboards.
  * @see docs/constraints.md for design-token decisions.
  */

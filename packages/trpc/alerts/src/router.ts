@@ -1,9 +1,9 @@
-import { router, protectedProcedure } from '@egnis/trpc-context'
+import { router, protectedProcedure } from '@adrise/trpc-context'
 import { z } from 'zod'
 import { eq, desc, sql } from 'drizzle-orm'
-import { alertHistory } from '@egnis/infra-d1'
-import { alertConfigSchema, DEFAULT_ALERT_CONFIG } from '@egnis/core-alerts'
-import type { AlertConfig } from '@egnis/core-alerts'
+import { alertHistory } from '@adrise/infra-d1'
+import { alertConfigSchema, DEFAULT_ALERT_CONFIG } from '@adrise/core-alerts'
+import type { AlertConfig } from '@adrise/core-alerts'
 
 /**
  * tRPC router for alert configuration (KV) and alert history (D1).

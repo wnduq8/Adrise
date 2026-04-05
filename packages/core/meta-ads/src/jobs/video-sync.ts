@@ -1,6 +1,6 @@
 import { eq, sql, and, inArray, isNotNull } from 'drizzle-orm'
-import { adVideos, adCreatives, ads } from '@egnis/infra-d1'
-import { type CollectorJob, type CollectorDeps } from '@egnis/core-collector'
+import { adVideos, adCreatives, ads } from '@adrise/infra-d1'
+import { type CollectorJob, type CollectorDeps } from '@adrise/core-collector'
 import { createMetaClientFromDeps, executeJobForAllAccounts, batchFetchByIds } from '../utils'
 
 const VIDEO_FIELDS = 'id,title,length,source,picture'

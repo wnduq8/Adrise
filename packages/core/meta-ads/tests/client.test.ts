@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { MetaClient, isRetryableMetaError } from '../src/client'
-import { AuthError, RateLimitError } from '@egnis/core-collector'
+import { AuthError, RateLimitError } from '@adrise/core-collector'
 
 describe('MetaClient', () => {
   it('should construct with default api version', () => {

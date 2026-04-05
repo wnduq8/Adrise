@@ -29,8 +29,8 @@ import {EChartWrapper} from "../components/charts/EChartWrapper";
 import {HoverVideoThumbnail} from "../components/creative/HoverVideoThumbnail";
 import {CreativeDetailPanel} from "../components/creative/CreativeDetailPanel";
 import {ShareButton} from "../components/common/ShareButton";
-import {calcCtr, calcCvr, calcCpa, calcRoas, fmtPct, fmtMultiplier, STALE_TIME, OBJECTIVE_LABELS} from "@egnis/core-meta-ads";
-import {krwCompact, numCompact} from "@egnis/core-formatting";
+import {calcCtr, calcCvr, calcCpa, calcRoas, fmtPct, fmtMultiplier, STALE_TIME, OBJECTIVE_LABELS} from "@adrise/core-meta-ads";
+import {krwCompact, numCompact} from "@adrise/core-formatting";
 
 export const Route = createFileRoute("/analytics")({
   component: AnalyticsPage,

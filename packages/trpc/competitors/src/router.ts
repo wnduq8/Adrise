@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { eq, and, asc, sql, desc, inArray } from 'drizzle-orm'
-import { competitorBrands, competitorAds, competitorAdFavorites } from '@egnis/infra-d1'
-import { router, protectedProcedure } from '@egnis/trpc-context'
+import { competitorBrands, competitorAds, competitorAdFavorites } from '@adrise/infra-d1'
+import { router, protectedProcedure } from '@adrise/trpc-context'
 
 export const competitorsRouter = router({
 

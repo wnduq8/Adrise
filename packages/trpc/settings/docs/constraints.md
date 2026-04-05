@@ -1,4 +1,4 @@
-# Constraints — @egnis/trpc-settings
+# Constraints — @adrise/trpc-settings
 
 - `toggleAccount` is the only mutation in the settings router.
 - `is_active` controls whether the collector syncs data for this account.

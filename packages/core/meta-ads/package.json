@@ -1,5 +1,5 @@
 {
-  "name": "@egnis/core-meta-ads",
+  "name": "@adrise/core-meta-ads",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -11,12 +11,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@egnis/core-datetime": "workspace:*",
-    "@egnis/infra-d1": "workspace:*",
-    "@egnis/infra-kv": "workspace:*",
-    "@egnis/infra-slack": "workspace:*",
-    "@egnis/core-alerts": "workspace:*",
-    "@egnis/core-collector": "workspace:*",
+    "@adrise/core-datetime": "workspace:*",
+    "@adrise/infra-d1": "workspace:*",
+    "@adrise/infra-kv": "workspace:*",
+    "@adrise/infra-slack": "workspace:*",
+    "@adrise/core-alerts": "workspace:*",
+    "@adrise/core-collector": "workspace:*",
     "drizzle-orm": "^0.39.0",
     "zod": "^3.24.0"
   },

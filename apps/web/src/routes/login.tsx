@@ -50,7 +50,7 @@ function LoginPage() {
               fontSize: '1.5rem',
             }}
           >
-            Egnis Ads
+            Adrise
           </Typography>
           <Typography
             sx={{ fontSize: '0.75rem', color: 'text.secondary', mb: 3 }}
@@ -87,7 +87,7 @@ function LoginPage() {
               color: 'text.secondary',
             }}
           >
-            @egnis.kr 워크스페이스 계정만 사용 가능합니다.
+            Google 계정으로 로그인하세요.
           </Typography>
         </Box>
       </Card>

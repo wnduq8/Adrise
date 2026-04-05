@@ -19,7 +19,7 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 
-const STORAGE_KEY = 'egnis-theme-mode'
+const STORAGE_KEY = 'adrise-theme-mode'
 const MODE_CYCLE: ThemeMode[] = ['light', 'dark', 'system']
 
 function getSystemPreference(): 'light' | 'dark' {

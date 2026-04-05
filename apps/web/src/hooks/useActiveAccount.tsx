@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, type React
 import { useQuery } from '@tanstack/react-query'
 import { trpc } from '../trpc/client'
 
-const STORAGE_KEY = 'egnis:activeAccountId'
+const STORAGE_KEY = 'adrise:activeAccountId'
 
 interface AccountInfo {
   accountId: string

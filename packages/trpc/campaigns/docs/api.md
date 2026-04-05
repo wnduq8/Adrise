@@ -1,4 +1,4 @@
-# API Reference — @egnis/trpc-campaigns
+# API Reference — @adrise/trpc-campaigns
 
 ## Router: `campaignsRouter`
 

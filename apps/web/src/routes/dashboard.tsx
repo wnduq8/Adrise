@@ -7,8 +7,8 @@ import type {EChartsOption} from "echarts";
 import dayjs from "dayjs";
 
 import {trpc} from "../trpc/client";
-import {calcCtr, calcCvr, calcCpa, calcRoas, calcAdCostRatio, fmtPct, fmtMultiplier} from "@egnis/core-meta-ads";
-import {krwCompact, numCompact} from "@egnis/core-formatting";
+import {calcCtr, calcCvr, calcCpa, calcRoas, calcAdCostRatio, fmtPct, fmtMultiplier} from "@adrise/core-meta-ads";
+import {krwCompact, numCompact} from "@adrise/core-formatting";
 import {useActiveAccount} from "../hooks/useActiveAccount";
 import {DateRangeContext} from "../hooks/useDateRange";
 import {KpiCard} from "../components/common/KpiCard";

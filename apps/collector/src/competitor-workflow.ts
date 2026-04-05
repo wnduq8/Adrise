@@ -1,7 +1,7 @@
 import { WorkflowEntrypoint, type WorkflowStep, type WorkflowEvent } from 'cloudflare:workers'
-import { kstNow } from '@egnis/core-datetime'
-import { createD1Client, competitorBrands, competitorAds, metaAdAccounts } from '@egnis/infra-d1'
-import { sendItSlackMessage } from '@egnis/infra-slack'
+import { kstNow } from '@adrise/core-datetime'
+import { createD1Client, competitorBrands, competitorAds, metaAdAccounts } from '@adrise/infra-d1'
+import { sendItSlackMessage } from '@adrise/infra-slack'
 import { eq, and, isNull, isNotNull } from 'drizzle-orm'
 import {
   startApifyRun,
@@ -11,8 +11,8 @@ import {
   markMissingAsInactive,
   type ApifyInput,
   type PendingRun,
-} from '@egnis/core-competitors'
-import { buildR2Key, buildR2PublicUrl, extFromContentType } from '@egnis/infra-r2'
+} from '@adrise/core-competitors'
+import { buildR2Key, buildR2PublicUrl, extFromContentType } from '@adrise/infra-r2'
 
 interface CompetitorWorkflowParams {
   /** true: 첫 수집 (maxResults=200, 전체 기간). false/생략: Daily (maxResults=50, 최근 7일). */
@@ -250,7 +250,7 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
                 { title: '실패', value: `${failures.length}건`, short: true },
                 { title: '실패 상세', value: failDetail, short: false },
               ],
-              footer: `egnis-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,
+              footer: `adrise-collector | ${kstNow().format('YYYY-MM-DD HH:mm:ss')}`,
             }],
           })
           return 0
@@ -262,7 +262,7 @@ export class CompetitorAdWorkflow extends WorkflowEntrypoint<Env, CompetitorWork
   /** 경쟁사 광고의 영상/포스터를 R2에 캐싱. */
   private async cacheCompetitorMedia(step: WorkflowStep, d1: ReturnType<typeof createD1Client>) {
     const bucket = this.env.MEDIA_BUCKET
-    const r2PublicBase = this.env.R2_PUBLIC_URL || 'https://marketing-cdn.egnis.net'
+    const r2PublicBase = this.env.R2_PUBLIC_URL || 'https://adrise-cdn.aijylab.com'
 
     // 미캐싱 영상 조회
     const uncached = await step.do(

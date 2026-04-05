@@ -25,7 +25,7 @@ import TagIcon from '@mui/icons-material/Tag'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import { useAuth } from '../../auth/AuthContext'
-import { isSuperAdmin } from '@egnis/core-auth'
+import { isSuperAdmin } from '@adrise/core-auth'
 import { useActiveAccount } from '../../hooks/useActiveAccount'
 
 export const Route = createFileRoute('/admin/slack')({

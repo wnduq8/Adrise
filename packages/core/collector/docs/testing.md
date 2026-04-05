@@ -1,4 +1,4 @@
-# Testing — @egnis/core-collector
+# Testing — @adrise/core-collector
 
 ## Strategy
 
@@ -9,5 +9,5 @@
 ## Running Tests
 
 ```bash
-pnpm --filter @egnis/core-collector test
+pnpm --filter @adrise/core-collector test
 ```

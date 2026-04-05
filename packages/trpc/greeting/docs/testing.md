@@ -1,4 +1,4 @@
-# Testing — @egnis/trpc-greeting
+# Testing — @adrise/trpc-greeting
 
 ## Strategy
 
@@ -8,5 +8,5 @@
 ## Running Tests
 
 ```bash
-pnpm --filter @egnis/trpc-greeting test
+pnpm --filter @adrise/trpc-greeting test
 ```

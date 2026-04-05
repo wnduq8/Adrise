@@ -1,4 +1,4 @@
-# @egnis/infra-d1
+# @adrise/infra-d1
 
 Drizzle ORM client wrapper and schema definitions for Cloudflare D1.
 
@@ -32,5 +32,5 @@ migrations/          - Generated migration files
 
 1. Create `src/schema/<table-name>.ts` with Drizzle table definition
 2. Export from `src/schema/index.ts`
-3. Run `pnpm --filter @egnis/infra-d1 generate` to create migration
-4. Apply with `wrangler d1 migrations apply egnis-db`
+3. Run `pnpm --filter @adrise/infra-d1 generate` to create migration
+4. Apply with `wrangler d1 migrations apply adrise-marketing-db`

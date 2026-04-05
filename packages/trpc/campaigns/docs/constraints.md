@@ -1,4 +1,4 @@
-# Constraints — @egnis/trpc-campaigns
+# Constraints — @adrise/trpc-campaigns
 
 - Campaign list joins `campaigns` table with aggregated `daily_insights` at campaign level.
 - ROAS is computed as sum(revenue) / sum(spend) across the date range, not averaged from per-row ROAS.

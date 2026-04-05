@@ -279,7 +279,7 @@ addBrand: protectedProcedure
 type CompetitorAd = Awaited<ReturnType<typeof trpc.competitors.listAds.query>>['items'][number]
 ```
 
-또는 `@egnis/infra-d1`에서 export된 `CompetitorAd` 타입을 import.
+또는 `@adrise/infra-d1`에서 export된 `CompetitorAd` 타입을 import.
 
 ---
 

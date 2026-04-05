@@ -1,4 +1,4 @@
-# Testing — @egnis/trpc-creatives
+# Testing — @adrise/trpc-creatives
 
 ## Strategy
 
@@ -10,5 +10,5 @@
 ## Running Tests
 
 ```bash
-pnpm --filter @egnis/trpc-creatives test
+pnpm --filter @adrise/trpc-creatives test
 ```

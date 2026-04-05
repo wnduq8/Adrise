@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   // Collector Worker — Meta Marketing API 데이터 수집
-  "name": "egnis-marketing-collector",
+  "name": "adrise-marketing-collector",
   "compatibility_date": "2026-03-24",
   "compatibility_flags": ["nodejs_compat"],
   "main": "src/index.ts",
@@ -35,13 +35,13 @@
   "r2_buckets": [
     {
       "binding": "MEDIA_BUCKET",
-      "bucket_name": "egnis-marketing",
+      "bucket_name": "adrise-marketing",
     },
   ],
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "egnis-agent-marketing-db",
+      "database_name": "adrise-marketing-db",
       "database_id": "REDACTED_D1_DATABASE_ID",
       "migrations_dir": "../../packages/infra/d1/migrations",
     },

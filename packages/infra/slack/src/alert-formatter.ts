@@ -53,7 +53,7 @@ export function formatBudgetAlert(
       {
         color: hasCritical ? "#e01e5a" : "#e8a230",
         text: lines.join("\n"),
-        footer: "Egnis Ads | 15분 주기 모니터링",
+        footer: "Adrise | 15분 주기 모니터링",
       },
     ],
   };
@@ -79,7 +79,7 @@ export function formatPerformanceAlert(
       {
         color: hasCritical ? "#e01e5a" : "#e8a230",
         text: lines.join("\n"),
-        footer: "Egnis Ads | 전일 대비 이상 감지",
+        footer: "Adrise | 전일 대비 이상 감지",
       },
     ],
   };

@@ -1,4 +1,4 @@
-# @egnis/trpc-settings
+# @adrise/trpc-settings
 
 tRPC router for account settings management.
 
@@ -25,4 +25,4 @@ src/
 
 ### Dependencies
 
-- `@egnis/infra-d1` — Drizzle schema and D1 client type
+- `@adrise/infra-d1` — Drizzle schema and D1 client type

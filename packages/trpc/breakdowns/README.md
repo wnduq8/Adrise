@@ -1,4 +1,4 @@
-# @egnis/trpc-breakdowns
+# @adrise/trpc-breakdowns
 
 tRPC router for breakdown analysis (demographics, platforms, placements, geography).
 
@@ -25,5 +25,5 @@ src/
 
 ### Dependencies
 
-- `@egnis/infra-d1` — Drizzle schema and D1 client type
+- `@adrise/infra-d1` — Drizzle schema and D1 client type
 - `dayjs` — date arithmetic

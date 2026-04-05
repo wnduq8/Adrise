@@ -1,5 +1,5 @@
 {
-  "name": "@egnis/collector",
+  "name": "@adrise/collector",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -9,14 +9,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@egnis/core-collector": "workspace:*",
-    "@egnis/core-competitors": "workspace:*",
-    "@egnis/core-datetime": "workspace:*",
-    "@egnis/core-meta-ads": "workspace:*",
-    "@egnis/infra-d1": "workspace:*",
-    "@egnis/infra-kv": "workspace:*",
-    "@egnis/infra-r2": "workspace:*",
-    "@egnis/infra-slack": "workspace:*",
+    "@adrise/core-collector": "workspace:*",
+    "@adrise/core-competitors": "workspace:*",
+    "@adrise/core-datetime": "workspace:*",
+    "@adrise/core-meta-ads": "workspace:*",
+    "@adrise/infra-d1": "workspace:*",
+    "@adrise/infra-kv": "workspace:*",
+    "@adrise/infra-r2": "workspace:*",
+    "@adrise/infra-slack": "workspace:*",
     "drizzle-orm": "^0.39.0",
     "zod": "^3.24.0"
   },

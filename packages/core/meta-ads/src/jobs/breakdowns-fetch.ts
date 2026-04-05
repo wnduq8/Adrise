@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
-import { dailyInsightsBreakdowns } from '@egnis/infra-d1'
-import { withRetry, type CollectorJob, type CollectorDeps } from '@egnis/core-collector'
+import { dailyInsightsBreakdowns } from '@adrise/infra-d1'
+import { withRetry, type CollectorJob, type CollectorDeps } from '@adrise/core-collector'
 import { isRetryableMetaError } from '../client'
 import { createMetaClientFromDeps, executeJobForAllAccounts, daysAgoForTz } from '../utils'
 

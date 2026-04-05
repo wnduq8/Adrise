@@ -1,4 +1,4 @@
-# API Reference — @egnis/ui-greeting
+# API Reference — @adrise/ui-greeting
 
 ## Components
 

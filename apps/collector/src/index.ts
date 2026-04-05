@@ -1,10 +1,10 @@
-import {kstNow} from "@egnis/core-datetime";
+import {kstNow} from "@adrise/core-datetime";
 import {eq} from "drizzle-orm";
 import {envSchema} from "./env";
-import {createD1Client, metaAdAccounts} from "@egnis/infra-d1";
-import {createKVClient} from "@egnis/infra-kv";
-import {sendItSlackMessage} from "@egnis/infra-slack";
-import type {JobResult, AccountResult} from "@egnis/core-collector";
+import {createD1Client, metaAdAccounts} from "@adrise/infra-d1";
+import {createKVClient} from "@adrise/infra-kv";
+import {sendItSlackMessage} from "@adrise/infra-slack";
+import type {JobResult, AccountResult} from "@adrise/core-collector";
 import {
   accountDiscoverJob,
   realtimeInsightsFetchJob,
@@ -14,7 +14,7 @@ import {
   sendWeeklyReports,
   checkBudgetAlerts,
   checkPerformanceAlerts,
-} from "@egnis/core-meta-ads";
+} from "@adrise/core-meta-ads";
 
 // Workflow 클래스 export (wrangler가 인식)
 export {MetaAccountWorkflow} from "./workflow";
@@ -84,7 +84,7 @@ export default {
                 {title: "Error", value: msg, short: false},
                 ...(stack ? [{title: "Stack Trace", value: `\`\`\`${stack}\`\`\``, short: false}] : []),
               ],
-              footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
+              footer: `adrise-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
             },
           ],
         });
@@ -165,7 +165,7 @@ export default {
     if (url.pathname === "/health") {
       return Response.json({
         status: "ok",
-        worker: "egnis-marketing-collector",
+        worker: "adrise-marketing-collector",
         timestamp: new Date().toISOString(),
         architecture: "workflows",
         cronJobs: ["account-discover", "realtime-insights", "today-spend", "today-spend-reset"],
@@ -234,7 +234,7 @@ export default {
                   {title: "Duration", value: `${elapsed}s`, short: true},
                   {title: "계정별 결과", value: formatAccounts(result.accounts!), short: false},
                 ],
-                footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
+                footer: `adrise-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
               },
             ],
           });
@@ -254,7 +254,7 @@ export default {
                 ...(stack ? [{title: "Stack Trace", value: `\`\`\`${stack}\`\`\``, short: false}] : []),
                 {title: "Duration", value: `${elapsed}s`, short: true},
               ],
-              footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
+              footer: `adrise-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
             },
           ],
         });
@@ -296,7 +296,7 @@ export default {
                 {title: "Error", value: msg, short: false},
                 ...(stack ? [{title: "Stack Trace", value: `\`\`\`${stack}\`\`\``, short: false}] : []),
               ],
-              footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
+              footer: `adrise-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
             }],
           });
         }
@@ -327,7 +327,7 @@ export default {
               fields: [
                 {title: "Error", value: msg, short: false},
               ],
-              footer: `egnis-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
+              footer: `adrise-collector | ${kstNow().format("YYYY-MM-DD HH:mm:ss")}`,
             }],
           });
         }

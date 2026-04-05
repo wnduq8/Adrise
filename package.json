@@ -1,20 +1,20 @@
 {
-  "name": "egnis-marketing",
+  "name": "adrise-marketing",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @egnis/web dev",
-    "dev:web": "pnpm --filter @egnis/web dev",
-    "dev:collector": "pnpm --filter @egnis/collector dev",
-    "dev:all": "pnpm --filter @egnis/web --filter @egnis/collector dev",
+    "dev": "pnpm --filter @adrise/web dev",
+    "dev:web": "pnpm --filter @adrise/web dev",
+    "dev:collector": "pnpm --filter @adrise/collector dev",
+    "dev:all": "pnpm --filter @adrise/web --filter @adrise/collector dev",
 
-    "build": "pnpm --filter @egnis/web build",
-    "build:web": "pnpm --filter @egnis/web build",
+    "build": "pnpm --filter @adrise/web build",
+    "build:web": "pnpm --filter @adrise/web build",
 
-    "deploy": "pnpm --filter @egnis/web run deploy",
-    "deploy:web": "pnpm --filter @egnis/web run deploy",
-    "deploy:collector": "pnpm --filter @egnis/collector run deploy",
-    "deploy:all": "pnpm --filter @egnis/web --filter @egnis/collector run deploy",
+    "deploy": "pnpm --filter @adrise/web run deploy",
+    "deploy:web": "pnpm --filter @adrise/web run deploy",
+    "deploy:collector": "pnpm --filter @adrise/collector run deploy",
+    "deploy:all": "pnpm --filter @adrise/web --filter @adrise/collector run deploy",
 
     "typecheck": "pnpm -r typecheck"
   },

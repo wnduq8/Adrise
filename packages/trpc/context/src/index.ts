@@ -1,5 +1,5 @@
 import { initTRPC, TRPCError } from '@trpc/server'
-import type { D1Client } from '@egnis/infra-d1'
+import type { D1Client } from '@adrise/infra-d1'
 
 /**
  * Authenticated user injected from KV session.

@@ -1,4 +1,4 @@
-# Constraints — @egnis/trpc-breakdowns
+# Constraints — @adrise/trpc-breakdowns
 
 - Breakdown data comes from `daily_insights_breakdowns`, not `daily_insights`.
 - Each breakdown type uses different grouping dimensions (age+gender, publisher_platform, etc.).

@@ -1,4 +1,4 @@
-# @egnis/core-greeting
+# @adrise/core-greeting
 
 Framework-agnostic greeting domain logic, schemas, and types.
 

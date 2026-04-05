@@ -1,4 +1,4 @@
-# @egnis/ui-greeting
+# @adrise/ui-greeting
 
 Reusable React UI components for the greeting feature.
 
@@ -13,7 +13,7 @@ Reusable React UI components for the greeting feature.
 
 ## Overview
 
-Provides `GreetingDisplay` and `GreetingForm` components. Form validation uses shared Zod schemas from `@egnis/core-greeting`.
+Provides `GreetingDisplay` and `GreetingForm` components. Form validation uses shared Zod schemas from `@adrise/core-greeting`.
 
 ## Architecture
 
@@ -26,6 +26,6 @@ src/
 
 ### Dependencies
 
-- `@egnis/core-greeting` — shared Zod schemas
+- `@adrise/core-greeting` — shared Zod schemas
 - `react-hook-form` + `@hookform/resolvers` — form handling
 - `dayjs` — date formatting

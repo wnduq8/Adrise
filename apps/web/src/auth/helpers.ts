@@ -3,7 +3,7 @@ import {
   isSessionExpired,
   type AuthUser,
   type SessionData,
-} from '@egnis/core-auth'
+} from '@adrise/core-auth'
 
 /** Parse Cookie header into key-value map */
 export function parseCookie(header: string | null): Record<string, string> {
