@@ -1,7 +1,7 @@
 import {kstNow} from "@adrise/core-datetime";
-import {eq} from "drizzle-orm";
+import {eq, lt} from "drizzle-orm";
 import {envSchema} from "./env";
-import {createD1Client, metaAdAccounts} from "@adrise/infra-d1";
+import {createD1Client, metaAdAccounts, dailyInsightsBreakdowns} from "@adrise/infra-d1";
 import {createKVClient} from "@adrise/infra-kv";
 import {sendItSlackMessage} from "@adrise/infra-slack";
 import type {JobResult, AccountResult} from "@adrise/core-collector";
@@ -394,6 +394,20 @@ export default {
               console.log(`[perf-alerts] ${perfSent} alerts sent`)
             }
           })(),
+        )
+        break
+      }
+
+      case "10 15 * * *": {
+        // KST 00:10 — 90일 이전 breakdowns 자동 정리
+        ctx.waitUntil(
+          runWithSlack("Breakdowns Cleanup (90d)", async () => {
+            const cutoff = kstNow().subtract(90, 'day').format('YYYY-MM-DD')
+            const result = await d1.delete(dailyInsightsBreakdowns)
+              .where(lt(dailyInsightsBreakdowns.dateStart, cutoff))
+            console.log(`[cleanup] Deleted breakdowns before ${cutoff}`)
+            return { success: true, recordsProcessed: 0 }
+          }),
         )
         break
       }

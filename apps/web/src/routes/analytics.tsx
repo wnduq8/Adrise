@@ -64,7 +64,12 @@ function AnalyticsPage() {
   return (
     <Box sx={{display: "flex", flexDirection: "column", gap: 2}}>
       <Box sx={{display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1}}>
-        <Typography variant="h4">데이터 분석</Typography>
+        <Box>
+          <Typography variant="h4">데이터 분석</Typography>
+          <Typography sx={{ fontSize: '0.625rem', color: 'text.secondary', mt: 0.5 }}>
+            인구통계·플랫폼·지역 상세 분석 데이터는 최근 90일까지 제공됩니다.
+          </Typography>
+        </Box>
         <DateRangePicker value={datePreset} availableDates={availableDatesQuery.data} onChange={handleDateChange} />
       </Box>
       <Tabs
