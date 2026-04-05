@@ -1,6 +1,4 @@
 import { Card, Typography, Box } from '@mui/material'
-import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward'
-import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
 import { EChartWrapper } from '../charts/EChartWrapper'
 import type { EChartsOption } from 'echarts'
 
@@ -20,9 +18,7 @@ interface KpiCardProps {
 }
 
 /**
- * Adriel BI-style compact KPI card.
- * Max height ~96px. Label (12px grey) + value (24px bold) + change indicator.
- * Optional mini sparkline rendered at the bottom.
+ * Premium SaaS KPI card — larger value, triangle change indicator, sparkline.
  */
 export function KpiCard({
   label,
@@ -34,7 +30,8 @@ export function KpiCard({
 }: KpiCardProps) {
   const isPositive = change !== undefined && change >= 0
   const isGood = positiveIsGood ? isPositive : !isPositive
-  const changeColor = change !== undefined ? (isGood ? '#22C55E' : '#EF4444') : undefined
+  const changeColor = change !== undefined ? (isGood ? '#10B981' : '#EF4444') : undefined
+  const defaultSparkColor = '#22D3EE'
 
   const sparkOption: EChartsOption | null = sparkline
     ? {
@@ -48,7 +45,7 @@ export function KpiCard({
             smooth: true,
             symbol: 'none',
             lineStyle: {
-              color: sparklineColor ?? changeColor ?? '#2563EB',
+              color: sparklineColor ?? changeColor ?? defaultSparkColor,
               width: 1.5,
             },
             areaStyle: {
@@ -59,8 +56,8 @@ export function KpiCard({
                 x2: 0,
                 y2: 1,
                 colorStops: [
-                  { offset: 0, color: `${sparklineColor ?? changeColor ?? '#2563EB'}30` },
-                  { offset: 1, color: `${sparklineColor ?? changeColor ?? '#2563EB'}05` },
+                  { offset: 0, color: `${sparklineColor ?? changeColor ?? defaultSparkColor}30` },
+                  { offset: 1, color: `${sparklineColor ?? changeColor ?? defaultSparkColor}05` },
                 ],
               },
             },
@@ -71,16 +68,16 @@ export function KpiCard({
     : null
 
   return (
-    <Card sx={{ height: '100%', maxHeight: sparkline ? 110 : 96 }}>
+    <Card sx={{ height: '100%', maxHeight: sparkline ? 120 : 100 }}>
       <Box sx={{ p: 1.5, pb: sparkline ? 0 : 1.5 }}>
         {/* Label */}
         <Typography
           sx={{
-            fontSize: '0.6875rem',
+            fontSize: '0.75rem',
             color: 'text.secondary',
             fontWeight: 500,
             lineHeight: 1.2,
-            mb: 0.5,
+            mb: 0.75,
           }}
         >
           {label}
@@ -91,7 +88,7 @@ export function KpiCard({
           <Typography
             sx={{
               fontWeight: 700,
-              fontSize: '1.25rem',
+              fontSize: '1.5rem',
               lineHeight: 1.2,
               color: 'text.primary',
             }}
@@ -100,29 +97,29 @@ export function KpiCard({
           </Typography>
 
           {change !== undefined && (
-            <Box
+            <Typography
+              component="span"
               sx={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 0.25,
+                fontWeight: 600,
+                fontSize: '0.75rem',
+                color: changeColor,
+                lineHeight: 1,
+                whiteSpace: 'nowrap',
               }}
             >
-              {isPositive ? (
-                <ArrowUpwardIcon sx={{ fontSize: 12, color: changeColor }} />
-              ) : (
-                <ArrowDownwardIcon sx={{ fontSize: 12, color: changeColor }} />
-              )}
+              {isPositive ? '▲' : '▼'} {Math.abs(change).toFixed(1)}%
               <Typography
+                component="span"
                 sx={{
-                  fontWeight: 600,
-                  fontSize: '0.6875rem',
-                  color: changeColor,
-                  lineHeight: 1,
+                  fontSize: '0.625rem',
+                  color: 'text.secondary',
+                  fontWeight: 400,
+                  ml: 0.5,
                 }}
               >
-                {Math.abs(change).toFixed(1)}%
+                vs 전주
               </Typography>
-            </Box>
+            </Typography>
           )}
         </Box>
       </Box>
@@ -130,7 +127,7 @@ export function KpiCard({
       {/* Mini sparkline */}
       {sparkOption && (
         <Box sx={{ px: 0.5, pb: 0.5, mt: -0.5 }}>
-          <EChartWrapper option={sparkOption} height={28} />
+          <EChartWrapper option={sparkOption} height={32} />
         </Box>
       )}
     </Card>
