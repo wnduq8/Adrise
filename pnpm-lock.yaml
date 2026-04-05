@@ -53,6 +53,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@adrise/core-ai-credits':
+        specifier: workspace:*
+        version: link:../../packages/core/ai-credits
       '@adrise/core-alerts':
         specifier: workspace:*
         version: link:../../packages/core/alerts

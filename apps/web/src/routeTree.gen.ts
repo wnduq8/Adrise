@@ -22,6 +22,8 @@ import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as AdminTokensRouteImport } from './routes/admin/tokens'
 import { Route as AdminSlackRouteImport } from './routes/admin/slack'
 import { Route as AdminMastersRouteImport } from './routes/admin/masters'
+import { Route as AdminCreditsRouteImport } from './routes/admin/credits'
+import { Route as AiInsightsRouteImport } from './routes/ai-insights'
 
 const UserRoute = UserRouteImport.update({
   id: '/user',
@@ -88,6 +90,16 @@ const AdminMastersRoute = AdminMastersRouteImport.update({
   path: '/admin/masters',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminCreditsRoute = AdminCreditsRouteImport.update({
+  id: '/admin/credits',
+  path: '/admin/credits',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AiInsightsRoute = AiInsightsRouteImport.update({
+  id: '/ai-insights',
+  path: '/ai-insights',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -100,8 +112,10 @@ export interface FileRoutesByFullPath {
   '/no-permission': typeof NoPermissionRoute
   '/user': typeof UserRoute
   '/admin/slack': typeof AdminSlackRoute
+  '/admin/credits': typeof AdminCreditsRoute
   '/admin/masters': typeof AdminMastersRoute
   '/admin/tokens': typeof AdminTokensRoute
+  '/ai-insights': typeof AiInsightsRoute
   '/share/$token': typeof ShareTokenRoute
 }
 export interface FileRoutesByTo {
@@ -115,8 +129,10 @@ export interface FileRoutesByTo {
   '/no-permission': typeof NoPermissionRoute
   '/user': typeof UserRoute
   '/admin/slack': typeof AdminSlackRoute
+  '/admin/credits': typeof AdminCreditsRoute
   '/admin/masters': typeof AdminMastersRoute
   '/admin/tokens': typeof AdminTokensRoute
+  '/ai-insights': typeof AiInsightsRoute
   '/share/$token': typeof ShareTokenRoute
 }
 export interface FileRoutesById {
@@ -131,8 +147,10 @@ export interface FileRoutesById {
   '/no-permission': typeof NoPermissionRoute
   '/user': typeof UserRoute
   '/admin/slack': typeof AdminSlackRoute
+  '/admin/credits': typeof AdminCreditsRoute
   '/admin/masters': typeof AdminMastersRoute
   '/admin/tokens': typeof AdminTokensRoute
+  '/ai-insights': typeof AiInsightsRoute
   '/share/$token': typeof ShareTokenRoute
 }
 export interface FileRouteTypes {
@@ -147,9 +165,11 @@ export interface FileRouteTypes {
     | '/login'
     | '/no-permission'
     | '/user'
+    | '/admin/credits'
     | '/admin/masters'
     | '/admin/slack'
     | '/admin/tokens'
+    | '/ai-insights'
     | '/share/$token'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -162,9 +182,11 @@ export interface FileRouteTypes {
     | '/login'
     | '/no-permission'
     | '/user'
+    | '/admin/credits'
     | '/admin/masters'
     | '/admin/slack'
     | '/admin/tokens'
+    | '/ai-insights'
     | '/share/$token'
   id:
     | '__root__'
@@ -177,9 +199,11 @@ export interface FileRouteTypes {
     | '/login'
     | '/no-permission'
     | '/user'
+    | '/admin/credits'
     | '/admin/masters'
     | '/admin/slack'
     | '/admin/tokens'
+    | '/ai-insights'
     | '/share/$token'
   fileRoutesById: FileRoutesById
 }
@@ -193,9 +217,11 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   NoPermissionRoute: typeof NoPermissionRoute
   UserRoute: typeof UserRoute
+  AdminCreditsRoute: typeof AdminCreditsRoute
   AdminMastersRoute: typeof AdminMastersRoute
   AdminSlackRoute: typeof AdminSlackRoute
   AdminTokensRoute: typeof AdminTokensRoute
+  AiInsightsRoute: typeof AiInsightsRoute
   ShareTokenRoute: typeof ShareTokenRoute
 }
 
@@ -278,11 +304,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminTokensRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/credits': {
+      id: '/admin/credits'
+      path: '/admin/credits'
+      fullPath: '/admin/credits'
+      preLoaderRoute: typeof AdminCreditsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/masters': {
       id: '/admin/masters'
       path: '/admin/masters'
       fullPath: '/admin/masters'
       preLoaderRoute: typeof AdminMastersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ai-insights': {
+      id: '/ai-insights'
+      path: '/ai-insights'
+      fullPath: '/ai-insights'
+      preLoaderRoute: typeof AiInsightsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/slack': {
@@ -305,9 +345,11 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   NoPermissionRoute: NoPermissionRoute,
   UserRoute: UserRoute,
+  AdminCreditsRoute: AdminCreditsRoute,
   AdminMastersRoute: AdminMastersRoute,
   AdminSlackRoute: AdminSlackRoute,
   AdminTokensRoute: AdminTokensRoute,
+  AiInsightsRoute: AiInsightsRoute,
   ShareTokenRoute: ShareTokenRoute,
 }
 export const routeTree = rootRouteImport

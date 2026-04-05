@@ -419,6 +419,7 @@ function DashboardPage() {
         onClose={closeDetail}
         creative={selectedDetail}
         allAds={compareItems}
+        accountId={accountId}
       />
     </Box>
     </DateRangeContext.Provider>

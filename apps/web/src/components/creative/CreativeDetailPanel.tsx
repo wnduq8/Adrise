@@ -1,5 +1,8 @@
 import {
+  Alert,
   Box,
+  Button,
+  CircularProgress,
   Divider,
   Drawer,
   IconButton,
@@ -10,6 +13,8 @@ import {
   MenuItem,
   useTheme,
 } from "@mui/material";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import {AI_MODEL_LABELS, type AiModel} from "@adrise/core-ai-credits";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import CloseIcon from "@mui/icons-material/Close";
 import {ShareButton} from "../common/ShareButton";
@@ -75,6 +80,8 @@ interface CreativeDetailPanelProps {
   creative: CreativeDetail | null;
   /** All ads list for compare target selection */
   allAds?: CompareItem[];
+  /** Account ID for AI analysis */
+  accountId?: string;
 }
 
 /**
@@ -88,12 +95,41 @@ export function CreativeDetailPanel({
   onClose,
   creative,
   allAds,
+  accountId,
 }: CreativeDetailPanelProps) {
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
 
   const [compareId, setCompareId] = useState<string | null>(null);
   const compareTarget = allAds?.find((a) => a.id === compareId) ?? null;
+
+  const [aiResult, setAiResult] = useState<any>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  async function handleAiAnalysis() {
+    if (!accountId || !creative) return;
+    setAiLoading(true);
+    setAiError(null);
+    setAiResult(null);
+    try {
+      const res = await fetch("/api/trpc/analysis.getCreativeAnalysis", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({accountId, adId: creative.id}),
+      });
+      const data = await res.json() as any;
+      if (data.result?.data) {
+        setAiResult(data.result.data);
+      } else if (data.error) {
+        setAiError(data.error.message ?? "AI 분석에 실패했습니다");
+      }
+    } catch {
+      setAiError("AI 분석에 실패했습니다");
+    } finally {
+      setAiLoading(false);
+    }
+  }
 
   const currentAsCompareItem: CompareItem | null = creative ? {
     id: creative.id,
@@ -457,6 +493,64 @@ export function CreativeDetailPanel({
                   </Select>
                   {compareTarget && (
                     <CreativeCompare itemA={currentAsCompareItem} itemB={compareTarget} />
+                  )}
+                </Box>
+              </>
+            )}
+
+            {/* AI Analysis */}
+            {accountId && (
+              <>
+                <Divider />
+                <Box>
+                  <Box sx={{display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1}}>
+                    <SectionLabel>AI 소재 분석</SectionLabel>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={aiLoading ? <CircularProgress size={14} /> : <AutoAwesomeIcon sx={{fontSize: 14}} />}
+                      onClick={handleAiAnalysis}
+                      disabled={aiLoading}
+                      sx={{fontSize: "0.6875rem"}}
+                    >
+                      {aiLoading ? "분석 중..." : "분석 요청"}
+                    </Button>
+                  </Box>
+
+                  {aiError && (
+                    <Alert severity="error" sx={{fontSize: "0.75rem", mb: 1}}>{aiError}</Alert>
+                  )}
+
+                  {aiResult && (
+                    <Box sx={{display: "flex", flexDirection: "column", gap: 1}}>
+                      <Typography sx={{fontSize: "0.8125rem", lineHeight: 1.6}}>
+                        {aiResult.summary}
+                      </Typography>
+                      {aiResult.performanceScore !== undefined && (
+                        <Chip
+                          label={`성과 점수: ${aiResult.performanceScore}/100`}
+                          color={aiResult.performanceScore >= 70 ? "success" : aiResult.performanceScore >= 40 ? "warning" : "error"}
+                          size="small"
+                          sx={{fontSize: "0.625rem", alignSelf: "flex-start"}}
+                        />
+                      )}
+                      {aiResult.lifecycle && (
+                        <Typography sx={{fontSize: "0.6875rem", color: "text.secondary"}}>
+                          생명주기: {aiResult.lifecycle.phase} — {aiResult.lifecycle.recommendation}
+                        </Typography>
+                      )}
+                      {aiResult.actionItems?.map((item: any, i: number) => (
+                        <Box key={i} sx={{pl: 1, borderLeft: "2px solid", borderColor: "primary.main"}}>
+                          <Typography sx={{fontSize: "0.6875rem", fontWeight: 600}}>{item.action}</Typography>
+                          <Typography sx={{fontSize: "0.625rem", color: "text.secondary"}}>{item.reason}</Typography>
+                        </Box>
+                      ))}
+                      {aiResult.credits && (
+                        <Typography sx={{fontSize: "0.5625rem", color: "text.secondary", mt: 0.5}}>
+                          ₩{aiResult.credits} 크레딧 사용 | {aiResult.tokens?.toLocaleString()} tokens
+                        </Typography>
+                      )}
+                    </Box>
                   )}
                 </Box>
               </>

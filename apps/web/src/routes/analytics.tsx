@@ -513,6 +513,7 @@ function CampaignTab({accountId, dateRange}: TabProps) {
           costPerThruplay: adDetailQuery.data.costPerThruplay ?? undefined,
           dailyTrend: adDetailQuery.data.dailyTrend ?? undefined,
         } : null}
+        accountId={accountId}
       />
     </Box>
   );

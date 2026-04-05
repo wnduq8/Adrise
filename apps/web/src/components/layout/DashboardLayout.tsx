@@ -31,6 +31,8 @@ import BarChartIcon from "@mui/icons-material/BarChart";
 import SearchIcon from "@mui/icons-material/Search";
 import VpnKeyIcon from "@mui/icons-material/VpnKey";
 import SupervisorAccountIcon from "@mui/icons-material/SupervisorAccount";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import AccountBalanceWalletIcon from "@mui/icons-material/AccountBalanceWallet";
 import LogoutIcon from "@mui/icons-material/Logout";
 import {Link, useRouterState} from "@tanstack/react-router";
 import {ThemeToggle} from "../common/ThemeToggle";
@@ -69,6 +71,11 @@ const NAV_ITEMS: NavItem[] = [
     label: "경쟁사 광고",
     path: "/competitors",
     icon: <SearchIcon sx={{fontSize: 20}} />,
+  },
+  {
+    label: "AI 인사이트",
+    path: "/ai-insights",
+    icon: <AutoAwesomeIcon sx={{fontSize: 20}} />,
   },
 ];
 
@@ -231,6 +238,17 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
                   }}
                   expanded={exp}
                   isActive={isActive("/admin/masters")}
+                  onMobileClose={() => !isDesktop && setMobileOpen(false)}
+                  nested
+                />
+                <NavLink
+                  item={{
+                    label: "크레딧 관리",
+                    path: "/admin/credits",
+                    icon: <AccountBalanceWalletIcon sx={{fontSize: 18}} />,
+                  }}
+                  expanded={exp}
+                  isActive={isActive("/admin/credits")}
                   onMobileClose={() => !isDesktop && setMobileOpen(false)}
                   nested
                 />

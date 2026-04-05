@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@adrise/core-alerts": "workspace:*",
+    "@adrise/core-ai-credits": "workspace:*",
     "@adrise/core-auth": "workspace:*",
     "@adrise/core-formatting": "workspace:^",
     "@adrise/core-greeting": "workspace:*",
