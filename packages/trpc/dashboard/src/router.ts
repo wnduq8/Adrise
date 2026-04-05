@@ -9,7 +9,7 @@ import {
   ads,
   adCreatives,
 } from '@adrise/infra-d1'
-import { router, protectedProcedure } from '@adrise/trpc-context'
+import { router, accountProcedure } from '@adrise/trpc-context'
 
 /**
  * tRPC router for the main dashboard overview.
@@ -39,7 +39,7 @@ export const dashboardRouter = router({
    * Used by DateRangePicker to highlight available dates in the calendar.
    * Lightweight query — uses idx_di_account index.
    */
-  getAvailableDates: protectedProcedure
+  getAvailableDates: accountProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const rows = await ctx.d1
@@ -60,7 +60,7 @@ export const dashboardRouter = router({
    * Campaign IDs that have spend today (from today_spend).
    * Used to identify currently running ads.
    */
-  getTodayActiveCampaigns: protectedProcedure
+  getTodayActiveCampaigns: accountProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const rows = await ctx.d1
@@ -75,7 +75,7 @@ export const dashboardRouter = router({
    * 30-day (configurable) daily trend for spend, impressions, clicks, conversions.
    * Uses account-level daily_insights.
    */
-  getDailyTrend: protectedProcedure
+  getDailyTrend: accountProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -175,7 +175,7 @@ export const dashboardRouter = router({
    * Campaign spend distribution for a date range.
    * Groups campaign-level insights by campaign, returns spend share.
    */
-  getCampaignShare: protectedProcedure
+  getCampaignShare: accountProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -232,7 +232,7 @@ export const dashboardRouter = router({
    * Top campaigns by spend for today (from today_spend).
    * Falls back to recent daily_insights if today_spend is empty.
    */
-  getTopCampaigns: protectedProcedure
+  getTopCampaigns: accountProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -324,7 +324,7 @@ export const dashboardRouter = router({
    * Top creatives by CTR (last 7 days).
    * Joins ads -> ad_creatives -> daily_insights.
    */
-  getTopCreatives: protectedProcedure
+  getTopCreatives: accountProcedure
     .input(
       z.object({
         accountId: z.string(),

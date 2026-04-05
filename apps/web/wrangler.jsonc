@@ -16,14 +16,14 @@
     {
       "binding": "DB",
       "database_name": "adrise-marketing-db",
-      "database_id": "",  // TODO: 새 D1 생성 후 ID 입력
+      "database_id": "local-dev-placeholder",  // TODO: 새 D1 생성 후 ID 입력
       "migrations_dir": "../../packages/infra/d1/migrations",
     },
   ],
   "kv_namespaces": [
     {
       "binding": "KV",
-      "id": "",  // TODO: 새 KV 생성 후 ID 입력
+      "id": "local-dev-placeholder",  // TODO: 새 KV 생성 후 ID 입력
     },
   ],
 }

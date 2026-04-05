@@ -25,24 +25,34 @@ import {
   CircularProgress,
   InputAdornment,
   TextField,
+  Alert,
 } from '@mui/material'
 import PersonOffIcon from '@mui/icons-material/PersonOff'
 import SettingsIcon from '@mui/icons-material/Settings'
 import SearchIcon from '@mui/icons-material/Search'
+import AddIcon from '@mui/icons-material/Add'
 import { trpc } from '../trpc/client'
 import { useAuth } from '../auth/AuthContext'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { hasMinRole } from '@adrise/core-auth'
 
 export const Route = createFileRoute('/user')({
   component: AdminPage,
 })
 
 const ROLE_LABELS: Record<string, string> = {
+  superadmin: '최고관리자',
+  master: '마스터',
   admin: '관리자',
   manager: '매니저',
   viewer: '뷰어',
 }
 
-const ROLE_COLORS: Record<string, 'error' | 'warning' | 'default'> = {
+const ROLE_COLORS: Record<string, 'error' | 'warning' | 'info' | 'default'> = {
+  superadmin: 'error',
+  master: 'info',
   admin: 'error',
   manager: 'warning',
   viewer: 'default',
@@ -82,6 +92,15 @@ function AdminPage() {
   } | null>(null)
 
   const [search, setSearch] = useState('')
+  const [createUserOpen, setCreateUserOpen] = useState(false)
+
+  const createSubUserMutation = useMutation({
+    ...trpc.users.createSubUser.mutationOptions(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: trpc.users.list.queryKey() })
+      setCreateUserOpen(false)
+    },
+  })
 
   const allUsers = usersQuery.data ?? []
   const allAccounts = accountsQuery.data ?? []
@@ -93,10 +112,10 @@ function AdminPage() {
       )
     : allUsers
 
-  const isAdmin = user?.role === 'admin'
-  const isManager = user?.role === 'manager'
+  const canManageUsers = user?.role === 'superadmin' || user?.role === 'master' || user?.role === 'admin' || user?.role === 'manager'
+  const canEditRoles = user?.role === 'superadmin' || user?.role === 'master' || user?.role === 'admin'
 
-  if (!isAdmin && !isManager) {
+  if (!canManageUsers) {
     return (
       <Box sx={{ p: 4, textAlign: 'center' }}>
         <Typography color="text.secondary">매니저 이상 권한이 필요합니다.</Typography>
@@ -126,22 +145,35 @@ function AdminPage() {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
         <Typography variant="h4">사용자 관리</Typography>
-        <TextField
-          placeholder="이름 또는 이메일 검색"
-          size="small"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
-                </InputAdornment>
-              ),
-            },
-          }}
-          sx={{ width: 260, '& .MuiInputBase-input': { fontSize: '0.8125rem' } }}
-        />
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+          {user && hasMinRole(user.role, 'master') && (
+            <Button
+              variant="contained"
+              size="small"
+              startIcon={<AddIcon />}
+              onClick={() => setCreateUserOpen(true)}
+              sx={{ fontSize: '0.75rem' }}
+            >
+              사용자 생성
+            </Button>
+          )}
+          <TextField
+            placeholder="이름 또는 이메일 검색"
+            size="small"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon sx={{ fontSize: 18, color: 'text.secondary' }} />
+                  </InputAdornment>
+                ),
+              },
+            }}
+            sx={{ width: 260, '& .MuiInputBase-input': { fontSize: '0.8125rem' } }}
+          />
+        </Box>
       </Box>
 
       <Card>
@@ -159,8 +191,8 @@ function AdminPage() {
                     <TableCell>이메일</TableCell>
                     <TableCell>역할</TableCell>
                     <TableCell align="center">광고 계정</TableCell>
-                    {isAdmin && <TableCell align="center">상태</TableCell>}
-                    {isAdmin && <TableCell align="center">관리</TableCell>}
+                    {canEditRoles && <TableCell align="center">상태</TableCell>}
+                    {canEditRoles && <TableCell align="center">관리</TableCell>}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -173,7 +205,7 @@ function AdminPage() {
                         {u.email}
                       </TableCell>
                       <TableCell>
-                        {isAdmin ? (
+                        {canEditRoles ? (
                           <Select
                             value={u.role}
                             size="small"
@@ -223,7 +255,7 @@ function AdminPage() {
                           />
                         )}
                       </TableCell>
-                      {isAdmin && (
+                      {canEditRoles && (
                         <TableCell align="center">
                           <Chip
                             label={u.isActive ? '활성' : '비활성'}
@@ -234,7 +266,7 @@ function AdminPage() {
                           />
                         </TableCell>
                       )}
-                      {isAdmin && (
+                      {canEditRoles && (
                         <TableCell align="center">
                           {u.userId !== user?.userId && u.isActive && (
                             <IconButton
@@ -276,7 +308,72 @@ function AdminPage() {
           }}
         />
       )}
+
+      {createUserOpen && (
+        <CreateUserDialog
+          onClose={() => setCreateUserOpen(false)}
+          onSubmit={(data) => createSubUserMutation.mutate(data)}
+          isLoading={createSubUserMutation.isPending}
+          error={createSubUserMutation.error?.message}
+        />
+      )}
     </Box>
+  )
+}
+
+/* ──── Create User Dialog ──── */
+
+const createUserSchema = z.object({
+  email: z.string().email('올바른 이메일 형식을 입력하세요'),
+  name: z.string().min(1, '이름을 입력하세요'),
+  password: z.string().min(8, '비밀번호는 최소 8자 이상이어야 합니다'),
+  role: z.enum(['admin', 'manager', 'viewer']),
+})
+type CreateUserForm = z.infer<typeof createUserSchema>
+
+function CreateUserDialog({
+  onClose, onSubmit, isLoading, error,
+}: {
+  onClose: () => void
+  onSubmit: (data: CreateUserForm) => void
+  isLoading: boolean
+  error?: string
+}) {
+  const { register, handleSubmit, formState: { errors } } = useForm<CreateUserForm>({
+    resolver: zodResolver(createUserSchema),
+    defaultValues: { role: 'viewer' },
+  })
+
+  return (
+    <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
+      <DialogTitle sx={{ pb: 0.5 }}>
+        <Typography sx={{ fontSize: '0.9375rem', fontWeight: 700 }}>사용자 생성</Typography>
+      </DialogTitle>
+      <Box component="form" onSubmit={handleSubmit(onSubmit)}>
+        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1.5 }}>
+          {error && <Alert severity="error" sx={{ fontSize: '0.8125rem' }}>{error}</Alert>}
+          <TextField {...register('email')} label="이메일" size="small" fullWidth
+            error={!!errors.email} helperText={errors.email?.message} />
+          <TextField {...register('name')} label="이름" size="small" fullWidth
+            error={!!errors.name} helperText={errors.name?.message} />
+          <TextField {...register('password')} label="비밀번호" type="password" size="small" fullWidth
+            error={!!errors.password} helperText={errors.password?.message} />
+          <TextField {...register('role')} label="역할" select size="small" fullWidth
+            error={!!errors.role} helperText={errors.role?.message}
+            slotProps={{ select: { native: true } }}>
+            <option value="admin">관리자</option>
+            <option value="manager">매니저</option>
+            <option value="viewer">뷰어</option>
+          </TextField>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, py: 2 }}>
+          <Button onClick={onClose} size="small">취소</Button>
+          <Button type="submit" variant="contained" size="small" disabled={isLoading}>
+            {isLoading ? <CircularProgress size={16} /> : '생성'}
+          </Button>
+        </DialogActions>
+      </Box>
+    </Dialog>
   )
 }
 

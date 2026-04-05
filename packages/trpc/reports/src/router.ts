@@ -1,4 +1,4 @@
-import { router, protectedProcedure } from '@adrise/trpc-context'
+import { router, accountProcedure } from '@adrise/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, sum } from 'drizzle-orm'
 import { getAccountTimezone, tzNow } from '@adrise/core-datetime'
@@ -192,7 +192,7 @@ export const reportsRouter = router({
    * Daily report: today vs yesterday.
    * Uses today_spend for real-time today data, daily_insights for yesterday.
    */
-  getDaily: protectedProcedure
+  getDaily: accountProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const tz = await getAccountTimezone(ctx.d1, input.accountId)
@@ -266,7 +266,7 @@ export const reportsRouter = router({
    * Daily detail with campaign-level breakdown.
    * Shows today's per-campaign performance from today_spend.
    */
-  getDailyDetail: protectedProcedure
+  getDailyDetail: accountProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const tz = await getAccountTimezone(ctx.d1, input.accountId)
@@ -314,7 +314,7 @@ export const reportsRouter = router({
   /**
    * Weekly report: this week (Mon-Sun) vs last week.
    */
-  getWeekly: protectedProcedure
+  getWeekly: accountProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const tz = await getAccountTimezone(ctx.d1, input.accountId)
@@ -360,7 +360,7 @@ export const reportsRouter = router({
   /**
    * Monthly report: this month vs last month.
    */
-  getMonthly: protectedProcedure
+  getMonthly: accountProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const tz = await getAccountTimezone(ctx.d1, input.accountId)
@@ -407,7 +407,7 @@ export const reportsRouter = router({
    * Spend pace for the budget page chart.
    * Returns daily actual spend vs budget pace line.
    */
-  getSpendPace: protectedProcedure
+  getSpendPace: accountProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -475,7 +475,7 @@ export const reportsRouter = router({
    * Budget overview combining today_spend + campaigns + daily_insights.
    * Returns per-campaign budget + performance data for the budget page.
    */
-  getBudgetOverview: protectedProcedure
+  getBudgetOverview: accountProcedure
     .input(z.object({
       accountId: z.string(),
       dateStart: z.string(),

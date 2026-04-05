@@ -1,4 +1,4 @@
-import { router, protectedProcedure } from '@adrise/trpc-context'
+import { router, accountProcedure } from '@adrise/trpc-context'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { eq, and, sql, desc, sum } from 'drizzle-orm'
@@ -72,7 +72,7 @@ export const creativesRouter = router({
    * Joins ad_videos -> ad_creatives -> ads -> daily_insights.
    * Supports sorting by spend, ctr, roas, completionRate.
    */
-  listVideos: protectedProcedure
+  listVideos: accountProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -257,7 +257,7 @@ export const creativesRouter = router({
   /**
    * Video detail page data: metadata + aggregated insights + funnel.
    */
-  getVideoDetail: protectedProcedure
+  getVideoDetail: accountProcedure
     .input(
       z.object({
         videoId: z.string(),
@@ -414,7 +414,7 @@ export const creativesRouter = router({
   /**
    * Video watch completion funnel for a specific video.
    */
-  getVideoFunnel: protectedProcedure
+  getVideoFunnel: accountProcedure
     .input(
       z.object({
         videoId: z.string(),
@@ -497,7 +497,7 @@ export const creativesRouter = router({
    * All ads using a specific video creative.
    * Returns ad performance data with campaign context.
    */
-  getVideoAds: protectedProcedure
+  getVideoAds: accountProcedure
     .input(z.object({ videoId: z.string() }))
     .query(async ({ ctx, input }) => {
       const tz = "Asia/Seoul" // TODO: accountId 추가 시 getAccountTimezone으로 교체
@@ -596,7 +596,7 @@ export const creativesRouter = router({
    * Ads with impressions — starts from daily_insights, enriches with ad/creative/video metadata.
    * Only returns ads that actually had impressions (no dead creatives).
    */
-  listAllAds: protectedProcedure
+  listAllAds: accountProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -735,7 +735,7 @@ export const creativesRouter = router({
    * Full ad detail for the side panel.
    * Returns ad metadata + aggregated metrics + video funnel + 7-day trend.
    */
-  getAdDetail: protectedProcedure
+  getAdDetail: accountProcedure
     .input(
       z.object({
         adId: z.string(),
@@ -889,7 +889,7 @@ export const creativesRouter = router({
   /**
    * Daily trend for a specific video's performance.
    */
-  getVideoTrend: protectedProcedure
+  getVideoTrend: accountProcedure
     .input(
       z.object({
         videoId: z.string(),

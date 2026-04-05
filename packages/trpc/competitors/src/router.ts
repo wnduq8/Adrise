@@ -1,13 +1,13 @@
 import { z } from 'zod'
 import { eq, and, asc, sql, desc, inArray } from 'drizzle-orm'
 import { competitorBrands, competitorAds, competitorAdFavorites } from '@adrise/infra-d1'
-import { router, protectedProcedure } from '@adrise/trpc-context'
+import { router, accountProcedure } from '@adrise/trpc-context'
 
 export const competitorsRouter = router({
 
   // ── 브랜드 관리 ──
 
-  listBrands: protectedProcedure
+  listBrands: accountProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       return ctx.d1
@@ -18,7 +18,7 @@ export const competitorsRouter = router({
     }),
 
   // #8: 중복 keyword 방지
-  addBrand: protectedProcedure
+  addBrand: accountProcedure
     .input(z.object({
       accountId: z.string(),
       keyword: z.string().min(1).max(100),
@@ -51,7 +51,7 @@ export const competitorsRouter = router({
       })
     }),
 
-  updateBrand: protectedProcedure
+  updateBrand: accountProcedure
     .input(z.object({
       id: z.number(),
       keyword: z.string().min(1).max(100).optional(),
@@ -78,7 +78,7 @@ export const competitorsRouter = router({
     }),
 
   // #1: cascade 삭제 (favorites 포함)
-  deleteBrand: protectedProcedure
+  deleteBrand: accountProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ ctx, input }) => {
       // 해당 브랜드의 광고 ID 조회
@@ -103,7 +103,7 @@ export const competitorsRouter = router({
 
   // ── 광고 조회 ──
 
-  listAds: protectedProcedure
+  listAds: accountProcedure
     .input(z.object({
       accountId: z.string(),
       brandId: z.number().optional(),
@@ -156,7 +156,7 @@ export const competitorsRouter = router({
       }
     }),
 
-  getAd: protectedProcedure
+  getAd: accountProcedure
     .input(z.object({ id: z.number() }))
     .query(async ({ ctx, input }) => {
       const row = await ctx.d1
@@ -169,7 +169,7 @@ export const competitorsRouter = router({
 
   // ── 통계 ──
 
-  getBrandStats: protectedProcedure
+  getBrandStats: accountProcedure
     .input(z.object({ accountId: z.string() }))
     .query(async ({ ctx, input }) => {
       const brands = await ctx.d1
@@ -209,7 +209,7 @@ export const competitorsRouter = router({
     }),
 
   // #7: days 범위 검증
-  getAdTrend: protectedProcedure
+  getAdTrend: accountProcedure
     .input(z.object({
       accountId: z.string(),
       brandId: z.number().optional(),
@@ -241,7 +241,7 @@ export const competitorsRouter = router({
   // ── 즐겨찾기 ──
 
   // #2: 삭제 먼저 시도 → 없으면 추가 (race condition 방지)
-  toggleFavorite: protectedProcedure
+  toggleFavorite: accountProcedure
     .input(z.object({ adId: z.number(), memo: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.user!.userId
@@ -284,7 +284,7 @@ export const competitorsRouter = router({
       }
     }),
 
-  checkFavorites: protectedProcedure
+  checkFavorites: accountProcedure
     .input(z.object({ adIds: z.array(z.number()) }))
     .query(async ({ ctx, input }) => {
       if (input.adIds.length === 0) return []
@@ -299,7 +299,7 @@ export const competitorsRouter = router({
       return rows.map((r) => r.adId)
     }),
 
-  listFavorites: protectedProcedure
+  listFavorites: accountProcedure
     .input(z.object({
       accountId: z.string(),
       limit: z.number().default(30),

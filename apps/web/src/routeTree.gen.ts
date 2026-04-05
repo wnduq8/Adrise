@@ -21,6 +21,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as AdminTokensRouteImport } from './routes/admin/tokens'
 import { Route as AdminSlackRouteImport } from './routes/admin/slack'
+import { Route as AdminMastersRouteImport } from './routes/admin/masters'
 
 const UserRoute = UserRouteImport.update({
   id: '/user',
@@ -82,6 +83,11 @@ const AdminSlackRoute = AdminSlackRouteImport.update({
   path: '/admin/slack',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminMastersRoute = AdminMastersRouteImport.update({
+  id: '/admin/masters',
+  path: '/admin/masters',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -94,6 +100,7 @@ export interface FileRoutesByFullPath {
   '/no-permission': typeof NoPermissionRoute
   '/user': typeof UserRoute
   '/admin/slack': typeof AdminSlackRoute
+  '/admin/masters': typeof AdminMastersRoute
   '/admin/tokens': typeof AdminTokensRoute
   '/share/$token': typeof ShareTokenRoute
 }
@@ -108,6 +115,7 @@ export interface FileRoutesByTo {
   '/no-permission': typeof NoPermissionRoute
   '/user': typeof UserRoute
   '/admin/slack': typeof AdminSlackRoute
+  '/admin/masters': typeof AdminMastersRoute
   '/admin/tokens': typeof AdminTokensRoute
   '/share/$token': typeof ShareTokenRoute
 }
@@ -123,6 +131,7 @@ export interface FileRoutesById {
   '/no-permission': typeof NoPermissionRoute
   '/user': typeof UserRoute
   '/admin/slack': typeof AdminSlackRoute
+  '/admin/masters': typeof AdminMastersRoute
   '/admin/tokens': typeof AdminTokensRoute
   '/share/$token': typeof ShareTokenRoute
 }
@@ -138,6 +147,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/no-permission'
     | '/user'
+    | '/admin/masters'
     | '/admin/slack'
     | '/admin/tokens'
     | '/share/$token'
@@ -152,6 +162,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/no-permission'
     | '/user'
+    | '/admin/masters'
     | '/admin/slack'
     | '/admin/tokens'
     | '/share/$token'
@@ -166,6 +177,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/no-permission'
     | '/user'
+    | '/admin/masters'
     | '/admin/slack'
     | '/admin/tokens'
     | '/share/$token'
@@ -181,6 +193,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   NoPermissionRoute: typeof NoPermissionRoute
   UserRoute: typeof UserRoute
+  AdminMastersRoute: typeof AdminMastersRoute
   AdminSlackRoute: typeof AdminSlackRoute
   AdminTokensRoute: typeof AdminTokensRoute
   ShareTokenRoute: typeof ShareTokenRoute
@@ -265,6 +278,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminTokensRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/masters': {
+      id: '/admin/masters'
+      path: '/admin/masters'
+      fullPath: '/admin/masters'
+      preLoaderRoute: typeof AdminMastersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/slack': {
       id: '/admin/slack'
       path: '/admin/slack'
@@ -285,6 +305,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   NoPermissionRoute: NoPermissionRoute,
   UserRoute: UserRoute,
+  AdminMastersRoute: AdminMastersRoute,
   AdminSlackRoute: AdminSlackRoute,
   AdminTokensRoute: AdminTokensRoute,
   ShareTokenRoute: ShareTokenRoute,

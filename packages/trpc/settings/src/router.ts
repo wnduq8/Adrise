@@ -1,4 +1,4 @@
-import { router, protectedProcedure } from '@adrise/trpc-context'
+import { router, protectedProcedure, accountProcedure, adminProcedure } from '@adrise/trpc-context'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { eq } from 'drizzle-orm'
@@ -38,7 +38,7 @@ export const settingsRouter = router({
   /**
    * Toggle an ad account's is_active status.
    */
-  toggleAccount: protectedProcedure
+  toggleAccount: accountProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -73,7 +73,7 @@ export const settingsRouter = router({
    * Save encrypted Meta Access Token for an account.
    * Admin only. Token is AES-GCM encrypted with ENCRYPTION_SECRET.
    */
-  saveToken: protectedProcedure
+  saveToken: adminProcedure
     .input(z.object({
       accountId: z.string(),
       token: z.string().min(1),
@@ -102,7 +102,7 @@ export const settingsRouter = router({
    * Delete Meta Access Token for an account.
    * Admin only.
    */
-  deleteToken: protectedProcedure
+  deleteToken: adminProcedure
     .input(z.object({ accountId: z.string() }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user?.role !== 'admin') {

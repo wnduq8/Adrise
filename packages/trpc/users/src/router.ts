@@ -324,4 +324,86 @@ export const usersRouter = router({
 
       return { success: true }
     }),
+
+  /** List all master accounts with their assigned ad accounts (superadmin only) */
+  listMasters: superadminProcedure.query(async ({ ctx }) => {
+    const masters = await ctx.d1
+      .select()
+      .from(adriseUsers)
+      .where(eq(adriseUsers.role, 'master'))
+      .orderBy(adriseUsers.name)
+
+    const assignments = await ctx.d1.select().from(adriseUserAdAccounts)
+    const assignmentMap = new Map<string, string[]>()
+    for (const a of assignments) {
+      const list = assignmentMap.get(a.userId) ?? []
+      list.push(a.accountId)
+      assignmentMap.set(a.userId, list)
+    }
+
+    const allUsers = await ctx.d1.select().from(adriseUsers)
+    const subUserCounts = new Map<string, number>()
+    for (const u of allUsers) {
+      if (u.ownerId) {
+        subUserCounts.set(u.ownerId, (subUserCounts.get(u.ownerId) ?? 0) + 1)
+      }
+    }
+
+    const accounts = await ctx.d1.select().from(metaAdAccounts).orderBy(metaAdAccounts.name)
+    const accountNameMap = new Map<string, string>()
+    for (const a of accounts) {
+      accountNameMap.set(a.accountId, a.name)
+    }
+
+    return masters.map((m) => ({
+      userId: m.userId,
+      email: m.email,
+      name: m.name,
+      isActive: m.isActive,
+      createdAt: m.createdAt,
+      accounts: (assignmentMap.get(m.userId) ?? []).map((id) => ({
+        accountId: id,
+        name: accountNameMap.get(id) ?? id,
+      })),
+      subUserCount: subUserCounts.get(m.userId) ?? 0,
+    }))
+  }),
+
+  /** Assign an ad account to a master (superadmin only) */
+  assignAccountToMaster: superadminProcedure
+    .input(z.object({
+      masterId: z.string(),
+      accountId: z.string(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      await ctx.d1
+        .insert(adriseUserAdAccounts)
+        .values({
+          userId: input.masterId,
+          accountId: input.accountId,
+          permissions: '["dashboard"]',
+        })
+        .onConflictDoUpdate({
+          target: [adriseUserAdAccounts.userId, adriseUserAdAccounts.accountId],
+          set: { permissions: '["dashboard"]' },
+        })
+
+      return { success: true }
+    }),
+
+  /** Remove an ad account from a master (superadmin only) */
+  removeAccountFromMaster: superadminProcedure
+    .input(z.object({
+      masterId: z.string(),
+      accountId: z.string(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      await ctx.d1
+        .delete(adriseUserAdAccounts)
+        .where(
+          sql`${adriseUserAdAccounts.userId} = ${input.masterId} AND ${adriseUserAdAccounts.accountId} = ${input.accountId}`,
+        )
+
+      return { success: true }
+    }),
 })

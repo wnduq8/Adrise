@@ -6,3 +6,4 @@ dist/
 .tanstack/
 storage/
 .DS_Store
+wrangler*

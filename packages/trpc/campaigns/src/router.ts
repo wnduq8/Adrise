@@ -1,4 +1,4 @@
-import { router, protectedProcedure } from '@adrise/trpc-context'
+import { router, accountProcedure } from '@adrise/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, desc, asc, sum } from 'drizzle-orm'
 import { dayjs } from '@adrise/core-datetime'
@@ -27,7 +27,7 @@ export const campaignsRouter = router({
    * Campaign list with aggregated insights for a date range.
    * Supports filtering by status and sorting.
    */
-  list: protectedProcedure
+  list: accountProcedure
     .input(
       z.object({
         accountId: z.string(),
@@ -163,7 +163,7 @@ export const campaignsRouter = router({
    * Campaign detail with child adsets and ads.
    * Includes creative thumbnail for each ad.
    */
-  getById: protectedProcedure
+  getById: accountProcedure
     .input(z.object({ campaignId: z.string() }))
     .query(async ({ ctx, input }) => {
       // Campaign
@@ -229,7 +229,7 @@ export const campaignsRouter = router({
   /**
    * Daily insight trend for a specific campaign.
    */
-  getInsightsTrend: protectedProcedure
+  getInsightsTrend: accountProcedure
     .input(
       z.object({
         campaignId: z.string(),

@@ -1,4 +1,4 @@
-import { router, protectedProcedure } from '@adrise/trpc-context'
+import { router, accountProcedure } from '@adrise/trpc-context'
 import { z } from 'zod'
 import { eq, and, sql, sum } from 'drizzle-orm'
 import { extractActionValue, calcCtr, calcCpc } from '@adrise/core-meta-ads'
@@ -23,7 +23,7 @@ export const breakdownsRouter = router({
    * Groups by the relevant dimensions for each breakdown type.
    * Returns aggregated metrics per dimension group.
    */
-  getByType: protectedProcedure
+  getByType: accountProcedure
     .input(
       z.object({
         accountId: z.string(),

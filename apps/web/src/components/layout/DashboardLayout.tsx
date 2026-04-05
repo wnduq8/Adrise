@@ -33,6 +33,7 @@ import PeopleIcon from "@mui/icons-material/People";
 import BarChartIcon from "@mui/icons-material/BarChart";
 import SearchIcon from "@mui/icons-material/Search";
 import VpnKeyIcon from "@mui/icons-material/VpnKey";
+import SupervisorAccountIcon from "@mui/icons-material/SupervisorAccount";
 import LogoutIcon from "@mui/icons-material/Logout";
 import {Link, useRouterState} from "@tanstack/react-router";
 import {ThemeToggle} from "../common/ThemeToggle";
@@ -170,7 +171,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
         ))}
 
         {/* Manager+ nav */}
-        {(user?.role === "admin" || user?.role === "manager") && (
+        {(user?.role === "superadmin" || user?.role === "master" || user?.role === "admin" || user?.role === "manager") && (
           <NavLink
             item={{
               label: "사용자 관리",
@@ -228,6 +229,17 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
               unmountOnExit
             >
               <List component="div" disablePadding>
+                <NavLink
+                  item={{
+                    label: "마스터 관리",
+                    path: "/admin/masters",
+                    icon: <SupervisorAccountIcon sx={{fontSize: 20}} />,
+                  }}
+                  expanded={expanded}
+                  isActive={isActive("/admin/masters")}
+                  onMobileClose={() => !isDesktop && setMobileOpen(false)}
+                  nested
+                />
                 <NavLink
                   item={{
                     label: "슬랙 토큰",
