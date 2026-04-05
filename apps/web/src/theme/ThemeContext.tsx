@@ -29,8 +29,8 @@ function getSystemPreference(): 'light' | 'dark' {
 
 export function ThemeModeProvider({ children }: { children: ReactNode }) {
   // SSR에서는 항상 'light'로 시작, 클라이언트에서 localStorage 복원
-  const [mode, setModeState] = useState<ThemeMode>('light')
-  const [systemPref, setSystemPref] = useState<'light' | 'dark'>('light')
+  const [mode, setModeState] = useState<ThemeMode>('dark')
+  const [systemPref, setSystemPref] = useState<'light' | 'dark'>('dark')
   const [mounted, setMounted] = useState(false)
 
   // 클라이언트 마운트 시 localStorage에서 복원

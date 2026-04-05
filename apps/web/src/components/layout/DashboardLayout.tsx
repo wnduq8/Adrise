@@ -21,13 +21,10 @@ import {
   type SelectChangeEvent,
 } from "@mui/material";
 import MenuIcon from "@mui/icons-material/Menu";
-import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
-import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import VideoLibraryIcon from "@mui/icons-material/VideoLibrary";
 import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
-import NotificationsIcon from "@mui/icons-material/Notifications";
 import SettingsIcon from "@mui/icons-material/Settings";
 import PeopleIcon from "@mui/icons-material/People";
 import BarChartIcon from "@mui/icons-material/BarChart";
@@ -42,8 +39,8 @@ import {useAuth} from "../../auth/AuthContext";
 import {isSuperAdmin} from "@adrise/core-auth";
 import {useActiveAccount} from "../../hooks/useActiveAccount";
 
-const DRAWER_EXPANDED = 200;
-const DRAWER_COLLAPSED = 56;
+const DRAWER_WIDTH = 60;
+const DRAWER_HOVER_WIDTH = 200;
 const APPBAR_HEIGHT = 48;
 
 interface NavItem {
@@ -73,7 +70,6 @@ const NAV_ITEMS: NavItem[] = [
     path: "/competitors",
     icon: <SearchIcon sx={{fontSize: 20}} />,
   },
-  // { label: '알림 설정', path: '/alerts', icon: <NotificationsIcon sx={{ fontSize: 20 }} /> },
 ];
 
 interface DashboardLayoutProps {
@@ -81,18 +77,16 @@ interface DashboardLayoutProps {
 }
 
 /**
- * Adriel BI-inspired dashboard shell.
- * Collapsible sidebar (expanded 200px / collapsed 56px icon-only).
- * Compact 48px AppBar with breadcrumb, period selector, theme toggle, and account switcher.
+ * Premium SaaS dashboard shell.
+ * 60px icon sidebar with hover expand to 200px.
+ * Compact 48px AppBar.
  */
 export function DashboardLayout({children}: DashboardLayoutProps) {
   const theme = useTheme();
   const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
-  const [userMenuAnchor, setUserMenuAnchor] = useState<HTMLElement | null>(
-    null,
-  );
+  const [hovered, setHovered] = useState(false);
+  const [userMenuAnchor, setUserMenuAnchor] = useState<HTMLElement | null>(null);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
   const {user, logout} = useAuth();
   const {accountId, accounts, setAccountId} = useActiveAccount();
@@ -100,7 +94,8 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
   const routerState = useRouterState();
   const currentPath = routerState.location.pathname;
 
-  const drawerWidth = collapsed ? DRAWER_COLLAPSED : DRAWER_EXPANDED;
+  const drawerWidth = hovered ? DRAWER_HOVER_WIDTH : DRAWER_WIDTH;
+  const expanded = hovered;
 
   function handleDrawerToggle() {
     setMobileOpen((prev) => !prev);
@@ -120,7 +115,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
     return match?.label ?? "";
   }
 
-  const sidebarContent = (expanded: boolean) => (
+  const sidebarContent = (exp: boolean) => (
     <Box
       sx={{
         display: "flex",
@@ -135,8 +130,8 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
           height: APPBAR_HEIGHT,
           display: "flex",
           alignItems: "center",
-          px: expanded ? 2 : 0,
-          justifyContent: expanded ? "flex-start" : "center",
+          px: exp ? 2 : 0,
+          justifyContent: exp ? "flex-start" : "center",
           borderBottom: "1px solid",
           borderColor: "divider",
           flexShrink: 0,
@@ -148,23 +143,22 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
             fontWeight: 800,
             color: "primary.main",
             letterSpacing: -0.5,
-            fontSize: expanded ? "1rem" : "0.75rem",
+            fontSize: exp ? "1rem" : "0.875rem",
           }}
         >
-          {expanded ? "Adrise" : "AR"}
+          {exp ? "Adrise" : "A"}
         </Typography>
       </Box>
 
       {/* Nav items */}
       <List component="nav" sx={{px: 0.5, pt: 1, flex: 1, overflow: "auto"}}>
-        {/* Main nav */}
         {NAV_ITEMS.filter(
           (item) => item.path !== "/alerts" || user?.role !== "viewer",
         ).map((item) => (
           <NavLink
             key={item.path}
             item={item}
-            expanded={expanded}
+            expanded={exp}
             isActive={isActive(item.path)}
             onMobileClose={() => !isDesktop && setMobileOpen(false)}
           />
@@ -178,34 +172,34 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
               path: "/user",
               icon: <PeopleIcon sx={{fontSize: 20}} />,
             }}
-            expanded={expanded}
+            expanded={exp}
             isActive={isActive("/user")}
             onMobileClose={() => !isDesktop && setMobileOpen(false)}
           />
         )}
 
-        {/* Admin-only: 관리 메뉴 (collapsible) — super admin만 접근 */}
+        {/* Admin-only: 관리 메뉴 — super admin만 접근 */}
         {user && isSuperAdmin(user.role) && (
           <>
-            <Tooltip title={expanded ? "" : "관리"} placement="right" arrow>
+            <Tooltip title={exp ? "" : "관리"} placement="right" arrow>
               <ListItemButton
                 onClick={() => setAdminMenuOpen((v) => !v)}
                 sx={{
                   mb: 0.25,
                   minHeight: 36,
-                  justifyContent: expanded ? "initial" : "center",
-                  px: expanded ? 1.5 : 1,
+                  justifyContent: exp ? "initial" : "center",
+                  px: exp ? 1.5 : 1,
                 }}
               >
                 <ListItemIcon
                   sx={{
-                    minWidth: expanded ? 32 : "auto",
+                    minWidth: exp ? 32 : "auto",
                     justifyContent: "center",
                   }}
                 >
                   <SettingsIcon sx={{fontSize: 20}} />
                 </ListItemIcon>
-                {expanded && (
+                {exp && (
                   <>
                     <ListItemText
                       primary="관리"
@@ -224,7 +218,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
               </ListItemButton>
             </Tooltip>
             <Collapse
-              in={adminMenuOpen || !expanded}
+              in={adminMenuOpen || !exp}
               timeout="auto"
               unmountOnExit
             >
@@ -235,7 +229,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
                     path: "/admin/masters",
                     icon: <SupervisorAccountIcon sx={{fontSize: 20}} />,
                   }}
-                  expanded={expanded}
+                  expanded={exp}
                   isActive={isActive("/admin/masters")}
                   onMobileClose={() => !isDesktop && setMobileOpen(false)}
                   nested
@@ -246,7 +240,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
                     path: "/admin/slack",
                     icon: <VpnKeyIcon sx={{fontSize: 18}} />,
                   }}
-                  expanded={expanded}
+                  expanded={exp}
                   isActive={isActive("/admin/slack")}
                   onMobileClose={() => !isDesktop && setMobileOpen(false)}
                   nested
@@ -257,7 +251,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
                     path: "/admin/tokens",
                     icon: <VpnKeyIcon sx={{fontSize: 18}} />,
                   }}
-                  expanded={expanded}
+                  expanded={exp}
                   isActive={isActive("/admin/tokens")}
                   onMobileClose={() => !isDesktop && setMobileOpen(false)}
                   nested
@@ -267,31 +261,6 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
           </>
         )}
       </List>
-
-      {/* Collapse toggle — desktop only */}
-      {isDesktop && (
-        <Box
-          sx={{
-            borderTop: "1px solid",
-            borderColor: "divider",
-            p: 0.5,
-            display: "flex",
-            justifyContent: "center",
-          }}
-        >
-          <IconButton
-            onClick={() => setCollapsed((prev) => !prev)}
-            size="small"
-            sx={{color: "text.secondary"}}
-          >
-            {collapsed ? (
-              <ChevronRightIcon sx={{fontSize: 18}} />
-            ) : (
-              <ChevronLeftIcon sx={{fontSize: 18}} />
-            )}
-          </IconButton>
-        </Box>
-      )}
     </Box>
   );
 
@@ -303,10 +272,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
         sx={{
           width: {md: `calc(100% - ${drawerWidth}px)`},
           ml: {md: `${drawerWidth}px`},
-          transition: theme.transitions.create(["width", "margin"], {
-            easing: theme.transitions.easing.sharp,
-            duration: theme.transitions.duration.leavingScreen,
-          }),
+          transition: 'width 0.2s ease, margin-left 0.2s ease',
         }}
       >
         <Toolbar
@@ -374,10 +340,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
             </Select>
           )}
 
-          {/* Data schedule info */}
           <DataScheduleButton />
-
-          {/* Theme toggle */}
           <ThemeToggle />
 
           {/* User avatar + menu */}
@@ -426,16 +389,13 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
         </Toolbar>
       </AppBar>
 
-      {/* Sidebar Drawer */}
+      {/* Sidebar */}
       <Box
         component="nav"
         sx={{
           width: {md: drawerWidth},
           flexShrink: {md: 0},
-          transition: theme.transitions.create("width", {
-            easing: theme.transitions.easing.sharp,
-            duration: theme.transitions.duration.leavingScreen,
-          }),
+          transition: 'width 0.2s ease',
         }}
       >
         {/* Mobile drawer */}
@@ -448,35 +408,33 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
             display: {xs: "block", md: "none"},
             "& .MuiDrawer-paper": {
               boxSizing: "border-box",
-              width: DRAWER_EXPANDED,
+              width: DRAWER_HOVER_WIDTH,
             },
           }}
         >
           {sidebarContent(true)}
         </Drawer>
 
-        {/* Desktop drawer */}
+        {/* Desktop drawer — hover to expand */}
         <Drawer
-          variant="persistent"
-          open
+          variant="permanent"
+          onMouseEnter={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
           sx={{
             display: {xs: "none", md: "block"},
             "& .MuiDrawer-paper": {
               boxSizing: "border-box",
               width: drawerWidth,
-              transition: theme.transitions.create("width", {
-                easing: theme.transitions.easing.sharp,
-                duration: theme.transitions.duration.leavingScreen,
-              }),
+              transition: 'width 0.2s ease',
               overflowX: "hidden",
             },
           }}
         >
-          {sidebarContent(!collapsed)}
+          {sidebarContent(expanded)}
         </Drawer>
       </Box>
 
-      {/* Main content area */}
+      {/* Main content */}
       <Box
         component="main"
         sx={{
@@ -486,10 +444,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
           p: {xs: 1.5, sm: 2},
           bgcolor: "background.default",
           minHeight: `calc(100vh - ${APPBAR_HEIGHT}px)`,
-          transition: theme.transitions.create(["width", "margin"], {
-            easing: theme.transitions.easing.sharp,
-            duration: theme.transitions.duration.leavingScreen,
-          }),
+          transition: 'width 0.2s ease, margin-left 0.2s ease',
         }}
       >
         {children}
