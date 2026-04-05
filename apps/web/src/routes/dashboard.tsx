@@ -8,20 +8,17 @@ import dayjs from "dayjs";
 
 import {trpc} from "../trpc/client";
 import {calcCtr, calcCvr, calcCpa, calcRoas, calcAdCostRatio, fmtPct, fmtMultiplier} from "@adrise/core-meta-ads";
-import {krwCompact, numCompact} from "@adrise/core-formatting";
+import {krwCompact} from "@adrise/core-formatting";
 import {useActiveAccount} from "../hooks/useActiveAccount";
 import {DateRangeContext} from "../hooks/useDateRange";
-import {KpiCard} from "../components/common/KpiCard";
 import {DateRangePicker, presetToDateRange} from "../components/common/DateRangePicker";
 import type {DatePreset, DateRange} from "../components/common/DateRangePicker";
+import {KpiSummaryBar} from "../components/common/KpiSummaryBar";
 import {EChartWrapper} from "../components/charts/EChartWrapper";
-import {FunnelBanner} from "../components/creative/FunnelBanner";
 import {CreativeCarousel} from "../components/creative/CreativeCarousel";
 import type {CarouselCreative} from "../components/creative/CreativeCarousel";
-import {CreativeTable} from "../components/creative/CreativeTable";
-import type {CreativeTableRow} from "../components/creative/CreativeTable";
-import {ScatterChart} from "../components/creative/ScatterChart";
-import type {ScatterDataPoint} from "../components/creative/ScatterChart";
+import {CreativeCardGrid} from "../components/creative/CreativeCardGrid";
+import type {CreativeCardItem} from "../components/creative/CreativeCardGrid";
 import {CreativeDetailPanel} from "../components/creative/CreativeDetailPanel";
 import type {CreativeDetail} from "../components/creative/CreativeDetailPanel";
 
@@ -34,7 +31,6 @@ export const Route = createFileRoute("/dashboard")({
 function DashboardPage() {
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
-  const labelColor = isDark ? "#CBD5E1" : "#475569";
 
   const {accountId} = useActiveAccount();
   const [selectedAdId, setSelectedAdId] = useState<string | null>(null);
@@ -46,7 +42,7 @@ function DashboardPage() {
     setDateRange(range);
   }, []);
 
-  /* ──── tRPC queries (date-aware) ──── */
+  /* ──── tRPC queries ──── */
 
   const availableDatesQuery = useQuery({
     ...trpc.dashboard.getAvailableDates.queryOptions({accountId: accountId!}),
@@ -54,9 +50,8 @@ function DashboardPage() {
     staleTime: 5 * 60 * 1000,
   });
 
-  const { dateStart, dateEnd } = dateRange;
+  const {dateStart, dateEnd} = dateRange;
 
-  // 오늘 실행 중인 캠페인 목록 (캐러셀 "실행 중만" 필터용)
   const todayActiveCampaignsQuery = useQuery({
     ...trpc.dashboard.getTodayActiveCampaigns.queryOptions({accountId: accountId!}),
     enabled: !!accountId,
@@ -112,11 +107,10 @@ function DashboardPage() {
     };
   }, [trend]);
 
-  // Carousel: video ads grouped by videoId (same video across bid strategies = 1 card)
+  // Carousel: video ads grouped by videoId
   const carouselItems: CarouselCreative[] = useMemo(() => {
     const videoAds = allAds.filter((a) => a.type === "video" && a.videoSourceUrl && a.videoId);
 
-    // Group by videoId and aggregate metrics
     const grouped = new Map<string, {
       videoId: string; name: string; campaignName: string; thumbnailUrl: string;
       videoSourceUrl: string; impressions: number; linkClicks: number; spend: number;
@@ -174,42 +168,22 @@ function DashboardPage() {
     }));
   }, [allAds]);
 
-  // Table: all ads
-  const tableRows: CreativeTableRow[] = useMemo(
+  // Card grid: all ads
+  const cardGridItems: CreativeCardItem[] = useMemo(
     () =>
       allAds.map((a) => ({
-        id: a.adId,
+        adId: a.adId,
         name: a.name,
         type: a.type,
         thumbnailUrl: a.thumbnailUrl,
-        adsetName: a.adsetName,
+        videoSourceUrl: a.videoSourceUrl,
         campaignName: a.campaignName,
-        ctr: a.ctr,
-        impressions: a.impressions,
-        linkClicks: a.linkClicks,
         spend: a.spend,
-        cpm: a.cpm,
-        cpc: a.cpc,
+        ctr: a.ctr,
         roas: a.roas,
         conversions: a.conversions,
+        impressions: a.impressions,
       })),
-    [allAds],
-  );
-
-  // Scatter: top 30 ads by spend
-  const scatterData: ScatterDataPoint[] = useMemo(
-    () =>
-      [...allAds]
-        .filter((a) => a.spend > 0)
-        .sort((a, b) => b.spend - a.spend)
-        .slice(0, 30)
-        .map((a) => ({
-          id: a.adId,
-          name: a.name,
-          linkClicks: a.linkClicks,
-          cpc: a.cpc,
-          spend: a.spend,
-        })),
     [allAds],
   );
 
@@ -264,81 +238,101 @@ function DashboardPage() {
     setSelectedAdId(null);
   }
 
-  /* ──── CTR trend chart option ──── */
+  /* ──── 일별 지출/매출 추이 차트 ──── */
 
-  const ctrTrendOption: EChartsOption = useMemo(() => {
+  const spendRevenueTrendOption: EChartsOption = useMemo(() => {
     const chartDays = trend.map((d) => dayjs(d.date).format("M/D"));
-    const ctrDaily = trend.map((d) =>
-      d.impressions > 0 ? (d.clicks / d.impressions) * 100 : 0,
-    );
+    const spendDaily = trend.map((d) => d.spend);
+    const revenueDaily = trend.map((d) => d.revenue ?? d.spend * d.roas);
 
     return {
       tooltip: {
         trigger: "axis",
-        textStyle: {fontSize: 13},
-        formatter: (params: any) => {
-          const p = params[0];
-          return `${p.axisValue}<br/>CTR: ${p.value.toFixed(2)}%`;
-        },
+        textStyle: {fontSize: 12},
       },
-      grid: {left: 48, right: 16, top: 12, bottom: 32},
+      legend: {
+        data: ["지출", "매출"],
+        right: 0,
+        top: 0,
+        textStyle: {fontSize: 11},
+      },
+      grid: {left: 56, right: 56, top: 32, bottom: 32},
       xAxis: {
         type: "category",
         data: chartDays,
-        axisLine: {lineStyle: {color: isDark ? "#475569" : "#E8ECF1"}},
-        axisLabel: {fontSize: 12, color: labelColor},
         axisTick: {show: false},
       },
-      yAxis: {
-        type: "value",
-        axisLine: {show: false},
-        splitLine: {lineStyle: {color: isDark ? "#1E293B" : "#F1F5F9"}},
-        axisLabel: {
-          fontSize: 12,
-          color: labelColor,
-          formatter: (v: number) => `${v.toFixed(1)}%`,
+      yAxis: [
+        {
+          type: "value",
+          name: "지출",
+          nameTextStyle: {fontSize: 10},
+          axisLabel: {
+            fontSize: 10,
+            formatter: (v: number) => krwCompact(v),
+          },
         },
-      },
+        {
+          type: "value",
+          name: "매출",
+          nameTextStyle: {fontSize: 10},
+          axisLabel: {
+            fontSize: 10,
+            formatter: (v: number) => krwCompact(v),
+          },
+        },
+      ],
       series: [
         {
-          name: "CTR",
+          name: "지출",
           type: "line",
-          data: ctrDaily,
+          data: spendDaily,
           smooth: true,
-          lineStyle: {color: "#2563EB", width: 2},
+          lineStyle: {color: "#22D3EE", width: 2},
           areaStyle: {
             color: {
               type: "linear",
-              x: 0,
-              y: 0,
-              x2: 0,
-              y2: 1,
+              x: 0, y: 0, x2: 0, y2: 1,
               colorStops: [
-                {offset: 0, color: "rgba(37,99,235,0.15)"},
-                {offset: 1, color: "rgba(37,99,235,0)"},
+                {offset: 0, color: "rgba(34,211,238,0.15)"},
+                {offset: 1, color: "rgba(34,211,238,0)"},
               ],
             },
           },
-          itemStyle: {color: "#2563EB"},
+          itemStyle: {color: "#22D3EE"},
           symbol: "circle",
-          symbolSize: 4,
+          symbolSize: 3,
+        },
+        {
+          name: "매출",
+          type: "line",
+          yAxisIndex: 1,
+          data: revenueDaily,
+          smooth: true,
+          lineStyle: {color: "#A78BFA", width: 2},
+          areaStyle: {
+            color: {
+              type: "linear",
+              x: 0, y: 0, x2: 0, y2: 1,
+              colorStops: [
+                {offset: 0, color: "rgba(167,139,250,0.15)"},
+                {offset: 1, color: "rgba(167,139,250,0)"},
+              ],
+            },
+          },
+          itemStyle: {color: "#A78BFA"},
+          symbol: "circle",
+          symbolSize: 3,
         },
       ],
     };
-  }, [trend, isDark, labelColor]);
+  }, [trend]);
 
   /* ──── Loading state ──── */
 
   if (!accountId) {
     return (
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          height: 400,
-        }}
-      >
+      <Box sx={{display: "flex", alignItems: "center", justifyContent: "center", height: 400}}>
         <Box sx={{textAlign: "center"}}>
           <CircularProgress size={32} sx={{mb: 2}} />
           <Typography variant="body2" color="text.secondary">
@@ -355,127 +349,46 @@ function DashboardPage() {
     <DateRangeContext.Provider value={{dateStart, dateEnd}}>
     <Box sx={{display: "flex", flexDirection: "column", gap: 2}}>
       {/* ── Header ── */}
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: 1,
-        }}
-      >
+      <Box sx={{display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1}}>
         <Typography variant="h4">메타 광고</Typography>
         <DateRangePicker value={datePreset} availableDates={availableDatesQuery.data} onChange={handleDateChange} />
       </Box>
 
-      <Typography sx={{fontSize: "0.6875rem", color: "text.secondary"}}>
-        노출이 발생한 운영 중인 광고만 표시됩니다. 삭제·보관된 광고는 제외됩니다.
-      </Typography>
-
-      {/* ── Funnel Banner ── */}
-      <FunnelBanner
-        stages={[
-          {label: "노출", value: periodTotals.impressions},
-          {label: "링크 클릭", value: periodTotals.clicks},
-          {label: "구매", value: periodTotals.conversions},
+      {/* ── KPI Summary Bar ── */}
+      <KpiSummaryBar
+        items={[
+          {label: "지출", value: krwCompact(periodTotals.spend)},
+          {label: "매출", value: krwCompact(periodTotals.revenue)},
+          {label: "ROAS", value: fmtMultiplier(periodTotals.roas)},
+          {label: "전환수", value: periodTotals.conversions.toLocaleString("ko-KR")},
         ]}
       />
 
-      {/* ── KPI cards ── */}
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: {
-            xs: "repeat(2, 1fr)",
-            sm: "repeat(4, 1fr)",
-            md: "repeat(4, 1fr)",
-          },
-          gap: 1.5,
-        }}
-      >
-        {/* 1행: 비용 & 매출 */}
-        <KpiCard
-          label="지출"
-          value={krwCompact(periodTotals.spend)}
-        />
-        <KpiCard
-          label="매출"
-          value={krwCompact(periodTotals.revenue)}
-        />
-        <KpiCard
-          label="ROAS"
-          value={fmtMultiplier(periodTotals.roas)}
-        />
-        <KpiCard
-          label="광고비율"
-          value={fmtPct(periodTotals.adCostRatio)}
-        />
-        {/* 2행: 전환 퍼널 */}
-        <KpiCard
-          label="노출"
-          value={numCompact(periodTotals.impressions)}
-        />
-        <KpiCard
-          label="클릭"
-          value={periodTotals.clicks.toLocaleString("ko-KR")}
-        />
-        <KpiCard
-          label="전환수"
-          value={periodTotals.conversions.toLocaleString("ko-KR")}
-        />
-        <KpiCard
-          label="CTR"
-          value={fmtPct(periodTotals.ctr)}
-        />
-        <KpiCard
-          label="CVR"
-          value={fmtPct(periodTotals.cvr)}
-        />
-        <KpiCard
-          label="CPA"
-          value={krwCompact(periodTotals.cpa)}
-        />
-      </Box>
-
-      {/* ── 소재 랭킹 ── */}
-      <ChartCard title="🏆 소재 랭킹 — 영상별 광고 성과" tooltip="동일 영상이 여러 입찰 전략(전환값최대화, TCPA 등)으로 집행 중인 경우 성과가 합산되어 표시됩니다. 지출 20만원 미만 영상은 랭킹에서 제외됩니다.">
-        {allAdsQuery.isLoading ? (
-          <LoadingPlaceholder height={400} />
-        ) : (
-          <CreativeCarousel items={carouselItems} todayActiveCampaigns={todayActiveCampaignsQuery.data} onCardClick={openDetail} />
-        )}
-      </ChartCard>
-
-      {/* ── CTR 추이 | 산점도 ── */}
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: {xs: "1fr", md: "1fr 1fr"},
-          gap: 1.5,
-        }}
-      >
-        <ChartCard title="CTR 추이">
-          {trendQuery.isLoading ? (
-            <LoadingPlaceholder height={260} />
-          ) : (
-            <EChartWrapper option={ctrTrendOption} height={260} />
-          )}
-        </ChartCard>
-        <ChartCard title="소재별 성과 분석 (산점도)" tooltip="광고비를 가장 많이 사용한 상위 30개 광고만 표시됩니다.">
+      {/* ── Top 소재 + 일별 추이 (2단) ── */}
+      <Box sx={{display: "grid", gridTemplateColumns: {xs: "1fr", md: "1fr 1fr"}, gap: 1.5}}>
+        <ChartCard title="🏆 Top 소재" tooltip="동일 영상이 여러 입찰 전략으로 집행 중인 경우 성과가 합산됩니다.">
           {allAdsQuery.isLoading ? (
-            <LoadingPlaceholder height={260} />
+            <LoadingPlaceholder height={340} />
           ) : (
-            <ScatterChart data={scatterData} height={260} onBubbleClick={openDetail} />
+            <CreativeCarousel items={carouselItems} todayActiveCampaigns={todayActiveCampaignsQuery.data} onCardClick={openDetail} />
+          )}
+        </ChartCard>
+
+        <ChartCard title="📈 일별 추이 — 지출 / 매출">
+          {trendQuery.isLoading ? (
+            <LoadingPlaceholder height={340} />
+          ) : (
+            <EChartWrapper option={spendRevenueTrendOption} height={340} />
           )}
         </ChartCard>
       </Box>
 
-      {/* ── 전체 소재 성과 테이블 ── */}
-      <ChartCard title="전체 광고 소재 성과 분석">
+      {/* ── 소재 카드 그리드 ── */}
+      <ChartCard title="소재 성과">
         {allAdsQuery.isLoading ? (
           <LoadingPlaceholder height={300} />
         ) : (
-          <CreativeTable rows={tableRows} onRowClick={openDetail} />
+          <CreativeCardGrid items={cardGridItems} onCardClick={openDetail} />
         )}
       </ChartCard>
 
@@ -505,13 +418,7 @@ function ChartCard({
     <Card>
       <Box sx={{p: 1.5}}>
         <Box sx={{display: "flex", alignItems: "center", gap: 0.5, mb: 1}}>
-          <Typography
-            sx={{
-              fontSize: "0.75rem",
-              fontWeight: 600,
-              color: "text.primary",
-            }}
-          >
+          <Typography sx={{fontSize: "0.75rem", fontWeight: 600, color: "text.primary"}}>
             {title}
           </Typography>
           {tooltip && (
@@ -528,16 +435,8 @@ function ChartCard({
 
 function LoadingPlaceholder({height}: {height: number}) {
   return (
-    <Box
-      sx={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        height,
-      }}
-    >
+    <Box sx={{display: "flex", alignItems: "center", justifyContent: "center", height}}>
       <CircularProgress size={24} />
     </Box>
   );
 }
-
