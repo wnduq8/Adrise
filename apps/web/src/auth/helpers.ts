@@ -2,7 +2,6 @@ import {
   sessionDataSchema,
   isSessionExpired,
   type AuthUser,
-  type SessionData,
 } from '@adrise/core-auth'
 
 /** Parse Cookie header into key-value map */
@@ -14,22 +13,6 @@ export function parseCookie(header: string | null): Record<string, string> {
     if (key) cookies[key] = rest.join('=')
   }
   return cookies
-}
-
-/** Decode JWT payload without signature verification (safe when received directly from Google) */
-export function decodeJwtPayload(idToken: string): Record<string, unknown> {
-  const parts = idToken.split('.')
-  if (parts.length !== 3) throw new Error('Invalid JWT format')
-
-  const payload = parts[1]
-    .replace(/-/g, '+')
-    .replace(/_/g, '/')
-
-  const padded = payload + '='.repeat((4 - (payload.length % 4)) % 4)
-  const binary = Uint8Array.from(atob(padded), (c) => c.charCodeAt(0))
-  const decoded = new TextDecoder().decode(binary)
-
-  return JSON.parse(decoded)
 }
 
 /** Resolve authenticated user from request cookie + KV session */
@@ -55,6 +38,7 @@ export async function resolveSessionUser(
       email: session.email,
       name: session.name,
       role: session.role,
+      ownerId: session.ownerId,
     }
   } catch {
     return null

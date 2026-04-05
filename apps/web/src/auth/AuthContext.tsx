@@ -1,10 +1,12 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react'
+import type { UserRole } from '@adrise/core-auth'
 
 interface AuthUser {
   userId: string
   email: string
   name: string
-  role: 'admin' | 'manager' | 'viewer'
+  role: UserRole
+  ownerId: string | null
 }
 
 interface AuthContextValue {

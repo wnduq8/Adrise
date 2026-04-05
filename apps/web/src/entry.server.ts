@@ -6,16 +6,18 @@ import {
 } from '@tanstack/react-start/server'
 import { eq, and, sql } from 'drizzle-orm'
 import { extractActionValue, calcCtr, calcCpc, calcCpm, calcRoas } from '@adrise/core-meta-ads'
-import { createD1Client, emaUsers, ads, adsets, adCreatives, adVideos, campaigns as campaignsTable, dailyInsights, slackConfig, competitorAds, encrypt, decrypt } from '@adrise/infra-d1'
+import { createD1Client, adriseUsers, ads, adsets, adCreatives, adVideos, campaigns as campaignsTable, dailyInsights, slackConfig, competitorAds, encrypt, decrypt } from '@adrise/infra-d1'
 import {
   computeSessionExpiry,
   SESSION_TTL_SECONDS,
-  OAUTH_STATE_TTL_SECONDS,
+  LOGIN_MAX_ATTEMPTS,
+  LOGIN_LOCKOUT_SECONDS,
+  verifyPassword,
+  hasMinRole,
 } from '@adrise/core-auth'
 import { appRouter } from './trpc/app-router'
 import {
   parseCookie,
-  decodeJwtPayload,
   resolveSessionUser,
   setSessionCookie,
   clearSessionCookie,
@@ -30,8 +32,6 @@ const startHandler = createStartHandler(defaultStreamHandler)
 type Bindings = {
   DB: D1Database
   KV: KVNamespace
-  GOOGLE_CLIENT_ID: string
-  GOOGLE_CLIENT_SECRET: string
   ENCRYPTION_SECRET: string
 }
 
@@ -42,116 +42,76 @@ const isLocal = (c: { req: { url: string } }) =>
 
 /* ──── Auth Routes ──── */
 
-/** Step 1: Redirect to Google OAuth consent */
-app.get('/api/auth/login', async (c) => {
-  const state = crypto.randomUUID()
-  await c.env.KV.put(`oauth-state:${state}`, '1', { expirationTtl: OAUTH_STATE_TTL_SECONDS })
+/** Increment login failure counter in KV */
+async function incrementLoginFail(kv: KVNamespace, key: string, existingRaw: string | null) {
+  const existing = existingRaw ? JSON.parse(existingRaw) as { count: number } : { count: 0 }
+  const newCount = existing.count + 1
 
-  const redirectUri = `${new URL(c.req.url).origin}/api/auth/callback/google`
-  const params = new URLSearchParams({
-    client_id: c.env.GOOGLE_CLIENT_ID,
-    redirect_uri: redirectUri,
-    response_type: 'code',
-    scope: 'openid email profile',
-    state,
-    prompt: 'select_account',
-  })
-
-  return c.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`)
-})
-
-/** Step 2: Google callback — exchange code, validate, create session */
-app.get('/api/auth/callback/google', async (c) => {
-  const code = c.req.query('code')
-  const state = c.req.query('state')
-
-  if (!code || !state) {
-    return c.text('Missing code or state', 400)
+  const value: { count: number; lockedUntil?: string } = { count: newCount }
+  if (newCount >= LOGIN_MAX_ATTEMPTS) {
+    value.lockedUntil = new Date(Date.now() + LOGIN_LOCKOUT_SECONDS * 1000).toISOString()
   }
 
-  // Validate state (CSRF protection)
-  const storedState = await c.env.KV.get(`oauth-state:${state}`)
-  if (!storedState) {
-    return c.text('Invalid or expired state', 403)
-  }
-  await c.env.KV.delete(`oauth-state:${state}`)
+  await kv.put(key, JSON.stringify(value), { expirationTtl: LOGIN_LOCKOUT_SECONDS })
+}
 
-  // Exchange code for tokens
-  const redirectUri = `${new URL(c.req.url).origin}/api/auth/callback/google`
-  const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      code,
-      client_id: c.env.GOOGLE_CLIENT_ID,
-      client_secret: c.env.GOOGLE_CLIENT_SECRET,
-      redirect_uri: redirectUri,
-      grant_type: 'authorization_code',
-    }),
-  })
+/** Login — email/password 인증 */
+app.post('/api/auth/login', async (c) => {
+  const body = await c.req.json<{ email?: string; password?: string }>()
+  const { email, password } = body
 
-  if (!tokenRes.ok) {
-    return c.text('Token exchange failed', 500)
+  if (!email || !password) {
+    return c.json({ error: '이메일과 비밀번호를 입력하세요' }, 400)
   }
 
-  const tokenData = await tokenRes.json<{ id_token?: string }>()
-  if (!tokenData.id_token) {
-    return c.text('No id_token in response', 500)
+  // Rate limit check
+  const rateLimitKey = `login-fail:${email}`
+  const rateLimitRaw = await c.env.KV.get(rateLimitKey)
+
+  if (rateLimitRaw) {
+    const rateLimit = JSON.parse(rateLimitRaw) as { count: number; lockedUntil?: string }
+    if (rateLimit.lockedUntil && new Date(rateLimit.lockedUntil).getTime() > Date.now()) {
+      return c.json({ error: '너무 많은 시도입니다. 15분 후 다시 시도하세요' }, 429)
+    }
   }
 
-  // Decode id_token payload
-  const payload = decodeJwtPayload(tokenData.id_token)
-  const email = payload.email as string | undefined
-  const name = payload.name as string | undefined
-  const sub = payload.sub as string | undefined
-  const hd = payload.hd as string | undefined
-
-  if (!email || !sub) {
-    return c.text('Invalid token payload', 400)
-  }
-
-  // Upsert user in D1
+  // Find user by email
   const d1 = createD1Client(c.env.DB)
-  const existing = await d1
+  const rows = await d1
     .select()
-    .from(emaUsers)
-    .where(eq(emaUsers.email, email))
+    .from(adriseUsers)
+    .where(eq(adriseUsers.email, email))
     .limit(1)
 
-  let userRole: string = 'viewer'
-
-  if (existing.length === 0) {
-    // First login — create user
-    await d1.insert(emaUsers).values({
-      userId: sub,
-      email,
-      name: name ?? email.split('@')[0],
-      role: 'viewer',
-      isActive: true,
-    })
-  } else {
-    const user = existing[0]
-    if (!user.isActive) {
-      return c.html(
-        '<html><body style="font-family:sans-serif;text-align:center;padding:60px"><h2>계정 비활성화</h2><p>계정이 비활성화되었습니다. 관리자에게 문의하세요.</p><a href="/login">돌아가기</a></body></html>',
-        403,
-      )
-    }
-    userRole = user.role
-    // Update name on login
-    await d1
-      .update(emaUsers)
-      .set({ name: name ?? user.name, updatedAt: new Date().toISOString() })
-      .where(eq(emaUsers.email, email))
+  if (rows.length === 0) {
+    await incrementLoginFail(c.env.KV, rateLimitKey, rateLimitRaw)
+    return c.json({ error: '이메일 또는 비밀번호가 올바르지 않습니다' }, 401)
   }
+
+  const user = rows[0]
+
+  if (!user.isActive) {
+    return c.json({ error: '비활성화된 계정입니다. 관리자에게 문의하세요' }, 403)
+  }
+
+  // Verify password
+  const valid = await verifyPassword(password, user.passwordHash)
+  if (!valid) {
+    await incrementLoginFail(c.env.KV, rateLimitKey, rateLimitRaw)
+    return c.json({ error: '이메일 또는 비밀번호가 올바르지 않습니다' }, 401)
+  }
+
+  // Success — clear rate limit
+  await c.env.KV.delete(rateLimitKey)
 
   // Create KV session
   const sessionId = crypto.randomUUID()
   const sessionData = JSON.stringify({
-    userId: existing.length > 0 ? existing[0].userId : sub,
-    email,
-    name: name ?? email.split('@')[0],
-    role: userRole,
+    userId: user.userId,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    ownerId: user.ownerId,
     expiresAt: computeSessionExpiry(),
   })
 
@@ -159,14 +119,15 @@ app.get('/api/auth/callback/google', async (c) => {
     expirationTtl: SESSION_TTL_SECONDS,
   })
 
-  // Set cookie and redirect
-  return new Response(null, {
-    status: 302,
-    headers: {
-      Location: '/dashboard',
-      'Set-Cookie': setSessionCookie(sessionId, isLocal(c)),
+  return new Response(
+    JSON.stringify({ success: true, redirectTo: '/dashboard' }),
+    {
+      headers: {
+        'Content-Type': 'application/json',
+        'Set-Cookie': setSessionCookie(sessionId, isLocal(c)),
+      },
     },
-  })
+  )
 })
 
 /** Logout — delete session */
@@ -197,7 +158,7 @@ app.get('/api/auth/me', async (c) => {
 /** Save Slack Bot Token — 워크스페이스 전체 1개, AES-GCM 암호화 (admin only) */
 app.post('/api/admin/slack-bot-token', async (c) => {
   const user = await resolveSessionUser(c.env.KV, c.req.raw)
-  if (!user || user.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
+  if (!user || !hasMinRole(user.role, 'admin')) return c.json({ error: 'Forbidden' }, 403)
 
   const body = await c.req.json<{ token: string }>()
   if (!body.token) return c.json({ error: 'token required' }, 400)
@@ -219,7 +180,7 @@ app.post('/api/admin/slack-bot-token', async (c) => {
 /** Get Slack Bot Token 존재 여부 (admin only, 토큰 값은 마스킹) */
 app.get('/api/admin/slack-bot-token', async (c) => {
   const user = await resolveSessionUser(c.env.KV, c.req.raw)
-  if (!user || user.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
+  if (!user || !hasMinRole(user.role, 'admin')) return c.json({ error: 'Forbidden' }, 403)
 
   const d1 = createD1Client(c.env.DB)
   const row = (await d1.select().from(slackConfig).where(and(eq(slackConfig.type, 'bot_token'), eq(slackConfig.accountId, '_global'))).limit(1))[0]
@@ -239,7 +200,7 @@ app.get('/api/admin/slack-bot-token', async (c) => {
 /** Delete Slack Bot Token (admin only) */
 app.delete('/api/admin/slack-bot-token', async (c) => {
   const user = await resolveSessionUser(c.env.KV, c.req.raw)
-  if (!user || user.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
+  if (!user || !hasMinRole(user.role, 'admin')) return c.json({ error: 'Forbidden' }, 403)
 
   const d1 = createD1Client(c.env.DB)
   await d1.delete(slackConfig).where(and(eq(slackConfig.type, 'bot_token'), eq(slackConfig.accountId, '_global')))
@@ -249,7 +210,7 @@ app.delete('/api/admin/slack-bot-token', async (c) => {
 /** Save channel ID for an account (admin only) */
 app.post('/api/admin/slack-channel', async (c) => {
   const user = await resolveSessionUser(c.env.KV, c.req.raw)
-  if (!user || user.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
+  if (!user || !hasMinRole(user.role, 'admin')) return c.json({ error: 'Forbidden' }, 403)
 
   const body = await c.req.json<{ accountId: string; channelId: string }>()
   if (!body.accountId || !body.channelId) return c.json({ error: 'accountId and channelId required' }, 400)
@@ -268,7 +229,7 @@ app.post('/api/admin/slack-channel', async (c) => {
 /** Get channel IDs for all accounts (admin only) */
 app.get('/api/admin/slack-channels', async (c) => {
   const user = await resolveSessionUser(c.env.KV, c.req.raw)
-  if (!user || user.role !== 'admin') return c.json({ error: 'Forbidden' }, 403)
+  if (!user || !hasMinRole(user.role, 'admin')) return c.json({ error: 'Forbidden' }, 403)
 
   const d1 = createD1Client(c.env.DB)
   const rows = await d1.select().from(slackConfig).where(eq(slackConfig.type, 'channel'))

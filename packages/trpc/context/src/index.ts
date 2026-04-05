@@ -1,5 +1,7 @@
 import { initTRPC, TRPCError } from '@trpc/server'
 import type { D1Client } from '@adrise/infra-d1'
+import { hasMinRole } from '@adrise/core-auth'
+import type { UserRole } from '@adrise/core-auth'
 
 /**
  * Authenticated user injected from KV session.
@@ -9,13 +11,12 @@ export interface AuthUser {
   userId: string
   email: string
   name: string
-  role: 'admin' | 'manager' | 'viewer'
+  role: UserRole
+  ownerId: string | null
 }
 
 /**
  * Shared tRPC context — injected at Worker bootstrap via Hono env.
- * All routers receive this context through the shared `t` instance.
- *
  * @see docs/api.md
  */
 export interface TRPCContext {
@@ -35,19 +36,27 @@ const isAuthed = t.middleware(async ({ ctx, next }) => {
   return next({ ctx: { ...ctx, user: ctx.user } })
 })
 
-/** Middleware: require admin role */
-const isAdmin = t.middleware(async ({ ctx, next }) => {
-  if (!ctx.user) {
-    throw new TRPCError({ code: 'UNAUTHORIZED', message: '로그인이 필요합니다' })
-  }
-  if (ctx.user.role !== 'admin') {
-    throw new TRPCError({ code: 'FORBIDDEN', message: '관리자 권한이 필요합니다' })
-  }
-  return next({ ctx: { ...ctx, user: ctx.user } })
-})
+/** Middleware factory: require minimum role */
+function requireRole(minRole: UserRole, message: string) {
+  return t.middleware(async ({ ctx, next }) => {
+    if (!ctx.user) {
+      throw new TRPCError({ code: 'UNAUTHORIZED', message: '로그인이 필요합니다' })
+    }
+    if (!hasMinRole(ctx.user.role, minRole)) {
+      throw new TRPCError({ code: 'FORBIDDEN', message })
+    }
+    return next({ ctx: { ...ctx, user: ctx.user } })
+  })
+}
+
+const isAdminRole = requireRole('admin', '관리자 권한이 필요합니다')
+const isMasterRole = requireRole('master', '마스터 권한이 필요합니다')
+const isSuperAdminRole = requireRole('superadmin', '최고 관리자 권한이 필요합니다')
 
 export const router = t.router
 export const publicProcedure = t.procedure
 export const protectedProcedure: typeof t.procedure = t.procedure.use(isAuthed) as typeof t.procedure
-export const adminProcedure: typeof t.procedure = t.procedure.use(isAdmin) as typeof t.procedure
+export const adminProcedure: typeof t.procedure = t.procedure.use(isAdminRole) as typeof t.procedure
+export const masterProcedure: typeof t.procedure = t.procedure.use(isMasterRole) as typeof t.procedure
+export const superadminProcedure: typeof t.procedure = t.procedure.use(isSuperAdminRole) as typeof t.procedure
 export const middleware = t.middleware

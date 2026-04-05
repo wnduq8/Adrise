@@ -2,9 +2,12 @@ export { userRoleSchema, sessionDataSchema, authUserSchema } from './schemas'
 export type { UserRole, SessionData, AuthUser } from './schemas'
 export {
   SESSION_TTL_SECONDS,
-  OAUTH_STATE_TTL_SECONDS,
+  LOGIN_MAX_ATTEMPTS,
+  LOGIN_LOCKOUT_SECONDS,
   isSessionExpired,
   computeSessionExpiry,
-  isSuperAdmin,
+  hashPassword,
+  verifyPassword,
+  passwordSchema,
 } from './policies'
-export { hasMinRole, isAdmin } from './permissions'
+export { hasMinRole, isSuperAdmin, isMasterOrAbove, isAdmin } from './permissions'

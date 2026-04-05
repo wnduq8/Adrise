@@ -1,14 +1,17 @@
 import { createFileRoute } from '@tanstack/react-router'
-import {
-  Box,
-  Button,
-  Card,
-  Typography,
-  Divider,
-} from '@mui/material'
-import GoogleIcon from '@mui/icons-material/Google'
+import { Box, Button, Card, Typography, TextField, Alert } from '@mui/material'
 import { useAuth } from '../auth/AuthContext'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+
+const loginSchema = z.object({
+  email: z.string().email('올바른 이메일 형식을 입력하세요'),
+  password: z.string().min(1, '비밀번호를 입력하세요'),
+})
+
+type LoginForm = z.infer<typeof loginSchema>
 
 export const Route = createFileRoute('/login')({
   component: LoginPage,
@@ -16,16 +19,47 @@ export const Route = createFileRoute('/login')({
 
 function LoginPage() {
   const { isAuthenticated, isLoading } = useAuth()
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
-  // Already logged in — redirect to dashboard
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<LoginForm>({
+    resolver: zodResolver(loginSchema),
+  })
+
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
       window.location.href = '/dashboard'
     }
   }, [isLoading, isAuthenticated])
 
-  function handleGoogleLogin() {
-    window.location.href = '/api/auth/login'
+  async function onSubmit(data: LoginForm) {
+    setError(null)
+    setSubmitting(true)
+
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      })
+
+      const result = await res.json() as { success?: boolean; redirectTo?: string; error?: string }
+
+      if (!res.ok || !result.success) {
+        setError(result.error ?? '로그인에 실패했습니다')
+        return
+      }
+
+      window.location.href = result.redirectTo ?? '/dashboard'
+    } catch {
+      setError('서버에 연결할 수 없습니다')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -40,7 +74,11 @@ function LoginPage() {
       }}
     >
       <Card sx={{ maxWidth: 380, width: '100%' }}>
-        <Box sx={{ p: 4, textAlign: 'center' }}>
+        <Box
+          component="form"
+          onSubmit={handleSubmit(onSubmit)}
+          sx={{ p: 4 }}
+        >
           <Typography
             sx={{
               fontWeight: 800,
@@ -48,46 +86,65 @@ function LoginPage() {
               letterSpacing: -0.5,
               mb: 0.5,
               fontSize: '1.5rem',
+              textAlign: 'center',
             }}
           >
             Adrise
           </Typography>
           <Typography
-            sx={{ fontSize: '0.75rem', color: 'text.secondary', mb: 3 }}
+            sx={{ fontSize: '0.75rem', color: 'text.secondary', mb: 3, textAlign: 'center' }}
           >
             Meta 광고 성과를 한눈에 관리하세요
           </Typography>
 
-          <Divider sx={{ mb: 3 }} />
+          {error && (
+            <Alert severity="error" sx={{ mb: 2, fontSize: '0.8125rem' }}>
+              {error}
+            </Alert>
+          )}
+
+          <TextField
+            {...register('email')}
+            label="이메일"
+            type="email"
+            fullWidth
+            size="small"
+            error={!!errors.email}
+            helperText={errors.email?.message}
+            sx={{ mb: 2 }}
+          />
+
+          <TextField
+            {...register('password')}
+            label="비밀번호"
+            type="password"
+            fullWidth
+            size="small"
+            error={!!errors.password}
+            helperText={errors.password?.message}
+            sx={{ mb: 3 }}
+          />
 
           <Button
-            variant="outlined"
+            type="submit"
+            variant="contained"
             fullWidth
-            startIcon={<GoogleIcon sx={{ fontSize: 18 }} />}
-            onClick={handleGoogleLogin}
-            sx={{
-              py: 1.25,
-              borderColor: 'divider',
-              color: 'text.primary',
-              fontSize: '0.8125rem',
-              '&:hover': {
-                borderColor: 'primary.main',
-                bgcolor: 'rgba(37, 99, 235, 0.04)',
-              },
-            }}
+            disabled={submitting}
+            sx={{ py: 1.25, fontSize: '0.8125rem' }}
           >
-            Google 계정으로 로그인
+            {submitting ? '로그인 중...' : '로그인'}
           </Button>
 
           <Typography
             sx={{
               display: 'block',
               mt: 2,
-              fontSize: '0.625rem',
+              fontSize: '0.6875rem',
               color: 'text.secondary',
+              textAlign: 'center',
             }}
           >
-            Google 계정으로 로그인하세요.
+            비밀번호를 잊으셨나요? 관리자에게 문의하세요.
           </Typography>
         </Box>
       </Card>

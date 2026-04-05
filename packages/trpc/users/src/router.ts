@@ -1,20 +1,29 @@
-import { router, protectedProcedure, adminProcedure } from '@adrise/trpc-context'
+import {
+  router,
+  protectedProcedure,
+  adminProcedure,
+  masterProcedure,
+  superadminProcedure,
+} from '@adrise/trpc-context'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { eq, sql } from 'drizzle-orm'
-import { emaUsers, emaUserAdAccounts, metaAdAccounts } from '@adrise/infra-d1'
+import { adriseUsers, adriseUserAdAccounts, metaAdAccounts } from '@adrise/infra-d1'
+import { hashPassword, hasMinRole, passwordSchema, userRoleSchema } from '@adrise/core-auth'
+import type { UserRole } from '@adrise/core-auth'
+import { nanoid } from 'nanoid'
 
 /**
  * tRPC router for user management and account access control.
  * @see docs/api.md
  */
 export const usersRouter = router({
-  /** Get ad accounts the current user has access to. Admin sees all active accounts. */
+  /** Get ad accounts the current user has access to */
   getMyAccounts: protectedProcedure.query(async ({ ctx }) => {
     const user = ctx.user!
 
-    // Admin sees all active accounts
-    if (user.role === 'admin') {
+    // superadmin sees all active accounts
+    if (user.role === 'superadmin') {
       const rows = await ctx.d1
         .select()
         .from(metaAdAccounts)
@@ -29,14 +38,14 @@ export const usersRouter = router({
       }))
     }
 
-    // Non-admin: only assigned accounts
+    // All other roles: only assigned accounts
     const assignments = await ctx.d1
       .select({
-        accountId: emaUserAdAccounts.accountId,
-        permissions: emaUserAdAccounts.permissions,
+        accountId: adriseUserAdAccounts.accountId,
+        permissions: adriseUserAdAccounts.permissions,
       })
-      .from(emaUserAdAccounts)
-      .where(eq(emaUserAdAccounts.userId, user.userId))
+      .from(adriseUserAdAccounts)
+      .where(eq(adriseUserAdAccounts.userId, user.userId))
 
     if (assignments.length === 0) return []
 
@@ -55,20 +64,35 @@ export const usersRouter = router({
     }))
   }),
 
-  /** List all users with their account assignments (admin + manager) */
+  /** List users (superadmin: all; master: self + sub-users; admin: same owner scope) */
   list: protectedProcedure.query(async ({ ctx }) => {
-    if (ctx.user!.role !== 'admin' && ctx.user!.role !== 'manager') {
-      throw new TRPCError({ code: 'FORBIDDEN', message: '매니저 이상 권한이 필요합니다' })
+    const user = ctx.user!
+
+    if (!hasMinRole(user.role, 'admin')) {
+      throw new TRPCError({ code: 'FORBIDDEN', message: '관리자 이상 권한이 필요합니다' })
     }
-    const users = await ctx.d1
-      .select()
-      .from(emaUsers)
-      .orderBy(emaUsers.name)
 
-    const assignments = await ctx.d1
-      .select()
-      .from(emaUserAdAccounts)
+    let usersQuery
 
+    if (user.role === 'superadmin') {
+      usersQuery = ctx.d1.select().from(adriseUsers).orderBy(adriseUsers.name)
+    } else if (user.role === 'master') {
+      usersQuery = ctx.d1
+        .select()
+        .from(adriseUsers)
+        .where(sql`${adriseUsers.userId} = ${user.userId} OR ${adriseUsers.ownerId} = ${user.userId}`)
+        .orderBy(adriseUsers.name)
+    } else {
+      usersQuery = ctx.d1
+        .select()
+        .from(adriseUsers)
+        .where(eq(adriseUsers.ownerId, user.ownerId!))
+        .orderBy(adriseUsers.name)
+    }
+
+    const users = await usersQuery
+
+    const assignments = await ctx.d1.select().from(adriseUserAdAccounts)
     const assignmentMap = new Map<string, string[]>()
     for (const a of assignments) {
       const list = assignmentMap.get(a.userId) ?? []
@@ -82,13 +106,14 @@ export const usersRouter = router({
       name: u.name,
       role: u.role,
       isActive: u.isActive,
+      ownerId: u.ownerId,
       createdAt: u.createdAt,
       accountIds: assignmentMap.get(u.userId) ?? [],
     }))
   }),
 
-  /** Assign an ad account to a user (admin + manager) */
-  assignAccount: protectedProcedure
+  /** Assign an ad account to a user */
+  assignAccount: adminProcedure
     .input(
       z.object({
         userId: z.string(),
@@ -97,26 +122,23 @@ export const usersRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      if (ctx.user!.role !== 'admin' && ctx.user!.role !== 'manager') {
-        throw new TRPCError({ code: 'FORBIDDEN', message: '매니저 이상 권한이 필요합니다' })
-      }
       await ctx.d1
-        .insert(emaUserAdAccounts)
+        .insert(adriseUserAdAccounts)
         .values({
           userId: input.userId,
           accountId: input.accountId,
           permissions: JSON.stringify(input.permissions),
         })
         .onConflictDoUpdate({
-          target: [emaUserAdAccounts.userId, emaUserAdAccounts.accountId],
+          target: [adriseUserAdAccounts.userId, adriseUserAdAccounts.accountId],
           set: { permissions: JSON.stringify(input.permissions) },
         })
 
       return { success: true }
     }),
 
-  /** Remove an ad account from a user (admin + manager) */
-  removeAccount: protectedProcedure
+  /** Remove an ad account from a user */
+  removeAccount: adminProcedure
     .input(
       z.object({
         userId: z.string(),
@@ -124,51 +146,181 @@ export const usersRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      if (ctx.user!.role !== 'admin' && ctx.user!.role !== 'manager') {
-        throw new TRPCError({ code: 'FORBIDDEN', message: '매니저 이상 권한이 필요합니다' })
-      }
       await ctx.d1
-        .delete(emaUserAdAccounts)
+        .delete(adriseUserAdAccounts)
         .where(
-          sql`${emaUserAdAccounts.userId} = ${input.userId} AND ${emaUserAdAccounts.accountId} = ${input.accountId}`,
+          sql`${adriseUserAdAccounts.userId} = ${input.userId} AND ${adriseUserAdAccounts.accountId} = ${input.accountId}`,
         )
 
       return { success: true }
     }),
 
-  /** Update user role (admin only, cannot change own role) */
+  /** Update user role (cannot assign role >= own, cannot modify user with role >= own) */
   updateRole: adminProcedure
     .input(
       z.object({
         userId: z.string(),
-        role: z.enum(['admin', 'manager', 'viewer']),
+        role: userRoleSchema,
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      if (ctx.user!.userId === input.userId) {
+      const actor = ctx.user!
+
+      if (actor.userId === input.userId) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: '본인의 역할은 변경할 수 없습니다' })
       }
 
+      if (hasMinRole(input.role, actor.role as UserRole)) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '자신보다 높거나 같은 역할을 부여할 수 없습니다' })
+      }
+
+      const target = (await ctx.d1.select().from(adriseUsers).where(eq(adriseUsers.userId, input.userId)).limit(1))[0]
+      if (!target) throw new TRPCError({ code: 'NOT_FOUND', message: '사용자를 찾을 수 없습니다' })
+      if (hasMinRole(target.role as UserRole, actor.role as UserRole)) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '자신과 같거나 높은 역할의 사용자를 수정할 수 없습니다' })
+      }
+
       await ctx.d1
-        .update(emaUsers)
+        .update(adriseUsers)
         .set({ role: input.role, updatedAt: new Date().toISOString() })
-        .where(eq(emaUsers.userId, input.userId))
+        .where(eq(adriseUsers.userId, input.userId))
 
       return { success: true }
     }),
 
-  /** Deactivate a user (admin only, cannot deactivate self) */
+  /** Deactivate a user (cannot deactivate self or user with role >= own) */
   deactivate: adminProcedure
     .input(z.object({ userId: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      if (ctx.user!.userId === input.userId) {
+      const actor = ctx.user!
+
+      if (actor.userId === input.userId) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: '본인을 비활성화할 수 없습니다' })
       }
 
+      const target = (await ctx.d1.select().from(adriseUsers).where(eq(adriseUsers.userId, input.userId)).limit(1))[0]
+      if (!target) throw new TRPCError({ code: 'NOT_FOUND', message: '사용자를 찾을 수 없습니다' })
+      if (hasMinRole(target.role as UserRole, actor.role as UserRole)) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '자신과 같거나 높은 역할의 사용자를 비활성화할 수 없습니다' })
+      }
+
       await ctx.d1
-        .update(emaUsers)
+        .update(adriseUsers)
         .set({ isActive: false, updatedAt: new Date().toISOString() })
-        .where(eq(emaUsers.userId, input.userId))
+        .where(eq(adriseUsers.userId, input.userId))
+
+      return { success: true }
+    }),
+
+  /** Create a master account (superadmin only) */
+  createMaster: superadminProcedure
+    .input(
+      z.object({
+        email: z.string().email(),
+        password: passwordSchema,
+        name: z.string().min(1),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const existing = await ctx.d1
+        .select()
+        .from(adriseUsers)
+        .where(eq(adriseUsers.email, input.email))
+        .limit(1)
+      if (existing.length > 0) {
+        throw new TRPCError({ code: 'CONFLICT', message: '이미 등록된 이메일입니다' })
+      }
+
+      const userId = nanoid()
+      const passwordHash = await hashPassword(input.password)
+
+      await ctx.d1.insert(adriseUsers).values({
+        userId,
+        email: input.email,
+        name: input.name,
+        passwordHash,
+        role: 'master',
+        ownerId: null,
+        isActive: true,
+      })
+
+      return { userId }
+    }),
+
+  /** Create a sub-user under the current master */
+  createSubUser: masterProcedure
+    .input(
+      z.object({
+        email: z.string().email(),
+        password: passwordSchema,
+        name: z.string().min(1),
+        role: z.enum(['admin', 'manager', 'viewer']),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const actor = ctx.user!
+      const masterId = actor.role === 'master' ? actor.userId : actor.ownerId
+
+      if (!masterId) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '마스터 계정을 확인할 수 없습니다' })
+      }
+
+      const existing = await ctx.d1
+        .select()
+        .from(adriseUsers)
+        .where(eq(adriseUsers.email, input.email))
+        .limit(1)
+      if (existing.length > 0) {
+        throw new TRPCError({ code: 'CONFLICT', message: '이미 등록된 이메일입니다' })
+      }
+
+      const userId = nanoid()
+      const passwordHash = await hashPassword(input.password)
+
+      await ctx.d1.insert(adriseUsers).values({
+        userId,
+        email: input.email,
+        name: input.name,
+        passwordHash,
+        role: input.role,
+        ownerId: masterId,
+        isActive: true,
+      })
+
+      return { userId }
+    }),
+
+  /** Reset a user's password */
+  resetPassword: masterProcedure
+    .input(
+      z.object({
+        userId: z.string(),
+        newPassword: passwordSchema,
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const actor = ctx.user!
+
+      if (actor.userId === input.userId) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '본인의 비밀번호는 이 API로 변경할 수 없습니다' })
+      }
+
+      const target = (await ctx.d1.select().from(adriseUsers).where(eq(adriseUsers.userId, input.userId)).limit(1))[0]
+      if (!target) throw new TRPCError({ code: 'NOT_FOUND', message: '사용자를 찾을 수 없습니다' })
+
+      if (actor.role !== 'superadmin') {
+        const masterId = actor.role === 'master' ? actor.userId : actor.ownerId
+        if (target.ownerId !== masterId) {
+          throw new TRPCError({ code: 'FORBIDDEN', message: '해당 사용자의 비밀번호를 리셋할 권한이 없습니다' })
+        }
+      }
+
+      const passwordHash = await hashPassword(input.newPassword)
+
+      await ctx.d1
+        .update(adriseUsers)
+        .set({ passwordHash, updatedAt: new Date().toISOString() })
+        .where(eq(adriseUsers.userId, input.userId))
 
       return { success: true }
     }),

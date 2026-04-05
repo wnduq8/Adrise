@@ -184,7 +184,7 @@ export function DashboardLayout({children}: DashboardLayoutProps) {
         )}
 
         {/* Admin-only: 관리 메뉴 (collapsible) — super admin만 접근 */}
-        {user?.role === "admin" && isSuperAdmin(user?.email) && (
+        {user && isSuperAdmin(user.role) && (
           <>
             <Tooltip title={expanded ? "" : "관리"} placement="right" arrow>
               <ListItemButton

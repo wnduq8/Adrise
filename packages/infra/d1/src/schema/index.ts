@@ -1,9 +1,9 @@
 /** @see docs/api.md — D1 schema barrel export */
 
 // 사용자 관리
-export * from './ema-users'
+export * from './adrise-users'
 export * from './meta-ad-accounts'
-export * from './ema-user-ad-accounts'
+export * from './adrise-user-ad-accounts'
 
 // 광고 객체
 export * from './campaigns'
