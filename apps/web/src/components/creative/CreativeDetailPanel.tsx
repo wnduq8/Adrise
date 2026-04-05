@@ -6,6 +6,8 @@ import {
   Typography,
   Chip,
   Tooltip,
+  Select,
+  MenuItem,
   useTheme,
 } from "@mui/material";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
@@ -14,9 +16,12 @@ import {ShareButton} from "../common/ShareButton";
 import {VideoPlayer} from "../video/VideoPlayer";
 import {EChartWrapper} from "../charts/EChartWrapper";
 import type {EChartsOption} from "echarts";
-import {useMemo} from "react";
+import {useMemo, useState} from "react";
 import {calcCtr, calcCvr, calcCpc, calcCpa, calcCpm, calcRoas, fmtPct, objectiveLabel, optimizationGoalLabel} from "@adrise/core-meta-ads";
 import {krwCompact} from "@adrise/core-formatting";
+import {RetentionChart} from "./RetentionChart";
+import {CreativeCompare} from "./CreativeCompare";
+import type {CompareItem} from "./CreativeCompare";
 
 /** Full creative data for the detail panel */
 export interface CreativeDetail {
@@ -68,6 +73,8 @@ interface CreativeDetailPanelProps {
   onClose: () => void;
   /** Creative data to display, null when closed */
   creative: CreativeDetail | null;
+  /** All ads list for compare target selection */
+  allAds?: CompareItem[];
 }
 
 /**
@@ -80,83 +87,30 @@ export function CreativeDetailPanel({
   open,
   onClose,
   creative,
+  allAds,
 }: CreativeDetailPanelProps) {
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
 
+  const [compareId, setCompareId] = useState<string | null>(null);
+  const compareTarget = allAds?.find((a) => a.id === compareId) ?? null;
+
+  const currentAsCompareItem: CompareItem | null = creative ? {
+    id: creative.id,
+    name: creative.name,
+    thumbnailUrl: creative.thumbnailUrl,
+    videoSourceUrl: creative.videoSourceUrl,
+    type: creative.type,
+    impressions: creative.impressions,
+    ctr: creative.ctr,
+    cpc: creative.cpc,
+    cpm: creative.cpm,
+    roas: creative.roas,
+    conversions: creative.conversions,
+    spend: creative.spend,
+  } : null;
+
   const isVideo = creative?.type === "video";
-
-  /* ──── Video watch funnel chart ──── */
-  const funnelOption = useMemo<EChartsOption | null>(() => {
-    if (!creative || !isVideo || !creative.videoPlays) return null;
-    return {
-      tooltip: {trigger: "item", textStyle: {fontSize: 13}},
-      series: [
-        {
-          type: "funnel",
-          left: 16,
-          right: 16,
-          top: 8,
-          bottom: 8,
-          gap: 2,
-          label: {
-            show: true,
-            position: "inside",
-            fontSize: 14,
-            fontWeight: 700,
-            color: "#FFFFFF",
-            formatter: "{b}: {c}",
-            textShadowColor: "rgba(0,0,0,0.6)",
-            textShadowBlur: 3,
-          },
-          labelLine: {show: false},
-          data: [
-            {value: creative.videoPlays, name: "재생시작"},
-            {value: creative.videoP25 ?? 0, name: "25% 도달"},
-            {value: creative.videoP50 ?? 0, name: "50% 도달"},
-            {value: creative.videoP75 ?? 0, name: "75% 도달"},
-            {value: creative.videoP100 ?? 0, name: "완료"},
-          ],
-          itemStyle: {
-            borderColor: isDark ? "#1A1D27" : "#FFFFFF",
-            borderWidth: 1,
-          },
-          color: ["#2563EB", "#60A5FA", "#7C3AED", "#A78BFA", "#C4B5FD"],
-        },
-      ],
-    };
-  }, [creative, isVideo, isDark]);
-
-  /* ──── Video retention bar chart (%) ──── */
-  const retentionOption = useMemo<EChartsOption | null>(() => {
-    if (!creative || !isVideo || !creative.videoPlays) return null;
-    const plays = creative.videoPlays;
-    const dur = creative.videoLength; // seconds (optional)
-    const fmtSec = (s: number) => s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : `${Math.round(s)}초`;
-    const colors = ["#2563EB", "#60A5FA", "#7C3AED", "#A78BFA", "#C4B5FD"];
-    const stages = [
-      {name: dur ? `시작 (0초)` : "재생시작", pct: 100},
-      {name: dur ? `25% (${fmtSec(dur * 0.25)})` : "25%", pct: +((creative.videoP25 ?? 0) / plays * 100).toFixed(1)},
-      {name: dur ? `50% (${fmtSec(dur * 0.5)})` : "50%", pct: +((creative.videoP50 ?? 0) / plays * 100).toFixed(1)},
-      {name: dur ? `75% (${fmtSec(dur * 0.75)})` : "75%", pct: +((creative.videoP75 ?? 0) / plays * 100).toFixed(1)},
-      {name: dur ? `완료 (${fmtSec(dur)})` : "완료", pct: +((creative.videoP100 ?? 0) / plays * 100).toFixed(1)},
-    ];
-    return {
-      tooltip: {trigger: "axis", axisPointer: {type: "shadow"}, textStyle: {fontSize: 12}, formatter: (params: any) => {
-        const p = Array.isArray(params) ? params[0] : params;
-        return `${p.name}: ${p.value}%`;
-      }},
-      grid: {left: dur ? 100 : 56, right: 48, top: 4, bottom: 4},
-      xAxis: {type: "value", max: 100, show: false},
-      yAxis: {type: "category", data: stages.map(s => s.name).reverse(), axisTick: {show: false}, axisLine: {show: false}, axisLabel: {fontSize: 10, color: isDark ? "#CBD5E1" : "#475569"}},
-      series: [{
-        type: "bar",
-        data: stages.map((s, i) => ({value: s.pct, itemStyle: {color: colors[i], borderRadius: [0, 3, 3, 0]}})).reverse(),
-        barWidth: 18,
-        label: {show: true, position: "insideRight", fontSize: 11, fontWeight: 600, color: "#FFFFFF", formatter: (p: any) => `${p.value}%`, textShadowColor: "rgba(0,0,0,0.4)", textShadowBlur: 2},
-      }],
-    };
-  }, [creative, isVideo, isDark]);
 
   /* ──── Daily trend mini line chart ──── */
   // ── 일별 추이 차트 데이터 ──
@@ -454,31 +408,55 @@ export function CreativeDetailPanel({
               </Box>
             </Box>
 
-            {/* Video watch funnel */}
-            {funnelOption && (
+            {/* Video retention */}
+            {isVideo && creative.videoPlays && (
               <>
                 <Divider />
                 <Box>
-                  <SectionLabel>영상 시청 퍼널</SectionLabel>
-                  <EChartWrapper option={funnelOption} height={240} />
-                  {retentionOption && (
-                    <Box sx={{mt: 1.5}}>
-                      <Typography sx={{fontSize: "0.6875rem", fontWeight: 600, color: "text.secondary", mb: 0.5}}>
-                        시청 잔존율
-                      </Typography>
-                      <EChartWrapper option={retentionOption} height={160} />
-                    </Box>
-                  )}
+                  <RetentionChart
+                    videoPlays={creative.videoPlays}
+                    videoP25={creative.videoP25 ?? null}
+                    videoP50={creative.videoP50 ?? null}
+                    videoP75={creative.videoP75 ?? null}
+                    videoP100={creative.videoP100 ?? null}
+                    videoLength={creative.videoLength}
+                  />
                   {creative.avgWatchTime !== undefined && (
-                    <Typography
-                      sx={{
-                        fontSize: "0.6875rem",
-                        color: "text.secondary",
-                        mt: 0.5,
-                      }}
-                    >
+                    <Typography sx={{ fontSize: "0.6875rem", color: "text.secondary", mt: 0.5 }}>
                       평균 시청시간: {creative.avgWatchTime.toFixed(1)}초
                     </Typography>
+                  )}
+                </Box>
+              </>
+            )}
+
+            {/* A/B Compare */}
+            {allAds && allAds.length > 1 && currentAsCompareItem && (
+              <>
+                <Divider />
+                <Box>
+                  <SectionLabel>소재 비교</SectionLabel>
+                  <Select
+                    value={compareId ?? ''}
+                    onChange={(e) => setCompareId(e.target.value || null)}
+                    size="small"
+                    displayEmpty
+                    fullWidth
+                    sx={{ mb: 1.5, fontSize: '0.75rem' }}
+                  >
+                    <MenuItem value="" sx={{ fontSize: '0.75rem' }}>비교할 소재를 선택하세요</MenuItem>
+                    {allAds
+                      .filter((a) => a.id !== creative.id)
+                      .slice(0, 30)
+                      .map((a) => (
+                        <MenuItem key={a.id} value={a.id} sx={{ fontSize: '0.75rem' }}>
+                          {a.name}
+                        </MenuItem>
+                      ))
+                    }
+                  </Select>
+                  {compareTarget && (
+                    <CreativeCompare itemA={currentAsCompareItem} itemB={compareTarget} />
                   )}
                 </Box>
               </>

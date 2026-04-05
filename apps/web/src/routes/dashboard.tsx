@@ -21,6 +21,7 @@ import {CreativeCardGrid} from "../components/creative/CreativeCardGrid";
 import type {CreativeCardItem} from "../components/creative/CreativeCardGrid";
 import {CreativeDetailPanel} from "../components/creative/CreativeDetailPanel";
 import type {CreativeDetail} from "../components/creative/CreativeDetailPanel";
+import type {CompareItem} from "../components/creative/CreativeCompare";
 
 export const Route = createFileRoute("/dashboard")({
   component: DashboardPage,
@@ -183,6 +184,26 @@ function DashboardPage() {
         roas: a.roas,
         conversions: a.conversions,
         impressions: a.impressions,
+      })),
+    [allAds],
+  );
+
+  // Compare items: for A/B compare in detail panel
+  const compareItems: CompareItem[] = useMemo(
+    () =>
+      allAds.map((a) => ({
+        id: a.adId,
+        name: a.name,
+        thumbnailUrl: a.thumbnailUrl,
+        videoSourceUrl: a.videoSourceUrl,
+        type: a.type,
+        impressions: a.impressions,
+        ctr: a.ctr,
+        cpc: a.cpc,
+        cpm: a.cpm,
+        roas: a.roas,
+        conversions: a.conversions,
+        spend: a.spend,
       })),
     [allAds],
   );
@@ -397,6 +418,7 @@ function DashboardPage() {
         open={!!selectedAdId}
         onClose={closeDetail}
         creative={selectedDetail}
+        allAds={compareItems}
       />
     </Box>
     </DateRangeContext.Provider>
