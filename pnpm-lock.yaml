@@ -74,6 +74,9 @@ importers:
       '@adrise/trpc-alerts':
         specifier: workspace:*
         version: link:../../packages/trpc/alerts
+      '@adrise/trpc-analysis':
+        specifier: workspace:*
+        version: link:../../packages/trpc/analysis
       '@adrise/trpc-breakdowns':
         specifier: workspace:*
         version: link:../../packages/trpc/breakdowns
@@ -207,6 +210,19 @@ importers:
       wrangler:
         specifier: ^4.0.0
         version: 4.77.0(@cloudflare/workers-types@4.20260317.1)
+
+  packages/core/ai-analysis:
+    dependencies:
+      '@adrise/core-ai-credits':
+        specifier: workspace:*
+        version: link:../ai-credits
+      zod:
+        specifier: ^3.24.0
+        version: 3.25.76
+    devDependencies:
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
 
   packages/core/ai-credits:
     dependencies:
@@ -418,6 +434,40 @@ importers:
       '@adrise/core-alerts':
         specifier: workspace:*
         version: link:../../core/alerts
+      '@adrise/infra-d1':
+        specifier: workspace:*
+        version: link:../../infra/d1
+      '@adrise/trpc-context':
+        specifier: workspace:*
+        version: link:../context
+      '@trpc/server':
+        specifier: ^11.0.0
+        version: 11.15.0(typescript@5.9.3)
+      drizzle-orm:
+        specifier: ^0.39.0
+        version: 0.39.3(@cloudflare/workers-types@4.20260317.1)(better-sqlite3@12.8.0)
+      zod:
+        specifier: ^3.24.0
+        version: 3.25.76
+    devDependencies:
+      '@cloudflare/workers-types':
+        specifier: ^4.0.0
+        version: 4.20260317.1
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+
+  packages/trpc/analysis:
+    dependencies:
+      '@adrise/core-ai-analysis':
+        specifier: workspace:*
+        version: link:../../core/ai-analysis
+      '@adrise/core-ai-credits':
+        specifier: workspace:*
+        version: link:../../core/ai-credits
+      '@adrise/core-meta-ads':
+        specifier: workspace:*
+        version: link:../../core/meta-ads
       '@adrise/infra-d1':
         specifier: workspace:*
         version: link:../../infra/d1

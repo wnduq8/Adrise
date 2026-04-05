@@ -33,6 +33,7 @@ type Bindings = {
   DB: D1Database
   KV: KVNamespace
   ENCRYPTION_SECRET: string
+  ANTHROPIC_API_KEY?: string
 }
 
 const app = new Hono<{ Bindings: Bindings }>()
@@ -600,7 +601,7 @@ app.all('/api/trpc/*', async (c) => {
     endpoint: '/api/trpc',
     req: c.req.raw,
     router: appRouter,
-    createContext: () => ({ d1, kv: c.env.KV, user, encryptionSecret: c.env.ENCRYPTION_SECRET }),
+    createContext: () => ({ d1, kv: c.env.KV, user, encryptionSecret: c.env.ENCRYPTION_SECRET, anthropicApiKey: c.env.ANTHROPIC_API_KEY }),
   })
 })
 

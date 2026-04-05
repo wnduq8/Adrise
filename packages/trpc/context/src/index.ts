@@ -25,6 +25,7 @@ export interface TRPCContext {
   kv?: KVNamespace
   user: AuthUser | null
   encryptionSecret?: string
+  anthropicApiKey?: string
 }
 
 const t = initTRPC.context<TRPCContext>().create()
